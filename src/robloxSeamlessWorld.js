@@ -987,7 +987,7 @@ export class RobloxSeamlessWorld {
           drop.visible = ph < 0.9;
         });
       }
-    } else if (!this.isThrowing) {
+    } else if (!this.isThrowing && !this.falling && !this.fallen) {
       this.avatar.position.y = 0;
     }
 
@@ -1229,7 +1229,7 @@ export class RobloxSeamlessWorld {
 
       const targetCamPos = new THREE.Vector3(
         this.avatar.position.x + camOffsetX,
-        this.avatar.position.y + camOffsetY + 2,
+        Math.max(0, this.avatar.position.y) + camOffsetY + 2,
         this.avatar.position.z + camOffsetZ
       );
 

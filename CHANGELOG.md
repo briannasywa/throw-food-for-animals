@@ -16,6 +16,10 @@ Format (newest on top):
 
 Use only the sections you need: `Added`, `Changed`, `Fixed`, `Removed`. Bump the version in `package.json` to match the top entry.
 
+## 0.11.9 — 2026-11-28
+### Fixed
+- Fixed character staying stuck at Y=0 when falling into the abyss; the character now visibly plunges straight down into the ocean while the camera looks down before the Respawn pop-up opens.
+
 ## 0.11.8 — 2026-11-28
 ### Changed
 - Tightened the abyss fall timing: the character drops naturally into the ocean and the Respawn pop-up appears promptly mid-fall.
