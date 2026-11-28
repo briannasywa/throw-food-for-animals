@@ -76,6 +76,9 @@ export class RobloxSeamlessWorld {
     ];
 
     this.throwPoseTimer = 0;
+    this.falling = false;
+    this.fallVel = 0;
+    this.onAbyssFall = null;
 
     this.initScene();
     this.buildSeamlessTrack();
@@ -255,7 +258,38 @@ export class RobloxSeamlessWorld {
     const fenceR = fenceL.clone();
     fenceR.position.x = 42;
 
-    this.hubGroup.add(plazaFloor, grassBorder, backCliff, fenceL, fenceR);
+    // Jembatan penghubung Plaza (-10) ke awal lintasan Lobby (0) agar transisi mulus
+    const bridge = new THREE.Mesh(new THREE.BoxGeometry(26, 0.4, 12), plazaMat);
+    bridge.position.set(0, -0.04, -5);
+    bridge.receiveShadow = true;
+
+    // Isi jurang: lautan biru luas di bawah pulau & lintasan + pulau batu & awan voxel di tepi jurang
+    const sea = new THREE.Mesh(
+      new THREE.PlaneGeometry(1800, 6400),
+      new THREE.MeshLambertMaterial({ color: 0x2F8CFF })
+    );
+    sea.rotation.x = -Math.PI / 2;
+    sea.position.set(0, -14, 2400);
+    this.scene.add(sea);
+
+    const foamMat = new THREE.MeshLambertMaterial({ color: 0x9BEBFF });
+    const cliffRockMat = new THREE.MeshLambertMaterial({ color: 0x7A6F66 });
+    const seaIslets = [
+      [-64, -12, -32, 18, 5, 16], [66, -12, -28, 20, 6, 18],
+      [-58, -12.5, 14, 14, 4, 14], [58, -12.5, 22, 16, 4.5, 15],
+      [-32, -12.5, -96, 22, 5, 14], [34, -12.5, -98, 24, 5.5, 16],
+    ];
+    seaIslets.forEach(([x, y, z, w, h, d]) => {
+      const rock = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), cliffRockMat);
+      rock.position.set(x, y, z);
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(w + 1, 1.2, d + 1), grassBorderMat);
+      cap.position.set(x, y + h / 2 + 0.5, z);
+      const foam = new THREE.Mesh(new THREE.BoxGeometry(w + 5, 0.3, d + 5), foamMat);
+      foam.position.set(x, -13.8, z);
+      this.hubGroup.add(rock, cap, foam);
+    });
+
+    this.hubGroup.add(plazaFloor, grassBorder, bridge, backCliff, fenceL, fenceR);
     this.scene.add(this.hubGroup);
   }
 
@@ -837,7 +871,17 @@ export class RobloxSeamlessWorld {
     //   maju  (W) = (-sin yaw, +cos yaw)   → menjauhi kamera
     //   kanan (D) = (-cos yaw, -sin yaw)   → kanan layar (di yaw 0 itu −X, bukan +X)
     // Versi sebelumnya memakai (+cos, +sin) untuk kanan, sehingga A/D terbalik.
-    if (!this.isTraining && !this.isThrowing && !this.biomeView) {
+    if (this.falling) {
+      this.fallVel += 42 * dt;
+      this.avatar.position.y -= this.fallVel * dt;
+      this.avatar.rotation.x += dt * 4;
+      if (this.avatar.position.y <= -12) {
+        this.falling = false;
+        this.fallVel = 0;
+        this.avatar.position.set(0, 0, -2);
+        this.avatar.rotation.set(0, 0, 0);
+      }
+    } else if (!this.isTraining && !this.isThrowing && !this.biomeView) {
       let inputX = (this.keys.d ? 1 : 0) - (this.keys.a ? 1 : 0);
       let inputZ = (this.keys.w ? 1 : 0) - (this.keys.s ? 1 : 0);
       let analog = 1;
@@ -870,8 +914,24 @@ export class RobloxSeamlessWorld {
         }
       }
 
-      this.avatar.position.x = Math.max(-50, Math.min(50, this.avatar.position.x));
-      this.avatar.position.z = Math.max(-70, Math.min(5000, this.avatar.position.z));
+      // Collision solid:
+      // 1) Lintasan (Z >= 0, Lobby/Farm/Jungle/dst.): diblokir oleh curb & tebing di X = ±11.2
+      // 2) Courtyard (Z < -5): diblokir pagar kiri/kanan (±40.5) & tebing belakang (Z >= -70.5)
+      // 3) Tepi jurang depan courtyard (Z di -5..0 dan |X| > 13.5): jatuh ke jurang → peringatan + respawn ke awal
+      this.avatar.position.z = Math.max(-70.5, Math.min(5000, this.avatar.position.z));
+      if (this.avatar.position.z >= 0) {
+        this.avatar.position.x = Math.max(-11.2, Math.min(11.2, this.avatar.position.x));
+      } else if (this.avatar.position.z <= -5.5) {
+        this.avatar.position.x = Math.max(-40.5, Math.min(40.5, this.avatar.position.x));
+      } else {
+        this.avatar.position.x = Math.max(-42, Math.min(42, this.avatar.position.x));
+        if (Math.abs(this.avatar.position.x) > 13.5) {
+          this.falling = true;
+          this.fallVel = 0;
+          this.releaseKeys();
+          if (this.onAbyssFall) this.onAbyssFall();
+        }
+      }
     }
 
     // Pose melempar Zookeeper: lengan kanan diayun ke atas sebentar

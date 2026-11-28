@@ -16,6 +16,13 @@ Format (newest on top):
 
 Use only the sections you need: `Added`, `Changed`, `Fixed`, `Removed`. Bump the version in `package.json` to match the top entry.
 
+## 0.11.5 — 2026-11-28
+### Added
+- Filled the surrounding abyss with a voxel ocean and islets, plus a connecting bridge from the Plaza to the Lobby track.
+- Stepping off the cliff edge into the abyss now plays a warning, fall animation, and respawns you back at the start.
+### Fixed
+- Players can no longer walk through track cliffs (Lobby, Farm, Jungle, etc.), courtyard fences, or the back cliff wall.
+
 ## 0.11.4 — 2026-11-28
 ### Changed
 - Swapped background music to a more upbeat CC0 track (*Happy Clappy Loop*).
