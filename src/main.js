@@ -938,8 +938,12 @@ function triggerThrow() {
   }
   const score = meterVal; // posisi jarum apa adanya (dulu dibulatkan ke bawah)
 
+  const isMax = score / 20 >= 0.9;
   sfx.playThrow(score);
   showMeterResult(score);
+  if (isMax) {
+    confetti({ particleCount: 22, spread: 52, origin: { y: 0.72 }, colors: ['#3CCB5A', '#FFC21A', '#FF7A1A'] });
+  }
   const hud = document.querySelector('#throw-flight-hud');
   hud.classList.remove('hidden');
 
@@ -990,7 +994,7 @@ function triggerThrow() {
     showCatchToast(caughtAnimal, { sellPrice: res.autoSold ? res.sellPrice : null, isNew, where: res.where });
     updateUI();
     onboarding.onCatch(caughtAnimal);
-  });
+  }, { isMax });
 }
 
 function togglePullUp() {

@@ -16,6 +16,11 @@ Format (newest on top):
 
 Use only the sections you need: `Added`, `Changed`, `Fixed`, `Removed`. Bump the version in `package.json` to match the top entry.
 
+## 0.13.0 — 2026-11-28
+### Added
+- 3D voxel zone gates with distance signboards (Farm · 201 m, Jungle · 261 m, etc.) marking every biome boundary along the track.
+- Throw juice: voxel particle trail behind flying food (golden trail on MAX throws), subtle camera shake, and a mini confetti burst on MAX hits.
+
 ## 0.12.0 — 2026-11-28
 ### Added
 - Separate Music and SFX toggles in the Menu (preferences are saved per device; M still toggles all audio).

@@ -76,6 +76,10 @@ export class RobloxSeamlessWorld {
     ];
 
     this.throwPoseTimer = 0;
+    this.camShakeTimer = 0;
+    this.isMaxThrow = false;
+    this.trailTimer = 0;
+    this.trailIdx = 0;
     this.falling = false;
     this.fallen = false;
     this.fallPopupShown = false;
@@ -335,6 +339,61 @@ export class RobloxSeamlessWorld {
     });
 
     this.staticChunks = batcher.build(this.scene, 'track-and-cliffs');
+    this.buildZoneGates();
+  }
+
+  buildZoneGates() {
+    const capMat = new THREE.MeshLambertMaterial({ color: 0x1B2233 });
+    const pillarGeo = new THREE.BoxGeometry(2, 14, 2);
+    const capGeo = new THREE.BoxGeometry(2.6, 0.8, 2.6);
+    const barGeo = new THREE.BoxGeometry(28.4, 1.6, 1.8);
+    const signGeo = new THREE.PlaneGeometry(16, 4);
+
+    ZONES.forEach((zone, idx) => {
+      if (idx === 0) return; // Lobby adalah zona awal, gapura dipasang mulai Farm dst.
+      const z = zone.minDist;
+      const accentHex = `#${zone.accent.toString(16).padStart(6, '0')}`;
+      const pillarMat = new THREE.MeshLambertMaterial({
+        color: zone.accent,
+        emissive: zone.accentGlow ? zone.accent : 0x000000,
+        emissiveIntensity: zone.accentGlow ? 0.55 : 0,
+      });
+
+      const gate = new THREE.Group();
+      for (const side of [-1, 1]) {
+        const p = new THREE.Mesh(pillarGeo, pillarMat);
+        p.position.set(side * 13.2, 7, z);
+        const cap = new THREE.Mesh(capGeo, capMat);
+        cap.position.set(side * 13.2, 14.2, z);
+        gate.add(p, cap);
+      }
+      const bar = new THREE.Mesh(barGeo, capMat);
+      bar.position.set(0, 14.2, z);
+      gate.add(bar);
+
+      // Papan nama zona & jarak (menghadap ke arah pemain / -Z)
+      const cv = document.createElement('canvas');
+      cv.width = 512; cv.height = 128;
+      const ctx = cv.getContext('2d');
+      ctx.fillStyle = '#1B2233';
+      ctx.fillRect(0, 0, 512, 128);
+      ctx.strokeStyle = accentHex;
+      ctx.lineWidth = 12;
+      ctx.strokeRect(6, 6, 500, 116);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = 'bold 48px "Luckiest Guy", "Fredoka", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`${zone.name.toUpperCase()} · ${zone.minDist.toLocaleString('en-US')} m`, 256, 68);
+
+      const tex = new THREE.CanvasTexture(cv);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      const sign = new THREE.Mesh(signGeo, new THREE.MeshBasicMaterial({ map: tex }));
+      sign.position.set(0, 14.2, z - 0.95);
+      sign.rotation.y = Math.PI;
+      gate.add(sign);
+      this.scene.add(gate);
+    });
   }
 
   createVoxelBoulder(colorHex, size = 3) {
@@ -447,6 +506,20 @@ export class RobloxSeamlessWorld {
     this.foodModels = {};           // model voxel per id makanan, dibuat sekali (foods.json)
     this.foodGroup.position.set(0, -60, 0);
     this.scene.add(this.foodGroup);
+
+    // Jejak partikel voxel di belakang makanan saat terbang
+    this.trailGroup = new THREE.Group();
+    const trailGeo = new THREE.BoxGeometry(0.75, 0.75, 0.75);
+    this.trailMat = new THREE.MeshBasicMaterial({ color: 0xFFD54A });
+    this.trailParticles = [];
+    for (let i = 0; i < 18; i++) {
+      const m = new THREE.Mesh(trailGeo, this.trailMat);
+      m.visible = false;
+      m.userData = { life: 0 };
+      this.trailGroup.add(m);
+      this.trailParticles.push(m);
+    }
+    this.scene.add(this.trailGroup);
 
     // Eating heart particles
     this.eatHeartsGroup = new THREE.Group();
@@ -564,7 +637,7 @@ export class RobloxSeamlessWorld {
     }
   }
 
-  throwFood(distance, targetZone, foodItem, onFinish) {
+  throwFood(distance, targetZone, foodItem, onFinish, opts = {}) {
     if (this.isThrowing) return;
     this.isThrowing = true;
     this.throwStage = 'flight';
@@ -573,6 +646,11 @@ export class RobloxSeamlessWorld {
     this.targetZone = targetZone;
     this.foodItem = foodItem;
     this.onFinishCallback = onFinish;
+    this.isMaxThrow = !!opts.isMax;
+    this.camShakeTimer = this.isMaxThrow ? 0.28 : 0;
+    this.trailTimer = 0;
+    if (this.trailMat) this.trailMat.color.set(this.isMaxThrow ? '#FFD54A' : (foodItem?.color || '#FF7A1A'));
+    this.trailParticles?.forEach(p => { p.visible = false; p.userData.life = 0; });
 
     // Immersion flight speed scaling:
     // Close zones (0-1000m) take ~2.0s, far zones (up to 30,000m+) smoothly scale up to 4.5s
@@ -1043,10 +1121,26 @@ export class RobloxSeamlessWorld {
         this.foodGroup.rotation.x += dt * 8;
         this.foodGroup.rotation.y += dt * 6;
 
-        // FPV & Dynamic Chase Camera
+        // Spawn jejak partikel di belakang makanan
+        this.trailTimer += dt;
+        if (this.trailTimer >= 0.032 && this.trailParticles?.length) {
+          this.trailTimer = 0;
+          const p = this.trailParticles[this.trailIdx++ % this.trailParticles.length];
+          p.position.set((Math.random() - 0.5) * 0.8, arcY + (Math.random() - 0.5) * 0.6, currZ - 0.5);
+          p.userData.life = 1;
+          p.visible = true;
+        }
+
+        // FPV & Dynamic Chase Camera + sedikit shake saat MAX throw
         if (this.throwProgress < 0.35) {
           const fpPos = new THREE.Vector3(0, 4.2, 10.8);
           this.camera.position.lerp(fpPos, dt * 12);
+          if (this.camShakeTimer > 0) {
+            this.camShakeTimer -= dt;
+            const s = (this.camShakeTimer / 0.28) * 0.55;
+            this.camera.position.x += (Math.random() - 0.5) * s;
+            this.camera.position.y += (Math.random() - 0.5) * s;
+          }
           this.camera.lookAt(0, arcY + 2, currZ + 25);
         } else {
           const chaseCam = new THREE.Vector3(0, arcY + 12, currZ - 18);
@@ -1235,6 +1329,15 @@ export class RobloxSeamlessWorld {
 
       this.camera.position.lerp(targetCamPos, dt * 8);
       this.camera.lookAt(this.avatar.position.x, this.avatar.position.y + 2.5, this.avatar.position.z);
+    }
+
+    if (this.trailParticles) {
+      for (const p of this.trailParticles) {
+        if (!p.visible) continue;
+        p.userData.life -= dt * 2.6;
+        if (p.userData.life <= 0) { p.visible = false; continue; }
+        p.scale.setScalar(p.userData.life * (this.isMaxThrow ? 1.15 : 0.8));
+      }
     }
 
     if (this.padMarker?.visible) {
