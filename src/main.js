@@ -108,6 +108,7 @@ app.innerHTML = `
   <!-- Panel lempar: meter + tombol Throw (Space) -->
   <div id="throw-control-floating" class="zt-panel zt-throw absolute left-1/2 -translate-x-1/2 z-20 hidden">
     <div class="relative zt-throw__meter">
+      <div id="throw-wind" class="zt-wind"></div>
       <div id="meter-container" class="zt-meter">
         <div id="meter-needle" class="zt-meter__marker" style="left: 0%;"></div>
       </div>
@@ -578,7 +579,9 @@ function animateMeter(now = performance.now()) {
   const dtm = Math.min(0.05, (now - meterLast) / 1000);
   meterLast = now;
   if (!world.isThrowing) {
-    const spd = (0.52 + Math.abs(world.windSpeed * 0.02)) * D.meterSpeedMul * 60 * dtm;
+    // Gimmick Glow Sea: jarum meter bergerak 25% lebih cepat saat memakai umpan Glow Sea
+    const glowMul = equippedFood()?.zone === 'glow_sea' ? 1.25 : 1;
+    const spd = (0.52 + Math.abs(world.windSpeed * 0.02)) * D.meterSpeedMul * glowMul * 60 * dtm;
     meterVal += meterDir * spd;
     if (meterVal >= 20) { meterVal = 20; meterDir = -1; }
     else if (meterVal <= 0) { meterVal = 0; meterDir = 1; }
@@ -995,8 +998,12 @@ function triggerThrow() {
   // Jarak = Power × m per Power (difficulty.js) × pengali meter × angin (maks ±10%)
   const baseDist = (state.power * D.distPerPower) * meterMultiplier(score);
   const windEffect = 1 + (world.windSpeed / 11) * WIND_MAX_EFFECT * world.windDirection;
-  const distance = Math.max(1, Math.floor(baseDist * windEffect));
-  const targetZone = zoneOfDistance(distance);
+  let distance = Math.max(1, Math.floor(baseDist * windEffect));
+  let targetZone = zoneOfDistance(distance);
+  // Gimmick Jungle (+8% glide di dalam Jungle) & Galaxy (+15% zero-gravity glide)
+  if (targetZone.id === 'jungle') distance = Math.min(targetZone.maxDist, Math.floor(distance * 1.08));
+  else if (targetZone.id === 'galaxy') distance = Math.min(5000, Math.floor(distance * 1.15));
+  targetZone = zoneOfDistance(distance);
   document.querySelector('#camlock-crosshair').classList.add('hidden');
   document.querySelector('#camlock-hint').classList.add('hidden');
 
@@ -1263,6 +1270,25 @@ const onboarding = (() => {
 })();
 
 // Tick loop for distance, wind, zone info & stamina
+let lastWindKey = '';
+function updateWindHUD() {
+  const key = `${world.windSpeed}|${world.windDirection}`;
+  if (key === lastWindKey) return;
+  lastWindKey = key;
+  const el = document.querySelector('#throw-wind');
+  if (!el) return;
+  const pct = Math.round((world.windSpeed / 11) * WIND_MAX_EFFECT * 100);
+  if (world.windSpeed === 0 || pct === 0) {
+    el.className = 'zt-wind';
+    el.textContent = 'Wind: Calm (0%)';
+  } else if (world.windDirection > 0) {
+    el.className = 'zt-wind is-tail';
+    el.textContent = `▲ Tailwind +${pct}% (${world.windSpeed} m/s)`;
+  } else {
+    el.className = 'zt-wind is-head';
+    el.textContent = `▼ Headwind -${pct}% (${world.windSpeed} m/s)`;
+  }
+}
 let staminaFullSince = 0;
 setInterval(() => {
   if (world.isThrowing) {
@@ -1285,6 +1311,7 @@ setInterval(() => {
   // Panel lempar hanya muncul saat berdiri di pad pink (dan selama lemparan berjalan)
   const onPad = world.currentStation?.id === 'throw' || world.isThrowing;
   throwPanel.classList.toggle('hidden', !onPad);
+  if (onPad) updateWindHUD();
   onboarding.tick(onPad);
 
   // H5 stamina: tampil saat berkurang, hilang perlahan 2 dtk setelah penuh

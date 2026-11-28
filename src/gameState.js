@@ -240,9 +240,11 @@ export class GameState {
     return Math.floor(item.baseCps * (MUTATION_DATA[item.mutation]?.multiplier || 1) * D.incomeMul);
   }
 
-  /** Harga jual = penghasilan per detik x D.sellSeconds (minimal $10). */
+  /** Harga jual = penghasilan per detik x D.sellSeconds (minimal $10). Gimmick Christmas: +50% harga jual. */
   sellPriceOf(item) {
-    return Math.max(10, Math.floor(item.baseCps * (MUTATION_DATA[item.mutation]?.multiplier || 1) * D.incomeMul * D.sellSeconds));
+    const base = Math.max(10, Math.floor(item.baseCps * (MUTATION_DATA[item.mutation]?.multiplier || 1) * D.incomeMul * D.sellSeconds));
+    const isChristmas = item.zoneName === 'Christmas' || ZONES.find(z => z.id === 'christmas')?.animals.some(a => a.id === item.id);
+    return isChristmas ? Math.floor(base * 1.5) : base;
   }
 
   getRebirthMultiplier() {

@@ -770,12 +770,13 @@ export class RobloxSeamlessWorld {
       rand -= weights[i];
     }
 
+    const mutMul = zone.id === 'toxic' ? 3 : 1; // Gimmick Toxic: peluang mutasi 3×
     const mutRoll = Math.random() * 100;
     let mutation = 'Normal';
-    if (mutRoll < 0.3) mutation = 'Rainbow';
-    else if (mutRoll < 1.5) mutation = 'Emerald';
-    else if (mutRoll < 5.0) mutation = 'Diamond';
-    else if (mutRoll < 15.0) mutation = 'Gold';
+    if (mutRoll < 0.3 * mutMul) mutation = 'Rainbow';
+    else if (mutRoll < 1.5 * mutMul) mutation = 'Emerald';
+    else if (mutRoll < 5.0 * mutMul) mutation = 'Diamond';
+    else if (mutRoll < 15.0 * mutMul) mutation = 'Gold';
 
     return {
       id: chosen.id,
@@ -949,12 +950,16 @@ export class RobloxSeamlessWorld {
       this.windDirection = Math.random() > 0.45 ? 1 : -1;
     }
 
-    // Stamina
+    // Stamina (Gimmick Farm: regen +20%, Gimmick Frost: drain 2×)
+    const pz = this.avatar.position.z;
+    const inFarm = pz >= ZONES[1].minDist && pz <= ZONES[1].maxDist;
+    const frostZone = ZONES.find(z => z.id === 'frost');
+    const inFrost = frostZone && pz >= frostZone.minDist && pz <= frostZone.maxDist;
     const joyLen = Math.hypot(this.joy.x, this.joy.y);
     const isMoving = !this.areaLocked && (this.keys.w || this.keys.s || this.keys.a || this.keys.d || joyLen > 0.15);
     const isSprinting = this.keys.shift && isMoving && this.stamina > 5;
-    if (isSprinting) this.stamina = Math.max(0, this.stamina - dt * 25);
-    else this.stamina = Math.min(this.maxStamina, this.stamina + dt * 15);
+    if (isSprinting) this.stamina = Math.max(0, this.stamina - dt * (inFrost ? 50 : 25));
+    else this.stamina = Math.min(this.maxStamina, this.stamina + dt * (inFarm ? 18 : 15));
 
     const speed = isSprinting ? this.moveSpeed * 1.8 : this.moveSpeed;
 
@@ -1112,8 +1117,9 @@ export class RobloxSeamlessWorld {
 
         const targetZ = this.landingPos.z;
         const currZ = 10 + (targetZ - 10) * this.throwProgress;
-        // tinggi lengkung ikut jarak (lemparan pendek tidak melambung setinggi lemparan jauh)
-        const arcH = Math.max(6, Math.min(45, (targetZ - 10) * 0.3));
+        // tinggi lengkung ikut jarak; Gimmick Lava (heatwave) & Galaxy (zero-G) melambung lebih tinggi
+        const arcMul = this.targetZone?.id === 'lava' ? 1.35 : this.targetZone?.id === 'galaxy' ? 1.25 : 1;
+        const arcH = Math.max(6, Math.min(58, (targetZ - 10) * 0.3 * arcMul));
         const arcY = 2 + Math.sin(Math.min(1, this.throwProgress) * Math.PI) * arcH;
         this.tickSpeedFx(dt, (targetZ - 10) / this.flightDuration, this.throwProgress, currZ, arcY);
 

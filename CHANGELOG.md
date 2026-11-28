@@ -16,6 +16,11 @@ Format (newest on top):
 
 Use only the sections you need: `Added`, `Changed`, `Fixed`, `Removed`. Bump the version in `package.json` to match the top entry.
 
+## 0.15.0 — 2026-11-29
+### Added
+- Live Wind indicator in the Throw panel showing Tailwind (+%) or Headwind (-%) before you throw.
+- Active biome gimmicks: Farm (+20% stamina regen), Jungle (+8% rain glide), Toxic (3× mutation chance), Lava (higher thermal arc), Glow Sea (1.25× faster meter), Christmas (+50% sell value), Frost (2× stamina drain), and Galaxy (+15% zero-gravity glide).
+
 ## 0.14.0 — 2026-11-28
 ### Added
 - Compact "Next Goal" indicator in the HUD guiding you toward the next biome, food upgrade, or quest reward.
