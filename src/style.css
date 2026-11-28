@@ -19,6 +19,10 @@ body { font-family: var(--zt-font-ui, 'Fredoka', sans-serif); font-weight: 600; 
 
 /* ---------- HUD ---------- */
 .zt-zonechip { max-width: min(360px, 60vw); align-items: flex-start; }
+.zt-goal { max-width: min(360px, 64vw); padding: 6px 11px 8px; font-size: 12px; line-height: 1.3; color: #3A4652; }
+.zt-goal b { font-family: var(--zt-font-title); font-weight: 400; color: var(--zt-primary-d); letter-spacing: .02em; }
+.zt-root.is-cinematic .zt-goal { display: none !important; }
+.zt-root.is-touch .zt-goal { max-width: calc(100vw - 24px); font-size: 11px; padding: 5px 9px 7px; }
 .zt-zone-name { font-size: 15px; line-height: 1.2; color: var(--zt-ink); }
 .zt-zone-gimmick { font-size: 12px; line-height: 1.25; color: #5E6B78; font-weight: 600; }
 .zt-swatch { margin-top: 1px; }

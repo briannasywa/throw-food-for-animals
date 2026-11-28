@@ -70,6 +70,7 @@ app.innerHTML = `
         <div id="hud-zone-gimmick" class="zt-zone-gimmick">${ZONES[0].gimmick}</div>
       </div>
     </div>
+    <div id="hud-goal" class="zt-panel zt-goal pointer-events-auto hidden"></div>
     <div id="hud-stamina" class="zt-stamina is-faded"><i></i></div>
   </div>
 
@@ -376,6 +377,17 @@ app.innerHTML = `
       <div class="zt-confirm__text">You slipped off the island into the ocean. Ready to get back in the game?</div>
       <div class="zt-confirm__actions">
         <button id="btn-respawn" class="zt-btn zt-btn--primary">Respawn at Plaza</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Popup offline earnings saat kembali bermain -->
+  <div id="modal-offline" class="zt-modal-shade hidden" style="z-index:71">
+    <div class="zt-panel zt-modal zt-confirm">
+      <div class="zt-modal__head zt-title zt-outline">Welcome Back!</div>
+      <div id="offline-body" class="zt-confirm__text"></div>
+      <div class="zt-confirm__actions">
+        <button id="btn-claim-offline" class="zt-btn zt-btn--good">Collect Cash</button>
       </div>
     </div>
   </div>
@@ -687,7 +699,40 @@ function updateUI() {
 
   renderFoodBag();
   renderPlotAnimals();
+  updateGoalChip();
   updateDots();
+}
+
+function updateGoalChip() {
+  const el = document.querySelector('#hud-goal');
+  if (!el) return;
+  let text = '';
+  const claimable = state.quests.find(q => q.completed && !q.claimed);
+  if (claimable) {
+    text = `<b>Goal:</b> Claim "${claimable.title}" reward in Quests`;
+  } else if (state.inventory.length === 0) {
+    text = `<b>Goal:</b> Throw food from the pink pad to catch your first animal`;
+  } else {
+    const nextZone = ZONES[state.maxReachedZoneIndex + 1];
+    if (nextZone) {
+      const needPower = Math.ceil(nextZone.minDist / (D.distPerPower * 2));
+      const basicFood = foodsOfZone(nextZone)[0];
+      const foodIdx = basicFood ? FOOD_TIERS.indexOf(basicFood) : -1;
+      if (state.power < needPower) {
+        text = `<b>Next:</b> Train to ${formatNum(needPower)} Power for ${nextZone.name} (${formatNum(state.power)}/${formatNum(needPower)})`;
+      } else if (basicFood && !state.unlockedFoods.includes(foodIdx)) {
+        text = `<b>Next:</b> Buy ${basicFood.name} ($${formatNum(foodCost(basicFood))}) for ${nextZone.name}`;
+      } else {
+        text = `<b>Next:</b> Land a ${formatNum(nextZone.minDist)} m throw to reach ${nextZone.name}!`;
+      }
+    } else if (state.canRebirth()) {
+      text = `<b>Next:</b> Rebirth ready in Shop!`;
+    } else {
+      text = `<b>Next:</b> Save $${formatNum(state.rebirthCost)} for Rebirth`;
+    }
+  }
+  el.innerHTML = text;
+  el.classList.toggle('hidden', !text);
 }
 
 // ---------- Food Bag ----------
@@ -1265,7 +1310,8 @@ state.autoThrow = false;
 const MODALS = ['shop', 'plot', 'quests', 'index', 'rank', 'food', 'menu', 'changelog', 'storage'];
 const anyModalOpen = () => MODALS.some(id => !document.querySelector(`#modal-${id}`).classList.contains('hidden'))
   || !document.querySelector('#modal-confirm').classList.contains('hidden')
-  || !document.querySelector('#modal-respawn').classList.contains('hidden');
+  || !document.querySelector('#modal-respawn').classList.contains('hidden')
+  || !document.querySelector('#modal-offline').classList.contains('hidden');
 
 function syncModalState() {
   const open = anyModalOpen();
@@ -2015,3 +2061,23 @@ setInterval(() => {
 }, 1000);
 
 updateUI();
+
+// Offline earnings: tampilkan pop-up saat pemain kembali setelah >= 1 menit
+if (state.offlineEarnings) {
+  const { earned, seconds } = state.offlineEarnings;
+  const mins = Math.floor(seconds / 60);
+  const awayTxt = mins >= 60 ? `${Math.floor(mins / 60)}h ${mins % 60}m` : `${mins}m`;
+  document.querySelector('#offline-body').innerHTML =
+    `While you were away (<b>${awayTxt}</b>), your Pen earned <b style="color:var(--zt-good-d)">+$${formatNum(earned)}</b>!`;
+  const m = document.querySelector('#modal-offline');
+  m.classList.remove('hidden');
+  syncModalState();
+  document.querySelector('#btn-claim-offline').onclick = () => {
+    const pay = state.claimOfflineEarnings();
+    m.classList.add('hidden');
+    syncModalState();
+    sfx.playCoins();
+    payoutFly('#hud-money', `+$${formatNum(pay)}`);
+    updateUI();
+  };
+}

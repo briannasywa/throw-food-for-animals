@@ -1,4 +1,3 @@
-import { ethers } from 'ethers';
 import { 
   BASE_SEPOLIA_CHAIN_ID_HEX, 
   BASE_SEPOLIA_CONFIG, 
@@ -8,6 +7,15 @@ import {
   SHOP_ABI 
 } from './web3Config.js';
 
+let _ethersMod = null;
+async function getEthers() {
+  if (!_ethersMod) {
+    const mod = await import('ethers');
+    _ethersMod = mod.ethers;
+  }
+  return _ethersMod;
+}
+
 class Web3Manager {
   constructor() {
     this.provider = null;
@@ -16,16 +24,7 @@ class Web3Manager {
     this.usdcContract = null;
     this.account = null;
     this.isConnecting = false;
-    this.shopAddress = ethers.utils.getAddress(SHOP_CONTRACT_ADDRESS);
-
-    const saved = localStorage.getItem('zootoss_shop_addr');
-    if (saved) {
-      try {
-        this.shopAddress = ethers.utils.getAddress(saved);
-      } catch (e) {
-        localStorage.removeItem('zootoss_shop_addr');
-      }
-    }
+    this.shopAddress = localStorage.getItem('zootoss_shop_addr') || SHOP_CONTRACT_ADDRESS;
   }
 
   isMetaMaskAvailable() {
@@ -73,6 +72,13 @@ class Web3Manager {
 
     try {
       this.isConnecting = true;
+      const ethers = await getEthers();
+      try {
+        this.shopAddress = ethers.utils.getAddress(this.shopAddress);
+      } catch {
+        localStorage.removeItem('zootoss_shop_addr');
+        this.shopAddress = ethers.utils.getAddress(SHOP_CONTRACT_ADDRESS);
+      }
       // Gunakan provider dari window.ethereum (bisa MetaMask in-app browser atau extension)
       const ethereum = window.ethereum.providers 
         ? (window.ethereum.providers.find(p => p.isMetaMask) || window.ethereum)
@@ -153,6 +159,7 @@ class Web3Manager {
   async getUsdcBalance() {
     if (!this.usdcContract || !this.account) return '0.00';
     try {
+      const ethers = await getEthers();
       const bal = await this.usdcContract.balanceOf(this.account);
       return ethers.utils.formatUnits(bal, 6);
     } catch (e) {
@@ -173,6 +180,7 @@ class Web3Manager {
     }
 
     try {
+      const ethers = await getEthers();
       await this.switchToBaseSepolia();
       const usdcUnits = ethers.utils.parseUnits(usdcAmountStr, 6);
 

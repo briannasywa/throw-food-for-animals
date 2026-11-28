@@ -16,6 +16,13 @@ Format (newest on top):
 
 Use only the sections you need: `Added`, `Changed`, `Fixed`, `Removed`. Bump the version in `package.json` to match the top entry.
 
+## 0.14.0 — 2026-11-28
+### Added
+- Compact "Next Goal" indicator in the HUD guiding you toward the next biome, food upgrade, or quest reward.
+- Offline earnings pop-up when you return after 1+ minute away (up to 2 hours of Pen income).
+### Changed
+- Web3 (`ethers`) is now lazy-loaded only when connecting a wallet, cutting initial bundle size for faster loading on phones.
+
 ## 0.13.0 — 2026-11-28
 ### Added
 - 3D voxel zone gates with distance signboards (Farm · 201 m, Jungle · 261 m, etc.) marking every biome boundary along the track.
