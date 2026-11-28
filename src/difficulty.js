@@ -37,7 +37,7 @@ export const PRESETS = {
   },
   hard: {
     label: 'Hard',
-    distPerPower: 1.5 / 12,
+    distPerPower: 6 / 12,
     meterSpeedMul: 1,
     pullUpRateMul: 0.08,
     pullUpCostStart: 250,

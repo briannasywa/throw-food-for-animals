@@ -16,6 +16,10 @@ Format (newest on top):
 
 Use only the sections you need: `Added`, `Changed`, `Fixed`, `Removed`. Bump the version in `package.json` to match the top entry.
 
+## 0.11.3 — 2026-11-28
+### Changed
+- Lobby is now 4× longer (0–100 m instead of 0–25 m) and early Hard-mode throws travel farther, so opening throws feel punchy and rewarding while keeping Farm pacing balanced.
+
 ## 0.11.2 — 2026-11-28
 ### Added
 - Cheerful looping background music (CC0) that starts on your first interaction and respects the Sound toggle (M).

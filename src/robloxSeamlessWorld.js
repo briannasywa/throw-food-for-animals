@@ -539,7 +539,7 @@ export class RobloxSeamlessWorld {
 
     // Immersion flight speed scaling:
     // Close zones (0-1000m) take ~2.0s, far zones (up to 30,000m+) smoothly scale up to 4.5s
-    const distFactor = Math.min(1, Math.max(0, (distance - 25) / 1250));
+    const distFactor = Math.min(1, Math.max(0, (distance - 100) / 1250));
     this.flightDuration = 2.0 + distFactor * 2.5;
 
     // Tampilkan model voxel makanan ini; kotak berwarna hanya untuk makanan tanpa model

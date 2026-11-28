@@ -19,7 +19,7 @@ All numbers that drive progress (Power, zones, money). The **Easy** column is th
 
 | Attribute | Used for | Easy | Hard |
 |---|---|---|---|
-| `distPerPower` | Throw distance (m) per 1 Power | 10/12 ≈ 0.83 | **1.5/12 = 0.125** |
+| `distPerPower` | Throw distance (m) per 1 Power | 10/12 ≈ 0.83 | **6/12 = 0.5** |
 | `meterSpeedMul` | Meter needle speed | 1× | 1× |
 | `pullUpRateMul` | Power per second from pull-ups | 1× | **0.08×** |
 | `pullUpCostStart` | First pull-up upgrade price | $50 | **$250** |
@@ -92,14 +92,14 @@ Distance = Power × `distPerPower` × meter (GOOD ≈ ×1.35 middle of the band,
 
 | Zone (start) | Easy · GOOD | Easy · MAX | Hard · GOOD | Hard · MAX |
 |---|---|---|---|---|
-| Farm (26 m) | 24 | 16 | 155 | 104 |
-| Jungle (86 m) | 77 | 52 | 510 | 344 |
-| Toxic (211 m) | 188 | 127 | 1,251 | 844 |
-| Lava (421 m) | 375 | 253 | 2,495 | 1,684 |
-| Glow Sea (751 m) | 668 | 451 | 4,451 | 3,004 |
-| Christmas (1,251 m) | 1,112 | 751 | 7,414 | 5,004 |
-| Frost (1,921 m) | 1,708 | 1,153 | 11,384 | 7,684 |
-| Galaxy (2,831 m) | 2,517 | 1,699 | 16,777 | 11,324 |
+| Farm (101 m) | 90 | 61 | 150 | 101 |
+| Jungle (161 m) | 144 | 97 | 239 | 161 |
+| Toxic (286 m) | 255 | 172 | 424 | 286 |
+| Lava (496 m) | 441 | 298 | 735 | 496 |
+| Glow Sea (826 m) | 735 | 496 | 1,224 | 826 |
+| Christmas (1,326 m) | 1,179 | 796 | 1,965 | 1,326 |
+| Frost (1,996 m) | 1,775 | 1,198 | 2,958 | 1,996 |
+| Galaxy (2,906 m) | 2,584 | 1,744 | 4,306 | 2,906 |
 
 Pull-up Power per second by level (before rebirth and pet bonus):
 
