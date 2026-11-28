@@ -158,7 +158,6 @@ app.innerHTML = `
     <div id="onboard-title" class="zt-title zt-onboard__title">Welcome to Zoo Toss!</div>
     <div id="onboard-text" class="zt-onboard__text"></div>
     <div class="zt-onboard__actions">
-      <button id="onboard-skip" class="zt-btn zt-btn--plain zt-btn--sm">Skip</button>
       <button id="onboard-next" class="zt-btn zt-btn--primary zt-btn--sm hidden">Got it</button>
     </div>
   </div>
@@ -946,6 +945,7 @@ function triggerThrow() {
       const fz = foodZoneOf(food);
       showNotice(food.isLegendaryBait ? 'NOBODY CAME…' : `NOBODY ATE IT! ${food.name.toUpperCase()} IS FOR ${(fz?.name || '').toUpperCase()} · LANDED IN ${targetZone.name.toUpperCase()}`);
       showFailToast(food, targetZone, dist);
+      onboarding.onMiss();
       updateUI();
       return;
     }
@@ -1118,9 +1118,9 @@ function exitCinematic() {
 }
 document.querySelector('#cine-exit').onclick = () => { sfx.playPop(); exitCinematic(); };
 
-// ---------- Onboarding (kunjungan pertama) ----------
+// ---------- Onboarding (kunjungan pertama, wajib selesai / unskippable) ----------
 // 1 jalan ke pad pink → 2 hentikan jarum di hijau & lempar → 3 tunggu tangkapan → 4 penjelasan kandang & Food Bag.
-// Selesai / Skip disimpan di localStorage, jadi hanya muncul sekali per perangkat.
+// Selesai disimpan di localStorage, jadi hanya muncul sekali per perangkat.
 const onboarding = (() => {
   const KEY = 'zootoss-onboarded-v1';
   const touch = isTouchUI;
@@ -1145,7 +1145,6 @@ const onboarding = (() => {
     document.querySelector('#onboard-title').textContent = st.title;
     document.querySelector('#onboard-text').innerHTML = st.text;
     document.querySelector('#onboard-next').classList.toggle('hidden', !st.next);
-    document.querySelector('#onboard-skip').classList.toggle('hidden', !!st.next);
     document.querySelector('#onboard-dots').innerHTML = STEPS.map((_, j) => `<i class="${j <= i ? 'is-on' : ''}"></i>`).join('');
     el.classList.remove('hidden');
     el.style.animation = 'none'; void el.offsetWidth; el.style.animation = '';
@@ -1157,7 +1156,6 @@ const onboarding = (() => {
     el.classList.add('hidden');
     world.setPadMarker(false);
   }
-  document.querySelector('#onboard-skip').onclick = () => { sfx.playPop(); finish(); };
   document.querySelector('#onboard-next').onclick = () => { sfx.playPop(); finish(); };
 
   if (!done) show(0);
@@ -1168,6 +1166,7 @@ const onboarding = (() => {
       else if (step === 1 && !onPad) show(0); // keluar dari pad sebelum melempar → kembali ke langkah 1
     },
     onThrow() { if (!done && step <= 1) show(2); },
+    onMiss() { if (!done && step === 2) show(1); },
     onCatch() { if (!done && step === 2) show(3); },
   };
 })();

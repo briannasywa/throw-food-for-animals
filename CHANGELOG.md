@@ -16,6 +16,10 @@ Format (newest on top):
 
 Use only the sections you need: `Added`, `Changed`, `Fixed`, `Removed`. Bump the version in `package.json` to match the top entry.
 
+## 0.11.1 — 2026-11-28
+### Changed
+- The first-time tutorial can no longer be skipped; complete your first throw and catch to finish it.
+
 ## 0.11.0 — 2026-11-25
 ### Changed
 - Income is now paid once a minute instead of every second. A bar under Income fills up, and the cash pops in when the minute is done.
