@@ -16,6 +16,10 @@ Format (newest on top):
 
 Use only the sections you need: `Added`, `Changed`, `Fixed`, `Removed`. Bump the version in `package.json` to match the top entry.
 
+## 0.11.8 — 2026-11-28
+### Changed
+- Tightened the abyss fall timing: the character drops naturally into the ocean and the Respawn pop-up appears promptly mid-fall.
+
 ## 0.11.7 — 2026-11-28
 ### Changed
 - Falling off the island now drops straight down (no spinning) and opens a "You Fell Off!" pop-up with a Respawn at Plaza button.

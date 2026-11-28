@@ -78,6 +78,7 @@ export class RobloxSeamlessWorld {
     this.throwPoseTimer = 0;
     this.falling = false;
     this.fallen = false;
+    this.fallPopupShown = false;
     this.fallVel = 0;
     this.onAbyssFall = null;
     this.onAbyssLand = null;
@@ -841,6 +842,7 @@ export class RobloxSeamlessWorld {
   respawnPlayer() {
     this.falling = false;
     this.fallen = false;
+    this.fallPopupShown = false;
     this.fallVel = 0;
     this.avatar.position.set(0, 0, -2);
     this.avatar.rotation.set(0, 0, 0);
@@ -883,14 +885,17 @@ export class RobloxSeamlessWorld {
     //   kanan (D) = (-cos yaw, -sin yaw)   → kanan layar (di yaw 0 itu −X, bukan +X)
     // Versi sebelumnya memakai (+cos, +sin) untuk kanan, sehingga A/D terbalik.
     if (this.falling) {
-      this.fallVel += 42 * dt;
+      this.fallVel += 48 * dt;
       this.avatar.position.y -= this.fallVel * dt;
-      if (this.avatar.position.y <= -13) {
-        this.avatar.position.y = -13;
+      if (!this.fallPopupShown && this.avatar.position.y <= -6) {
+        this.fallPopupShown = true;
+        if (this.onAbyssLand) this.onAbyssLand();
+      }
+      if (this.avatar.position.y <= -16) {
+        this.avatar.position.y = -16;
         this.falling = false;
         this.fallen = true;
         this.fallVel = 0;
-        if (this.onAbyssLand) this.onAbyssLand();
       }
     } else if (!this.fallen && !this.isTraining && !this.isThrowing && !this.biomeView) {
       let inputX = (this.keys.d ? 1 : 0) - (this.keys.a ? 1 : 0);
@@ -938,7 +943,8 @@ export class RobloxSeamlessWorld {
         this.avatar.position.x = Math.max(-42, Math.min(42, this.avatar.position.x));
         if (Math.abs(this.avatar.position.x) > 13.5) {
           this.falling = true;
-          this.fallVel = 0;
+          this.fallPopupShown = false;
+          this.fallVel = 8;
           this.releaseKeys();
           if (this.onAbyssFall) this.onAbyssFall();
         }
