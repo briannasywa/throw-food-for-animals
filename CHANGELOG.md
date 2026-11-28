@@ -16,6 +16,13 @@ Format (newest on top):
 
 Use only the sections you need: `Added`, `Changed`, `Fixed`, `Removed`. Bump the version in `package.json` to match the top entry.
 
+## 0.11.4 — 2026-11-28
+### Changed
+- Swapped background music to a more upbeat CC0 track (*Happy Clappy Loop*).
+### Fixed
+- Fixed the top-right Menu button getting clipped on narrow viewports (e.g. 400 px responsive mode), made the Menu sheet fit narrow screens, and moved the Bag button above the Throw panel so they no longer overlap.
+- Added an inline SVG favicon to eliminate the `/favicon.ico` 404 in the browser console.
+
 ## 0.11.3 — 2026-11-28
 ### Changed
 - Lobby is now 4× longer (0–100 m instead of 0–25 m) and early Hard-mode throws travel farther, so opening throws feel punchy and rewarding while keeping Farm pacing balanced.

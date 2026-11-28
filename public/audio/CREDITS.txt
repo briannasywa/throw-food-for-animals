@@ -1,8 +1,8 @@
 Background Music Credits
 ========================
 
-- File: bgm-happy-adventure.mp3
-- Title: Happy Adventure (Loop)
-- Author: TinyWorlds
+- File: bgm-happy-clappy.mp3
+- Title: Happy Clappy Loop
+- Author: OwlishMedia
 - License: CC0 1.0 Universal (Public Domain)
-- Source: https://opengameart.org/content/happy-adventure-loop
+- Source: https://opengameart.org/content/happy-clappy-loop

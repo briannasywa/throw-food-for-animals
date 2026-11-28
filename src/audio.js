@@ -5,7 +5,7 @@ class SoundFX {
     this.enabled = true;
     this.bgm = null;
     this.bgmVolume = 0.25;
-    this.bgmSrc = `${import.meta.env.BASE_URL}audio/bgm-happy-adventure.mp3`;
+    this.bgmSrc = `${import.meta.env.BASE_URL}audio/bgm-happy-clappy.mp3`;
   }
 
   startBgm() {

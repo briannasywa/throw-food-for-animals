@@ -244,6 +244,7 @@ body { font-family: var(--zt-font-ui, 'Fredoka', sans-serif); font-weight: 600; 
   .zt-catch { top: 24%; right: 8px; }
   .zt-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .zt-stat-cards { grid-template-columns: 1fr; }
+  .zt-root:not(.is-touch) .zt-bagbtn { bottom: 106px; right: 8px; width: 54px; height: 54px; }
 }
 
 /* scrollbar */
@@ -417,8 +418,8 @@ html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
 #btn-open-storage.is-full #storage-count { color: var(--zt-danger); }
 .zt-card__sub { font-size: 11px; color: #5E6B78; margin-top: 2px; }
 
-/* PC: baris menu kanan atas tidak boleh menabrak panel status kiri — kalau tidak muat, turun ke baris kedua */
-.zt-root:not(.is-touch) .zt-menu { flex-wrap: wrap; justify-content: flex-end; max-width: calc(100vw - 360px); row-gap: 8px; }
+/* PC: tombol Menu di kanan atas selalu fleksibel di semua ukuran layar */
+.zt-root:not(.is-touch) .zt-menu { justify-content: flex-end; }
 
 /* ---------- Pen: slot kosong ---------- */
 .zt-slot-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 150px;
@@ -457,7 +458,7 @@ html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
 /* ---------- PC: semua tombol kanan atas masuk ke Menu (sama seperti HP) ---------- */
 .zt-root:not(.is-touch) .zt-menu > button:not(#btn-mobile-menu) { display: none !important; }
 .zt-root:not(.is-touch) #btn-mobile-menu { display: inline-flex; min-height: 48px; font-size: 15px; padding: .4em .9em .6em; position: relative; }
-.zt-root:not(.is-touch) .zt-mmenu__sheet { left: auto; right: 12px; top: 12px; width: 380px; max-height: calc(100vh - 24px); overflow-y: auto; }
+.zt-root:not(.is-touch) .zt-mmenu__sheet { left: auto; right: 12px; top: 12px; width: min(380px, calc(100vw - 24px)); max-height: calc(100vh - 24px); overflow-y: auto; }
 .zt-root:not(.is-touch) .zt-mmenu__touch { display: none; }
 .zt-root.is-touch .zt-mmenu__pc { display: none; }
 .zt-mmenu__grid .zt-hk { position: absolute; right: 6px; bottom: 6px; margin: 0; }
