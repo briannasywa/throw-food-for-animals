@@ -16,6 +16,15 @@ Format (newest on top):
 
 Use only the sections you need: `Added`, `Changed`, `Fixed`, `Removed`. Bump the version in `package.json` to match the top entry.
 
+## 0.12.0 — 2026-11-28
+### Added
+- Separate Music and SFX toggles in the Menu (preferences are saved per device; M still toggles all audio).
+- Floating "+N POWER!" payout indicator right above the gym bar during pull-up training.
+### Fixed
+- Pending income and pull-up progress are now saved when stopping training or closing/refreshing the tab.
+- Rebirth now resets pending income and pull-up counters so pre-rebirth progress cannot carry over.
+- Smooth progress-bar animation in the gym training bar and instant reset on payout.
+
 ## 0.11.9 — 2026-11-28
 ### Fixed
 - Fixed character staying stuck at Y=0 when falling into the abyss; the character now visibly plunges straight down into the ocean while the camera looks down before the Respawn pop-up opens.

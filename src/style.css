@@ -273,7 +273,7 @@ body { font-family: var(--zt-font-ui, 'Fredoka', sans-serif); font-weight: 600; 
 @keyframes zt-cine-in-b { from { transform: translateY(100%); } }
 .zt-cine__kicker { font-family: var(--zt-font-title); font-size: 12px; letter-spacing: .18em; color: #FFC21A; }
 .zt-cine__title { font-size: clamp(22px, 3.4vw, 34px); color: #fff; line-height: 1; }
-.zt-cine__info { font-family: var(--zt-font-ui); font-size: 15px; color: #D7DEE8; text-align: center; }
+.zt-cine__info { position: relative; font-family: var(--zt-font-ui); font-size: 15px; color: #D7DEE8; text-align: center; }
 .zt-cine__info b { font-family: var(--zt-font-title); font-weight: 400; color: #fff; font-size: 18px; }
 .zt-cine__gain { font-family: var(--zt-font-title); color: #3CCB5A; }
 .zt-cine button { pointer-events: auto; display: inline-flex; align-items: center; gap: 6px; flex: none; }
@@ -473,7 +473,9 @@ html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
 .zt-payfly { position: absolute; left: 50%; top: 100%; translate: -50% 0; pointer-events: none; white-space: nowrap;
   font-family: var(--zt-font-title); font-size: 16px; color: var(--zt-good-d); text-shadow: 1px 1px 0 #fff;
   animation: zt-payfly 1.4s ease-out forwards; z-index: 5; }
+.zt-payfly--cine { top: -8px; font-size: 20px; color: #3CCB5A; text-shadow: 2px 2px 0 #0B0F18; animation-name: zt-payfly-up; }
 @keyframes zt-payfly { 0% { opacity: 0; transform: translateY(0); } 15% { opacity: 1; } 100% { opacity: 0; transform: translateY(22px); } }
+@keyframes zt-payfly-up { 0% { opacity: 0; transform: translateY(0); } 15% { opacity: 1; } 100% { opacity: 0; transform: translateY(-28px); } }
 
 /* HP: kolom Income lebih lebar (angka per menit lebih panjang), Power lebih sempit */
 .zt-root.is-touch .zt-stat--income { flex: 1.35; }

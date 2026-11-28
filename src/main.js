@@ -319,7 +319,8 @@ app.innerHTML = `
         <button class="zt-btn zt-btn--primary" data-mm="quests">Quests${hk('Q')}</button>
         <button class="zt-btn zt-btn--accent" data-mm="index">Index${hk('I')}</button>
         <button class="zt-btn zt-btn--good" data-mm="rank">Rank${hk('R')}</button>
-        <button class="zt-btn zt-btn--plain" data-mm="sound" id="mmenu-sound">Sound: On</button>
+        <button class="zt-btn zt-btn--plain" data-mm="bgm" id="mmenu-bgm">Music: On</button>
+        <button class="zt-btn zt-btn--plain" data-mm="sfx" id="mmenu-sfx">SFX: On</button>
         <button class="zt-btn zt-btn--plain zt-mmenu__pc" data-mm="camlock" id="mmenu-camlock">Camera lock: Off</button>
         <button class="zt-btn zt-btn--plain zt-mmenu__pc" data-mm="changelog">Changelog${hk('C')}</button>
         <button class="zt-btn zt-btn--plain zt-mmenu__wide zt-mmenu__touch" data-mm="changelog">Changelog</button>
@@ -997,7 +998,10 @@ function togglePullUp() {
   state.isTraining = !state.isTraining;
   world.setTrainingMode(state.isTraining);
   if (state.isTraining) showCinematic('training');
-  else hideCinematic();
+  else {
+    state.save();
+    hideCinematic();
+  }
   updateUI();
   // HP: berhenti latihan = keluar dari area pull-up
   if (!state.isTraining && activeArea === 'gym') exitArea();
@@ -1105,7 +1109,9 @@ function showCinematic(mode, zone) {
     document.querySelector('#cine-title').textContent = 'Pull-Up';
     document.querySelector('#cine-exit').firstChild.textContent = 'Stop ';
     document.querySelector('#cine-exit-key').textContent = 'E';
-    updateCineInfo();
+    document.querySelector('#cine-info').innerHTML =
+      `<span id="cine-info-text"></span><i class="zt-paybar zt-paybar--cine"><b id="cine-paybar"></b></i>`;
+    updateCineInfo(true);
   } else {
     document.querySelector('#cine-kicker').textContent = `BIOME PREVIEW · ${zoneRange(zone)}`;
     document.querySelector('#cine-title').textContent = zone.name;
@@ -1120,13 +1126,25 @@ function hideCinematic() {
   document.querySelector('#cine').classList.add('hidden');
   if (camLock) world.setCameraLock(!anyModalOpen());
 }
-function updateCineInfo() {
+function updateCineInfo(instant = false) {
   if (cineMode !== 'training') return;
   const left = 60 - state.powerTick;
-  document.querySelector('#cine-info').innerHTML =
-    `POWER <b>${formatNum(state.power)}</b> · <span class="zt-cine__gain">+${perMin(state.getPullUpRate())} / MIN</span>
-     · next <b>+${formatNum(state.powerPending)}</b> in ${left}s
-     <i class="zt-paybar zt-paybar--cine"><b style="width:${(state.powerTick / 60) * 100}%"></b></i>`;
+  const txt = document.querySelector('#cine-info-text');
+  if (txt) {
+    txt.innerHTML =
+      `POWER <b>${formatNum(state.power)}</b> · <span class="zt-cine__gain">+${perMin(state.getPullUpRate())} / MIN</span> · next <b>+${formatNum(state.powerPending)}</b> in ${left}s`;
+  }
+  const bar = document.querySelector('#cine-paybar');
+  if (bar) {
+    if (instant || state.powerTick === 0) {
+      bar.style.transition = 'none';
+      bar.style.width = `${(state.powerTick / 60) * 100}%`;
+      void bar.offsetWidth;
+      bar.style.transition = '';
+    } else {
+      bar.style.width = `${(state.powerTick / 60) * 100}%`;
+    }
+  }
 }
 function startBiomeView(zone) {
   if (world.isThrowing) return;
@@ -1376,7 +1394,8 @@ function renderMobileMenu() {
   document.querySelector('#mmenu-rb-next').textContent = `Next: ×${+(mult + D.rebirthBonus).toFixed(2)} for $${formatNum(state.rebirthCost)}`;
   const rb = document.querySelector('#mmenu-rebirth');
   rb.classList.toggle('is-short', !state.canRebirth());
-  document.querySelector('#mmenu-sound').innerHTML = `Sound: ${sfx.enabled ? 'On' : 'Off'}${hk('M')}`;
+  document.querySelector('#mmenu-bgm').innerHTML = `Music: ${sfx.bgmEnabled ? 'On' : 'Off'}`;
+  document.querySelector('#mmenu-sfx').innerHTML = `SFX: ${sfx.sfxEnabled ? 'On' : 'Off'}`;
   document.querySelector('#mmenu-camlock').innerHTML = `Camera lock: ${camLock ? 'On' : 'Off'}${hk('L')}`;
   document.querySelector('#mmenu-wallet').textContent = document.querySelector('#wallet-btn-text').textContent;
   document.querySelector('[data-mm="changelog"]').classList.toggle('zt-dot', changelogUnseen());
@@ -1388,7 +1407,8 @@ document.querySelector('#mmenu-rebirth').onclick = () => document.querySelector(
 document.querySelectorAll('[data-mm]').forEach(b => {
   b.onclick = () => {
     const id = b.dataset.mm;
-    if (id === 'sound') { toggleSound(); renderMobileMenu(); return; }
+    if (id === 'bgm') { sfx.setBgm(!sfx.bgmEnabled); document.querySelector('#sound-icon').innerHTML = sfx.enabled ? SPEAKER_ON : SPEAKER_OFF; renderMobileMenu(); return; }
+    if (id === 'sfx') { sfx.setSfx(!sfx.sfxEnabled); if (sfx.sfxEnabled) sfx.playPop(); document.querySelector('#sound-icon').innerHTML = sfx.enabled ? SPEAKER_ON : SPEAKER_OFF; renderMobileMenu(); return; }
     if (id === 'camlock') { closeModal('menu'); sfx.playPop(); setCamLock(!camLock); return; }
     if (id === 'wallet') { closeModal('menu'); document.querySelector('#btn-connect-wallet').click(); return; }
     document.querySelector(`#btn-open-${id}`).click(); // membuka modal tujuan (menu tertutup otomatis)
@@ -1398,7 +1418,9 @@ document.querySelectorAll('[data-mm]').forEach(b => {
 function toggleSound() {
   sfx.setEnabled(!sfx.enabled);
   document.querySelector('#sound-icon').innerHTML = sfx.enabled ? SPEAKER_ON : SPEAKER_OFF;
+  if (!document.querySelector('#modal-menu').classList.contains('hidden')) renderMobileMenu();
 }
+document.querySelector('#sound-icon').innerHTML = sfx.enabled ? SPEAKER_ON : SPEAKER_OFF;
 sfx.bindAutoStart();
 document.querySelector('#btn-toggle-sound').onclick = () => toggleSound();
 document.querySelector('#btn-food-bag').onclick = () => openModal('food');
@@ -1918,6 +1940,18 @@ function payoutFly(sel, text) {
   host.appendChild(f);
   setTimeout(() => f.remove(), 1400);
 }
+function payoutFlyCine(text) {
+  const host = document.querySelector('#cine-info');
+  if (!host) return;
+  const f = document.createElement('span');
+  f.className = 'zt-payfly zt-payfly--cine';
+  f.textContent = text;
+  host.appendChild(f);
+  setTimeout(() => f.remove(), 1400);
+}
+
+// Simpan progres pending saat tab ditutup/refresh supaya sisa menit tidak hilang
+window.addEventListener('pagehide', () => state.save());
 
 // 1-second passive loop. Uang & Power dikumpulkan tiap detik, tapi DIBAYAR sekali per menit.
 // Pull-up: hitungan menit hanya berjalan saat latihan; sisa yang terkumpul tidak hilang saat berhenti.
@@ -1937,6 +1971,7 @@ setInterval(() => {
       state.checkQuest('pullup', gain);
       setStat('#hud-power', formatNum(state.power));
       payoutFly('#hud-power', `+${formatNum(gain)}`);
+      payoutFlyCine(`+${formatNum(gain)} POWER!`);
       sfx.playLevelUp();
       state.save();
     }
@@ -1960,7 +1995,16 @@ setInterval(() => {
     }
   }
   const pb = document.querySelector('#hud-paybar');
-  if (pb) pb.style.width = `${cps > 0 ? (state.incomeTick / PAYOUT_SECONDS) * 100 : 0}%`;
+  if (pb) {
+    if (state.incomeTick === 0) {
+      pb.style.transition = 'none';
+      pb.style.width = '0%';
+      void pb.offsetWidth;
+      pb.style.transition = '';
+    } else {
+      pb.style.width = `${cps > 0 ? (state.incomeTick / PAYOUT_SECONDS) * 100 : 0}%`;
+    }
+  }
   document.querySelector('.zt-stat--income')?.setAttribute('title', cps > 0
     ? `Next payout +$${formatNum(state.incomePending)} in ${PAYOUT_SECONDS - state.incomeTick}s` : 'Paid once a minute');
   updateDots();

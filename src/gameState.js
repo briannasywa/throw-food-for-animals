@@ -261,6 +261,10 @@ export class GameState {
       this.power = 10;
       this.pullUpLevel = 1;
       this.pullUpCost = D.pullUpCostStart;
+      this.incomePending = 0;
+      this.incomeTick = 0;
+      this.powerPending = 0;
+      this.powerTick = 0;
       this.save();
       return true;
     }
