@@ -16,6 +16,10 @@ Format (newest on top):
 
 Use only the sections you need: `Added`, `Changed`, `Fixed`, `Removed`. Bump the version in `package.json` to match the top entry.
 
+## 0.11.2 — 2026-11-28
+### Added
+- Cheerful looping background music (CC0) that starts on your first interaction and respects the Sound toggle (M).
+
 ## 0.11.1 — 2026-11-28
 ### Changed
 - The first-time tutorial can no longer be skipped; complete your first throw and catch to finish it.

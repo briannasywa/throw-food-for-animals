@@ -1371,9 +1371,10 @@ document.querySelectorAll('[data-mm]').forEach(b => {
 });
 
 function toggleSound() {
-  sfx.enabled = !sfx.enabled;
+  sfx.setEnabled(!sfx.enabled);
   document.querySelector('#sound-icon').innerHTML = sfx.enabled ? SPEAKER_ON : SPEAKER_OFF;
 }
+sfx.bindAutoStart();
 document.querySelector('#btn-toggle-sound').onclick = () => toggleSound();
 document.querySelector('#btn-food-bag').onclick = () => openModal('food');
 

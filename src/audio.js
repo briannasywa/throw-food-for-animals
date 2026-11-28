@@ -1,8 +1,52 @@
-// Audio Synthesizer using Web Audio API (No external sound files required)
+// Audio Synthesizer using Web Audio API + CC0 Background Music Loop
 class SoundFX {
   constructor() {
     this.ctx = null;
     this.enabled = true;
+    this.bgm = null;
+    this.bgmVolume = 0.25;
+    this.bgmSrc = `${import.meta.env.BASE_URL}audio/bgm-happy-adventure.mp3`;
+  }
+
+  startBgm() {
+    if (!this.enabled) return;
+    if (!this.bgm) {
+      this.bgm = new Audio(this.bgmSrc);
+      this.bgm.loop = true;
+      this.bgm.volume = this.bgmVolume;
+      this.bgm.preload = 'auto';
+    }
+    if (this.bgm.paused) {
+      return this.bgm.play().catch(() => { /* browser blocks autoplay until user gesture */ });
+    }
+  }
+
+  pauseBgm() {
+    if (this.bgm && !this.bgm.paused) this.bgm.pause();
+  }
+
+  setEnabled(on) {
+    this.enabled = !!on;
+    if (this.enabled) this.startBgm();
+    else this.pauseBgm();
+  }
+
+  bindAutoStart() {
+    const unlock = () => {
+      if (!this.enabled) return;
+      Promise.resolve(this.startBgm()).then(() => {
+        if (this.bgm && !this.bgm.paused) {
+          window.removeEventListener('pointerdown', unlock);
+          window.removeEventListener('keydown', unlock);
+        }
+      });
+    };
+    window.addEventListener('pointerdown', unlock);
+    window.addEventListener('keydown', unlock);
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) this.pauseBgm();
+      else if (this.enabled && this.bgm) this.startBgm();
+    });
   }
 
   init() {
