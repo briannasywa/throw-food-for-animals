@@ -16,6 +16,10 @@ Format (newest on top):
 
 Use only the sections you need: `Added`, `Changed`, `Fixed`, `Removed`. Bump the version in `package.json` to match the top entry.
 
+## 0.11.7 — 2026-11-28
+### Changed
+- Falling off the island now drops straight down (no spinning) and opens a "You Fell Off!" pop-up with a Respawn at Plaza button.
+
 ## 0.11.6 — 2026-11-28
 ### Changed
 - Extended Lobby to 0–200 m and doubled early throw distance (Hard: up to 20 m on your very first throw, Easy: up to 32 m) while keeping Farm unlock pacing balanced.

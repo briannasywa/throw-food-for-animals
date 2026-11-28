@@ -77,8 +77,10 @@ export class RobloxSeamlessWorld {
 
     this.throwPoseTimer = 0;
     this.falling = false;
+    this.fallen = false;
     this.fallVel = 0;
     this.onAbyssFall = null;
+    this.onAbyssLand = null;
 
     this.initScene();
     this.buildSeamlessTrack();
@@ -836,6 +838,15 @@ export class RobloxSeamlessWorld {
     this.releaseKeys();
   }
 
+  respawnPlayer() {
+    this.falling = false;
+    this.fallen = false;
+    this.fallVel = 0;
+    this.avatar.position.set(0, 0, -2);
+    this.avatar.rotation.set(0, 0, 0);
+    this.releaseKeys();
+  }
+
   stopBiomeView() {
     this.biomeView = null;
   }
@@ -874,14 +885,14 @@ export class RobloxSeamlessWorld {
     if (this.falling) {
       this.fallVel += 42 * dt;
       this.avatar.position.y -= this.fallVel * dt;
-      this.avatar.rotation.x += dt * 4;
-      if (this.avatar.position.y <= -12) {
+      if (this.avatar.position.y <= -13) {
+        this.avatar.position.y = -13;
         this.falling = false;
+        this.fallen = true;
         this.fallVel = 0;
-        this.avatar.position.set(0, 0, -2);
-        this.avatar.rotation.set(0, 0, 0);
+        if (this.onAbyssLand) this.onAbyssLand();
       }
-    } else if (!this.isTraining && !this.isThrowing && !this.biomeView) {
+    } else if (!this.fallen && !this.isTraining && !this.isThrowing && !this.biomeView) {
       let inputX = (this.keys.d ? 1 : 0) - (this.keys.a ? 1 : 0);
       let inputZ = (this.keys.w ? 1 : 0) - (this.keys.s ? 1 : 0);
       let analog = 1;

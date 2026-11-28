@@ -368,6 +368,17 @@ app.innerHTML = `
     </div>
   </div>
 
+  <!-- Popup respawn saat jatuh ke jurang -->
+  <div id="modal-respawn" class="zt-modal-shade hidden" style="z-index:72">
+    <div class="zt-panel zt-modal zt-confirm">
+      <div class="zt-modal__head zt-title zt-outline">You Fell Off!</div>
+      <div class="zt-confirm__text">You slipped off the island into the ocean. Ready to get back in the game?</div>
+      <div class="zt-confirm__actions">
+        <button id="btn-respawn" class="zt-btn zt-btn--primary">Respawn at Plaza</button>
+      </div>
+    </div>
+  </div>
+
   <!-- CS2 Style Gacha Egg Overlay -->
   <div id="gacha-overlay" class="zt-gacha-overlay hidden">
     <div class="zt-gacha-box">
@@ -439,7 +450,16 @@ const viewportContainer = document.querySelector('#full-map-viewport');
 const world = new RobloxSeamlessWorld(viewportContainer);
 world.onAbyssFall = () => {
   sfx.playFall();
-  showNotice('WHOA! YOU FELL INTO THE ABYSS · RESPAWNING…');
+};
+world.onAbyssLand = () => {
+  document.querySelector('#modal-respawn').classList.remove('hidden');
+  syncModalState();
+};
+document.querySelector('#btn-respawn').onclick = () => {
+  sfx.playPop();
+  document.querySelector('#modal-respawn').classList.add('hidden');
+  world.respawnPlayer();
+  syncModalState();
 };
 // ---------- Mode HP (layar sentuh) ----------
 // Joystick untuk berjalan, geser layar untuk memutar kamera. Masuk area (pad lempar, pull-up, kandang, shop)
@@ -1222,7 +1242,8 @@ state.autoThrow = false;
 // Modal helpers — hanya satu panel terbuka; tutup dengan X, klik latar, atau Esc
 const MODALS = ['shop', 'plot', 'quests', 'index', 'rank', 'food', 'menu', 'changelog', 'storage'];
 const anyModalOpen = () => MODALS.some(id => !document.querySelector(`#modal-${id}`).classList.contains('hidden'))
-  || !document.querySelector('#modal-confirm').classList.contains('hidden');
+  || !document.querySelector('#modal-confirm').classList.contains('hidden')
+  || !document.querySelector('#modal-respawn').classList.contains('hidden');
 
 function syncModalState() {
   const open = anyModalOpen();
