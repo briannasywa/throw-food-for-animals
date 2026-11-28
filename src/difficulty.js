@@ -10,7 +10,7 @@
 export const PRESETS = {
   easy: {
     label: 'Easy',
-    distPerPower: 10 / 12,     // jarak (m) per 1 Power sebelum dikali timing & angin (angka asli 10 m pada skala lama 1 unit = 12 m)
+    distPerPower: 1.6,         // jarak (m) per 1 Power sebelum dikali timing & angin
     meterSpeedMul: 1,          // kecepatan jarum meter (1 = asli)
     pullUpRateMul: 1,          // pengali Power/detik dari pull-up
     pullUpCostStart: 50,       // harga upgrade pull-up pertama
@@ -37,7 +37,7 @@ export const PRESETS = {
   },
   hard: {
     label: 'Hard',
-    distPerPower: 6 / 12,
+    distPerPower: 1.0,
     meterSpeedMul: 1,
     pullUpRateMul: 0.08,
     pullUpCostStart: 250,

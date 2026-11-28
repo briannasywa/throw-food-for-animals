@@ -16,6 +16,10 @@ Format (newest on top):
 
 Use only the sections you need: `Added`, `Changed`, `Fixed`, `Removed`. Bump the version in `package.json` to match the top entry.
 
+## 0.11.6 — 2026-11-28
+### Changed
+- Extended Lobby to 0–200 m and doubled early throw distance (Hard: up to 20 m on your very first throw, Easy: up to 32 m) while keeping Farm unlock pacing balanced.
+
 ## 0.11.5 — 2026-11-28
 ### Added
 - Filled the surrounding abyss with a voxel ocean and islets, plus a connecting bridge from the Plaza to the Lobby track.

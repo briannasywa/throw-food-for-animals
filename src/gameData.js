@@ -9,7 +9,7 @@ export const ZONES = [
     id: 'lobby',
     name: 'Lobby',
     minDist: 0,
-    maxDist: 100,
+    maxDist: 200,
     stripes: [0x8ee06a, 0x7ad15a], // palette.json -> biome ground1/ground2
     accent: 0xff3d7f, // palette.json -> core.accent (Pop Pink)
     gimmick: 'Safe zone and training grounds. Calm winds, perfect for beginners.',
@@ -24,8 +24,8 @@ export const ZONES = [
   {
     id: 'farm',
     name: 'Farm',
-    minDist: 101,
-    maxDist: 160,
+    minDist: 201,
+    maxDist: 260,
     stripes: [0xb8efa0, 0xa3e38a], // palette.json -> biome ground1/ground2
     accent: 0xffe29a, // palette.json -> Farm.hay
     gimmick: 'Hay Fever: a gentle breeze carries hay. Stamina regen +20%.',
@@ -45,8 +45,8 @@ export const ZONES = [
   {
     id: 'jungle',
     name: 'Jungle',
-    minDist: 161,
-    maxDist: 285,
+    minDist: 261,
+    maxDist: 385,
     stripes: [0x2fa84f, 0x23913f], // palette.json -> biome ground1/ground2
     accent: 0xff9a3d, // palette.json -> Jungle.flower
     gimmick: 'Tropical Rainstorm: rain makes food glide farther.',
@@ -66,8 +66,8 @@ export const ZONES = [
   {
     id: 'toxic',
     name: 'Toxic',
-    minDist: 286,
-    maxDist: 495,
+    minDist: 386,
+    maxDist: 595,
     stripes: [0x3a2f4f, 0x2c2340], // palette.json -> biome ground1/ground2
     accent: 0x8cff3a, // palette.json -> Toxic.slime
     accentGlow: true, // emissive
@@ -88,8 +88,8 @@ export const ZONES = [
   {
     id: 'lava',
     name: 'Lava',
-    minDist: 496,
-    maxDist: 825,
+    minDist: 596,
+    maxDist: 925,
     stripes: [0x3b2a2a, 0x2a1d1d], // palette.json -> biome ground1/ground2
     accent: 0xff5a1f, // palette.json -> Lava.lava
     accentGlow: true, // emissive
@@ -110,8 +110,8 @@ export const ZONES = [
   {
     id: 'glow_sea',
     name: 'Glow Sea',
-    minDist: 826,
-    maxDist: 1325,
+    minDist: 926,
+    maxDist: 1425,
     stripes: [0x1f3a6b, 0x17305a], // palette.json -> biome ground1/ground2
     accent: 0x3ff0ff, // palette.json -> GlowSea.glow
     accentGlow: true, // emissive
@@ -132,8 +132,8 @@ export const ZONES = [
   {
     id: 'christmas',
     name: 'Christmas',
-    minDist: 1326,
-    maxDist: 1995,
+    minDist: 1426,
+    maxDist: 2095,
     stripes: [0xf2e6d8, 0xe3d2c0], // palette.json -> biome ground1/ground2
     accent: 0xe8384f, // palette.json -> Christmas.candy
     gimmick: 'Holiday Blessing: animals sell for +50% at the booth.',
@@ -153,8 +153,8 @@ export const ZONES = [
   {
     id: 'frost',
     name: 'Frost',
-    minDist: 1996,
-    maxDist: 2905,
+    minDist: 2096,
+    maxDist: 3005,
     stripes: [0xcfefff, 0xa9ddf7], // palette.json -> biome ground1/ground2
     accent: 0x7fd3ff, // palette.json -> Frost.ice
     gimmick: 'Blizzard: stamina drains 2× faster.',
@@ -174,7 +174,7 @@ export const ZONES = [
   {
     id: 'galaxy',
     name: 'Galaxy',
-    minDist: 2906,
+    minDist: 3006,
     maxDist: 5000,
     stripes: [0x2a1b4f, 0x1e1440], // palette.json -> biome ground1/ground2
     accent: 0xfff27a, // palette.json -> Galaxy.star
