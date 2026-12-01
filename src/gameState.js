@@ -64,7 +64,6 @@ export class GameState {
 
     this.equippedPets = []; // UIDs of equipped companion pets (max 2)
     this.autoSellRarity = 'None'; // 'None', 'Common', 'Common+Rare'
-    this.offlineEarnings = null; // { earned, seconds } saat pemain kembali setelah >= 1 menit
     
     this.load();
   }
@@ -455,19 +454,8 @@ export class GameState {
     }
   }
 
-  claimOfflineEarnings() {
-    if (!this.offlineEarnings) return 0;
-    const earned = this.offlineEarnings.earned;
-    this.offlineEarnings = null;
-    this.money += earned;
-    this.totalEarned += earned;
-    this.save();
-    return earned;
-  }
-
   save() {
     const data = {
-      lastSavedAt: Date.now(),
       money: this.money,
       totalEarned: this.totalEarned,
       power: this.power,
@@ -544,17 +532,6 @@ export class GameState {
         });
         if (d.equippedPets) this.equippedPets = d.equippedPets.filter(uid => this.inventory.some(a => a.uid === uid));
         if (d.autoSellRarity) this.autoSellRarity = d.autoSellRarity;
-
-        // Offline earnings: jika pemain kembali setelah >= 60 detik (maks 2 jam) dan Pen menghasilkan uang
-        if (d.lastSavedAt) {
-          const elapsedSec = Math.floor((Date.now() - d.lastSavedAt) / 1000);
-          const cps = this.getCurrentCps();
-          if (elapsedSec >= 60 && cps > 0) {
-            const capped = Math.min(elapsedSec, 7200);
-            const earned = Math.floor(cps * capped);
-            if (earned > 0) this.offlineEarnings = { earned, seconds: capped };
-          }
-        }
       }
     } catch (e) {
       console.warn('LocalStorage load failed:', e);

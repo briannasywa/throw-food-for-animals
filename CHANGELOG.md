@@ -16,6 +16,11 @@ Format (newest on top):
 
 Use only the sections you need: `Added`, `Changed`, `Fixed`, `Removed`. Bump the version in `package.json` to match the top entry.
 
+## 0.15.1 — 2026-12-01
+### Removed
+- Removed the Wind HUD indicator from the Throw panel per team feedback.
+- Removed the Offline Earnings pop-up per team feedback.
+
 ## 0.15.0 — 2026-11-29
 ### Added
 - Live Wind indicator in the Throw panel showing Tailwind (+%) or Headwind (-%) before you throw.

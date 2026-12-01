@@ -108,7 +108,6 @@ app.innerHTML = `
   <!-- Panel lempar: meter + tombol Throw (Space) -->
   <div id="throw-control-floating" class="zt-panel zt-throw absolute left-1/2 -translate-x-1/2 z-20 hidden">
     <div class="relative zt-throw__meter">
-      <div id="throw-wind" class="zt-wind"></div>
       <div id="meter-container" class="zt-meter">
         <div id="meter-needle" class="zt-meter__marker" style="left: 0%;"></div>
       </div>
@@ -378,17 +377,6 @@ app.innerHTML = `
       <div class="zt-confirm__text">You slipped off the island into the ocean. Ready to get back in the game?</div>
       <div class="zt-confirm__actions">
         <button id="btn-respawn" class="zt-btn zt-btn--primary">Respawn at Plaza</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- Popup offline earnings saat kembali bermain -->
-  <div id="modal-offline" class="zt-modal-shade hidden" style="z-index:71">
-    <div class="zt-panel zt-modal zt-confirm">
-      <div class="zt-modal__head zt-title zt-outline">Welcome Back!</div>
-      <div id="offline-body" class="zt-confirm__text"></div>
-      <div class="zt-confirm__actions">
-        <button id="btn-claim-offline" class="zt-btn zt-btn--good">Collect Cash</button>
       </div>
     </div>
   </div>
@@ -1270,25 +1258,6 @@ const onboarding = (() => {
 })();
 
 // Tick loop for distance, wind, zone info & stamina
-let lastWindKey = '';
-function updateWindHUD() {
-  const key = `${world.windSpeed}|${world.windDirection}`;
-  if (key === lastWindKey) return;
-  lastWindKey = key;
-  const el = document.querySelector('#throw-wind');
-  if (!el) return;
-  const pct = Math.round((world.windSpeed / 11) * WIND_MAX_EFFECT * 100);
-  if (world.windSpeed === 0 || pct === 0) {
-    el.className = 'zt-wind';
-    el.textContent = 'Wind: Calm (0%)';
-  } else if (world.windDirection > 0) {
-    el.className = 'zt-wind is-tail';
-    el.textContent = `▲ Tailwind +${pct}% (${world.windSpeed} m/s)`;
-  } else {
-    el.className = 'zt-wind is-head';
-    el.textContent = `▼ Headwind -${pct}% (${world.windSpeed} m/s)`;
-  }
-}
 let staminaFullSince = 0;
 setInterval(() => {
   if (world.isThrowing) {
@@ -1311,7 +1280,6 @@ setInterval(() => {
   // Panel lempar hanya muncul saat berdiri di pad pink (dan selama lemparan berjalan)
   const onPad = world.currentStation?.id === 'throw' || world.isThrowing;
   throwPanel.classList.toggle('hidden', !onPad);
-  if (onPad) updateWindHUD();
   onboarding.tick(onPad);
 
   // H5 stamina: tampil saat berkurang, hilang perlahan 2 dtk setelah penuh
@@ -1337,8 +1305,7 @@ state.autoThrow = false;
 const MODALS = ['shop', 'plot', 'quests', 'index', 'rank', 'food', 'menu', 'changelog', 'storage'];
 const anyModalOpen = () => MODALS.some(id => !document.querySelector(`#modal-${id}`).classList.contains('hidden'))
   || !document.querySelector('#modal-confirm').classList.contains('hidden')
-  || !document.querySelector('#modal-respawn').classList.contains('hidden')
-  || !document.querySelector('#modal-offline').classList.contains('hidden');
+  || !document.querySelector('#modal-respawn').classList.contains('hidden');
 
 function syncModalState() {
   const open = anyModalOpen();
@@ -2088,23 +2055,3 @@ setInterval(() => {
 }, 1000);
 
 updateUI();
-
-// Offline earnings: tampilkan pop-up saat pemain kembali setelah >= 1 menit
-if (state.offlineEarnings) {
-  const { earned, seconds } = state.offlineEarnings;
-  const mins = Math.floor(seconds / 60);
-  const awayTxt = mins >= 60 ? `${Math.floor(mins / 60)}h ${mins % 60}m` : `${mins}m`;
-  document.querySelector('#offline-body').innerHTML =
-    `While you were away (<b>${awayTxt}</b>), your Pen earned <b style="color:var(--zt-good-d)">+$${formatNum(earned)}</b>!`;
-  const m = document.querySelector('#modal-offline');
-  m.classList.remove('hidden');
-  syncModalState();
-  document.querySelector('#btn-claim-offline').onclick = () => {
-    const pay = state.claimOfflineEarnings();
-    m.classList.add('hidden');
-    syncModalState();
-    sfx.playCoins();
-    payoutFly('#hud-money', `+$${formatNum(pay)}`);
-    updateUI();
-  };
-}
