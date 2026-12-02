@@ -2,8 +2,9 @@
 import './ui-kit.css';
 import './style.css';
 import confetti from 'canvas-confetti';
-import { GameState, formatNum, foodCost } from './gameState.js';
-import { D, MODE } from './difficulty.js';
+import { GameState, formatNum, foodCost, saveKeyOf, saveSummary } from './gameState.js';
+import { D, MODE, PRESETS } from './difficulty.js';
+import { cloud, CLOUD_CONFIGURED, decideSync } from './cloudSave.js';
 import { FOOD_TIERS, ZONES, MUTATION_DATA, foodZoneOf, foodsOfZone, foodRarityLabel } from './gameData.js';
 import { RobloxSeamlessWorld } from './robloxSeamlessWorld.js';
 import { sfx } from './audio.js';
@@ -306,6 +307,15 @@ app.innerHTML = `
         <button id="btn-close-menu" class="zt-btn zt-btn--danger zt-btn--icon zt-modal__close" aria-label="Close">✕</button>
       </div>
       <div class="zt-mmenu__zone"><span id="mmenu-zone-swatch" class="zt-swatch"></span><span id="mmenu-zone" class="zt-title"></span></div>
+      <!-- Akun & cloud save (cloudSave.js). Disembunyikan kalau Supabase belum dikonfigurasi di build ini. -->
+      <div id="mmenu-account" class="zt-account ${CLOUD_CONFIGURED ? '' : 'hidden'}">
+        <div class="zt-account__main">
+          <div class="zt-title zt-account__title">Account: <span id="account-label">…</span></div>
+          <div id="account-desc" class="zt-row__desc"></div>
+          <div id="account-sync" class="zt-account__sync"></div>
+        </div>
+        <div id="account-actions" class="zt-account__actions"></div>
+      </div>
       <div class="zt-mmenu__rebirth">
         <div class="zt-mmenu__rb-main">
           <div class="zt-title zt-mmenu__rb-title">Rebirth <span id="mmenu-rb-count">0x</span></div>
@@ -475,7 +485,7 @@ const isTouchUI = matchMedia('(pointer: coarse)').matches || new URLSearchParams
 if (isTouchUI) document.querySelector('.zt-root').classList.add('is-touch');
 
 // Hanya di dev server (npm run dev): akses dari console untuk cek visual, mis. __zt.world.avatar.position.z = 300
-if (import.meta.env.DEV) window.__zt = { world, state };
+if (import.meta.env.DEV) window.__zt = { world, state, cloud };
 
 // Dev saja: tombol ` (backtick) menampilkan FPS, draw call, segitiga, dan far clip
 if (import.meta.env.DEV) {
@@ -517,7 +527,11 @@ function showNotice(text) {
   noticeTimer = setTimeout(() => n.classList.add('hidden'), 1800);
 }
 
-function confirmDialog({ title, html, okLabel, okClass = 'zt-btn--danger' }) {
+/**
+ * Dialog dua pilihan. Resolve true (OK) / false (tombol kedua, atau Esc kalau escapable).
+ * escapable: false = Esc diabaikan, pemain wajib memilih (dipakai saat memilih save mana yang dipakai).
+ */
+function confirmDialog({ title, html, okLabel, okClass = 'zt-btn--danger', cancelLabel = 'Cancel', cancelClass = 'zt-btn--plain', escapable = true }) {
   return new Promise((resolve) => {
     const m = document.querySelector('#modal-confirm');
     document.querySelector('#confirm-title').textContent = title;
@@ -525,15 +539,20 @@ function confirmDialog({ title, html, okLabel, okClass = 'zt-btn--danger' }) {
     const ok = document.querySelector('#confirm-ok');
     ok.className = `zt-btn ${okClass}`;
     ok.textContent = okLabel;
+    const cancel = document.querySelector('#confirm-cancel');
+    cancel.className = `zt-btn ${cancelClass}`;
+    cancel.textContent = cancelLabel;
     m.classList.remove('hidden');
     syncModalState();
-    const done = (v) => { m.classList.add('hidden'); confirmResolve = null; syncModalState(); resolve(v); };
+    const done = (v) => { m.classList.add('hidden'); confirmResolve = null; confirmEscapable = true; syncModalState(); resolve(v); };
     confirmResolve = done;
+    confirmEscapable = escapable;
     ok.onclick = () => done(true);
-    document.querySelector('#confirm-cancel').onclick = () => done(false);
+    cancel.onclick = () => done(false);
   });
 }
 let confirmResolve = null;
+let confirmEscapable = true;
 
 // Prompt stasiun selalu di atas panel lempar (penting di HP, panel lempar ada di paling bawah)
 const throwPanel = document.querySelector('#throw-control-floating');
@@ -1453,7 +1472,7 @@ const MENU_KEYS = {
 window.addEventListener('keydown', (e) => {
   if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName || '')) return;
   if (e.key === 'Escape') {
-    if (confirmResolve) { confirmResolve(false); return; }
+    if (confirmResolve) { if (confirmEscapable) confirmResolve(false); return; }
     if (cineMode && !anyModalOpen()) { exitCinematic(); return; }
     MODALS.forEach(id => closeModal(id, true));
     syncModalState();
@@ -1515,6 +1534,7 @@ function renderMobileMenu() {
   document.querySelector('#mmenu-sfx').innerHTML = `SFX: ${sfx.sfxEnabled ? 'On' : 'Off'}`;
   document.querySelector('#mmenu-camlock').innerHTML = `Camera lock: ${camLock ? 'On' : 'Off'}${hk('L')}`;
   document.querySelector('#mmenu-wallet').textContent = document.querySelector('#wallet-btn-text').textContent;
+  renderAccount();
   document.querySelector('[data-mm="changelog"]').classList.toggle('zt-dot', changelogUnseen());
   document.querySelectorAll('[data-mm="quests"], [data-mm="index"]').forEach(b =>
     b.classList.toggle('zt-dot', document.querySelector(`#btn-open-${b.dataset.mm}`).classList.contains('zt-dot')));
@@ -1694,6 +1714,279 @@ async function buyWeb3Item(btnSel, itemId) {
 }
 document.querySelector('#btn-buy-web3-power').onclick = () => buyWeb3Item('#btn-buy-web3-power', 1);
 document.querySelector('#btn-buy-web3-bait').onclick = () => buyWeb3Item('#btn-buy-web3-bait', 2);
+
+// ---------- Akun & cloud save (Supabase, cloudSave.js; setup: docs/cloud-save.md) ----------
+// Pemain otomatis jadi guest → save diunggah ke cloud (paling cepat tiap 15 dtk, dan saat tab disembunyikan/ditutup).
+// Login Google / wallet di Menu supaya save bisa dibuka di perangkat lain. Tanpa konfigurasi Supabase: localStorage saja.
+const UPLOAD_EVERY_MS = 15000;
+// Catatan sinkron save mode ini di perangkat ini: { uid: akun, ver: versi cloud (savedAt) yang terakhir dikonfirmasi,
+// pending: versi yang dikirim keepalive saat tab ditutup (belum pasti sampai) }
+const SYNC_KEY = `zootoss-cloud-sync-${MODE}`;
+const readSync = () => { try { return JSON.parse(localStorage.getItem(SYNC_KEY)) || {}; } catch { return {}; } };
+const writeSync = (rec) => { try { localStorage.setItem(SYNC_KEY, JSON.stringify(rec)); } catch { /* storage penuh */ } };
+// Id acak perangkat ini, ditulis di tiap upload (writer) supaya perangkat mengenali save cloud buatannya sendiri
+const DEVICE_ID = (() => {
+  let id = localStorage.getItem('zootoss-device-id');
+  if (!id) { id = crypto.randomUUID(); localStorage.setItem('zootoss-device-id', id); }
+  return id;
+})();
+// true setelah save lokal & cloud dicocokkan. Sebelum itu tidak ada upload, supaya save cloud yang lebih baru
+// (dari perangkat lain) tidak tertimpa progres lama perangkat ini.
+let cloudReady = false;
+let cloudVersion = null; // savedAt save di cloud yang terakhir dikonfirmasi perangkat ini (null = belum ada baris)
+let uploadTimer = null;
+
+/** Save untuk cloud: save biasa + perangkat penulis + versi yang digantikan. */
+const cloudData = () => ({ ...state.toSaveData(), writer: DEVICE_ID, prev: cloudVersion });
+
+function scheduleCloudUpload() {
+  if (!cloudReady || uploadTimer) return;
+  uploadTimer = setTimeout(async () => {
+    uploadTimer = null;
+    if (!cloudReady) return;
+    const data = cloudData();
+    const res = await cloud.upload(MODE, data, cloudVersion);
+    if (res === 'ok') {
+      cloudVersion = data.savedAt;
+      writeSync({ uid: cloud.user.id, ver: cloudVersion });
+    } else if (res === 'conflict') {
+      syncCloudSave(); // perangkat lain menyimpan sejak sinkron terakhir: cocokkan ulang
+    }
+  }, UPLOAD_EVERY_MS);
+}
+state.onSaved = scheduleCloudUpload;
+
+function stopCloudUploads() {
+  cloudReady = false;
+  clearTimeout(uploadTimer);
+  uploadTimer = null;
+}
+
+/**
+ * Upload terakhir saat tab disembunyikan / ditutup (fetch keepalive). Hasilnya tidak bisa ditunggu, jadi versinya
+ * dicatat sebagai "pending"; sinkron berikutnya mengecek apakah sampai (runCloudSync).
+ */
+function flushCloudOnExit() {
+  if (!cloudReady || !cloud.user) return;
+  state.save();
+  clearTimeout(uploadTimer);
+  uploadTimer = null;
+  const data = cloudData();
+  cloud.uploadOnExit(MODE, data, cloudVersion);
+  writeSync({ uid: cloud.user.id, ver: cloudVersion, pending: data.savedAt });
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') flushCloudOnExit();
+  // Kembali ke tab: pastikan upload keepalive tadi sampai (versi terbaru) & ambil progres dari perangkat lain
+  else if (cloudReady) syncCloudSave();
+});
+window.addEventListener('pagehide', flushCloudOnExit);
+
+/** Pakai save dari cloud di tempat (tanpa reload). */
+function applyCloudSave(data) {
+  state.applySaveData(data);
+  estimateKey = ''; // meter & petunjuk lemparan ikut Power dari save ini
+  updateUI();
+  if (web3Manager.account) syncWeb3Purchases();
+  showNotice('LOADED YOUR SAVE FROM THE CLOUD');
+}
+
+const saveLine = (d) => {
+  const s = saveSummary(d);
+  return `${s.zone} · Power ${formatNum(s.power)} · $${formatNum(s.money)} · ${formatNum(s.catches)} catches${s.rebirths ? ` · ${s.rebirths} rebirths` : ''}`;
+};
+
+/** Akun ini sudah punya save dan perangkat ini juga: pemain wajib memilih (Esc tidak menutup dialog). */
+async function askWhichSave(local, remote) {
+  const useCloud = await confirmDialog({
+    title: 'Two saves found',
+    html: `This account already has a save:<br><b>${saveLine(remote)}</b><br><br>
+      This device has a different one:<br><b>${saveLine(local)}</b><br><br>
+      Which one do you want to keep? The other one will be replaced.`,
+    okLabel: 'Use account save', okClass: 'zt-btn--primary',
+    cancelLabel: "Keep this device's", cancelClass: 'zt-btn--accent',
+    escapable: false,
+  });
+  return useCloud ? 'download' : 'upload';
+}
+
+/** Cocokkan save perangkat ini dengan save di cloud untuk akun yang sedang login (decideSync). Satu proses sekaligus. */
+let cloudSyncing = null;
+function syncCloudSave() {
+  cloudSyncing ??= runCloudSync().finally(() => { cloudSyncing = null; });
+  return cloudSyncing;
+}
+async function runCloudSync(attempt = 0) {
+  stopCloudUploads();
+  if (!cloud.user) { renderAccount(); return; }
+  try {
+    const remote = await cloud.load(MODE);
+    const cv = remote ? (remote.data?.savedAt ?? 0) : null;
+    const rec = readSync();
+    const sameAccount = rec.uid === cloud.user.id;
+    // Upload keepalive terakhir (pending) dianggap sudah tersinkron kalau ternyata sampai di cloud, atau kalau
+    // perangkat lain melanjutkan dari versi itu (prev).
+    const base = rec.pending != null && (cv === rec.pending || remote?.data?.prev === rec.pending) ? rec.pending : rec.ver;
+    const local = state.toSaveData();
+    let action = decideSync({ local, cloud: remote?.data, sameAccount, baseVersion: base, deviceId: DEVICE_ID });
+    let latest = remote;
+    if (action === 'ask') {
+      action = await askWhichSave(local, remote.data);
+      // Dialog bisa lama terbuka sementara perangkat lain menyimpan: pakai save cloud terbaru, bukan yang ditampilkan
+      latest = (await cloud.load(MODE)) || remote;
+    }
+    cloudVersion = latest ? (latest.data?.savedAt ?? 0) : null;
+    if (action === 'download') {
+      applyCloudSave(latest.data);
+      cloud.markSynced();
+    } else if (action === 'upload') {
+      const data = cloudData();
+      const res = await cloud.upload(MODE, data, cloudVersion);
+      if (res === 'conflict' && attempt < 2) return runCloudSync(attempt + 1); // ada yang menulis barusan
+      if (res === 'ok') cloudVersion = data.savedAt;
+    } else {
+      cloud.markSynced();
+    }
+    writeSync({ uid: cloud.user.id, ver: cloudVersion });
+    cloudReady = true;
+  } catch (err) {
+    console.warn('[cloud] sync failed', err);
+    cloud.markOffline();
+  }
+  renderAccount();
+}
+
+const agoText = (t) => {
+  if (!t) return 'not yet';
+  const s = Math.round((Date.now() - t) / 1000);
+  return s < 10 ? 'just now' : s < 60 ? `${s}s ago` : `${Math.round(s / 60)} min ago`;
+};
+
+function renderAccount() {
+  if (!CLOUD_CONFIGURED) return;
+  const u = cloud.user;
+  document.querySelector('#account-label').textContent = u ? u.label : 'Not signed in';
+  document.querySelector('#account-desc').textContent = !u
+    ? 'Sign in to keep your save in the cloud.'
+    : u.anonymous
+      ? 'Your save is backed up for this browser. Sign in to play it on other devices.'
+      : 'Your save follows this account on every device.';
+  const sync = document.querySelector('#account-sync');
+  sync.textContent = {
+    connecting: 'Connecting to cloud save…',
+    saving: 'Saving to the cloud…',
+    synced: `Cloud save on · synced ${agoText(cloud.lastSyncAt)}`,
+    offline: 'Cloud save offline · your progress is kept on this device',
+    'signed-out': 'Your progress is kept on this device only',
+  }[cloud.status] || '';
+  sync.dataset.status = cloud.status;
+  const acts = [];
+  if (!u || u.anonymous) {
+    if (cloud.providers.google) acts.push(['google', 'Sign in with Google', 'zt-btn--plain']);
+    if (cloud.providers.web3) acts.push(['wallet', 'Sign in with Wallet', 'zt-btn--primary']);
+  } else {
+    acts.push(['signout', 'Sign out', 'zt-btn--plain']);
+  }
+  if (cloud.status === 'offline') acts.push(['retry', 'Retry', 'zt-btn--plain']);
+  document.querySelector('#account-actions').innerHTML = acts
+    .map(([id, label, cls]) => `<button class="zt-btn zt-btn--sm ${cls}" data-account="${id}">${label}</button>`).join('');
+}
+cloud.onChange(() => { if (!document.querySelector('#modal-menu').classList.contains('hidden')) renderAccount(); });
+// Ganti akun tanpa reload (login wallet): cocokkan ulang save
+cloud.onAuthChange(() => syncCloudSave());
+
+async function signInWallet() {
+  if (!web3Manager.isMetaMaskAvailable()) {
+    if (web3Manager.isMobileDevice()) window.dispatchEvent(new CustomEvent('web3:showMobileModal', { detail: { url: window.location.href } }));
+    else showNotice('NO WALLET FOUND · INSTALL METAMASK TO SIGN IN');
+    return;
+  }
+  flushCloudOnExit();  // progres guest tersimpan dulu
+  stopCloudUploads();  // jangan unggah save perangkat ini ke akun wallet sebelum dicocokkan
+  try {
+    await cloud.signInWithWallet(web3Manager.pickEthereum());
+    showNotice('SIGNED IN WITH YOUR WALLET');
+    // Toko USDC ikut tersambung ke wallet ini dan memulihkan pembelian
+    web3Manager.reconnectSilently().then(acc => { if (acc) onWalletConnected(acc); });
+  } catch (err) {
+    console.warn('[cloud] wallet sign-in failed', err);
+    showNotice({ rejected: 'SIGN-IN CANCELLED', disabled: 'WALLET SIGN-IN IS NOT ENABLED YET', 'no-wallet': 'NO WALLET FOUND' }[err.reason] || 'WALLET SIGN-IN FAILED');
+    if (cloud.user) syncCloudSave(); // tetap di akun sebelumnya
+  }
+}
+
+async function signOutCloud() {
+  const ok = await confirmDialog({
+    title: 'Sign out?',
+    html: 'Your progress stays in your account. This device starts a new guest game.',
+    okLabel: 'Sign out',
+  });
+  if (!ok) return;
+  if (cloudReady) await cloud.upload(MODE, cloudData(), cloudVersion);
+  stopCloudUploads();
+  await cloud.signOut();
+  // Save perangkat ini milik akun tadi: hapus semua mode, lalu mulai sebagai guest baru.
+  // save() dimatikan supaya pagehide saat reload tidak menulis ulang save lama.
+  state.save = () => {};
+  Object.keys(PRESETS).forEach(m => {
+    localStorage.removeItem(saveKeyOf(m));
+    localStorage.removeItem(`zootoss-cloud-sync-${m}`);
+  });
+  window.location.reload();
+}
+
+document.querySelector('#account-actions').addEventListener('click', async (e) => {
+  const id = e.target.closest('[data-account]')?.dataset.account;
+  if (!id) return;
+  sfx.playPop();
+  if (id === 'retry') { if (!cloud.user) await cloud.start(); syncCloudSave(); return; }
+  if (id === 'signout') { signOutCloud(); return; }
+  if (id === 'wallet') { signInWallet(); return; }
+  if (id === 'google') {
+    flushCloudOnExit(); // halaman pindah ke Google; progres guest diunggah dulu
+    try {
+      await cloud.signInWithGoogle();
+    } catch (err) {
+      console.warn('[cloud] google sign-in failed', err);
+      showNotice('GOOGLE SIGN-IN IS NOT AVAILABLE RIGHT NOW');
+    }
+  }
+});
+
+/**
+ * Kembali dari Google dengan error (cloud.redirectError). identity_already_exists = akun Google itu sudah punya
+ * akun & save sendiri (mis. dari perangkat lain), jadi tidak bisa ditautkan ke guest ini: login ke akun itu.
+ * Save guest perangkat ini diunggah dulu, lalu dicocokkan setelah kembali (dialog "Two saves found" bila perlu).
+ */
+async function handleGoogleRedirectError() {
+  const err = cloud.redirectError;
+  cloud.redirectError = null;
+  if (!err) return false;
+  console.warn('[cloud] google sign-in returned an error', err);
+  if (err.code === 'identity_already_exists' && cloud.user?.anonymous && cloud.providers.google) {
+    showNotice('THIS GOOGLE ACCOUNT ALREADY HAS A SAVE · SIGNING IN…');
+    await syncCloudSave();
+    flushCloudOnExit();
+    stopCloudUploads();
+    await new Promise(r => setTimeout(r, 1200)); // pesan sempat terbaca sebelum pindah ke Google
+    try {
+      await cloud.signInWithGoogle({ link: false });
+      return true;
+    } catch (e) {
+      console.warn('[cloud] google sign-in failed', e);
+      showNotice('GOOGLE SIGN-IN IS NOT AVAILABLE RIGHT NOW');
+      return false;
+    }
+  }
+  showNotice(err.error === 'access_denied' ? 'GOOGLE SIGN-IN CANCELLED' : 'GOOGLE SIGN-IN FAILED');
+  return false;
+}
+
+if (CLOUD_CONFIGURED) {
+  cloud.start().then(async () => {
+    if (!(await handleGoogleRedirectError())) syncCloudSave();
+  });
+}
 
 // 1. TELUR AJAIB (GACHA CS2 EGG ROULETTE)
 let isGachaSpinning = false;
@@ -2167,7 +2460,8 @@ function payoutFlyCine(text) {
 }
 
 // Simpan progres pending saat tab ditutup/refresh supaya sisa menit tidak hilang
-window.addEventListener('pagehide', () => state.save());
+// (Dengan cloud save aktif, flushCloudOnExit yang menyimpan, supaya versi yang dikirim ke cloud = save lokal terakhir.)
+window.addEventListener('pagehide', () => { if (!cloudReady) state.save(); });
 
 // Loop pasif. Uang & Power dikumpulkan per detik, tapi DIBAYAR sekali per menit.
 // Pull-up: hitungan menit hanya berjalan saat latihan; sisa yang terkumpul tidak hilang saat berhenti.

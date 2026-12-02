@@ -16,6 +16,12 @@ Format (newest on top):
 
 Use only the sections you need: `Added`, `Changed`, `Fixed`, `Removed`. Bump the version in `package.json` to match the top entry.
 
+## 0.17.0 — 2026-12-02
+### Added
+- Cloud save: your progress is saved online automatically as a guest, no sign-up needed.
+- Menu → Account: sign in with your wallet to play the same save on other devices.
+- If this device and your account both have progress, the game asks which save to keep instead of overwriting one.
+
 ## 0.16.0 — 2026-12-02
 ### Added
 - Daily quests: 3 new quests every day, with rewards that grow with your farthest zone.

@@ -39,7 +39,24 @@ function seededPick(seed, n, k) {
 }
 
 // Save terpisah per mode (difficulty.js). Save lama tanpa akhiran = progres mode easy.
-const SAVE_KEY = MODE === 'easy' ? 'ZooToss_SaveData_v1' : `ZooToss_SaveData_v1_${MODE}`;
+export const saveKeyOf = (mode) => (mode === 'easy' ? 'ZooToss_SaveData_v1' : `ZooToss_SaveData_v1_${mode}`);
+export const SAVE_KEY = saveKeyOf(MODE);
+
+/** Ringkasan sebuah objek save, untuk dialog "pakai save yang mana" saat login. */
+export function saveSummary(d) {
+  return {
+    power: d?.power ?? 10,
+    money: d?.money ?? 0,
+    catches: d?.totalCatches ?? 0,
+    rebirths: d?.rebirthCount ?? 0,
+    zone: (ZONES[d?.maxReachedZoneIndex ?? 0] || ZONES[0]).name,
+  };
+}
+
+/** Save tanpa progres berarti: belum pernah menangkap, belum Rebirth, Power awal, tanpa item USDC. */
+export function isFreshSave(d) {
+  return !d || ((d.totalCatches ?? 0) === 0 && (d.rebirthCount ?? 0) === 0 && (d.power ?? 10) <= 10 && !((d.legendaryBaits ?? 0) > 0));
+}
 
 /**
  * Harga makanan sesuai mode. Carrot (basic Lobby) gratis.
@@ -104,6 +121,9 @@ export class GameState {
     // Pembelian USDC yang sudah dikreditkan ke save ini: { 'kontrak:wallet': { power: unit, bait: unit } }
     this.web3Synced = {};
     this.web3Legacy = false; // save dari sebelum 0.16.0 (pembelian dulu dikreditkan langsung, lihat applyWeb3Inventory)
+
+    this.savedAt = 0;     // waktu save terakhir (ms), dibandingkan dengan save di cloud
+    this.onSaved = null;  // dipasang main.js: dipanggil tiap save() untuk menjadwalkan upload ke cloud
 
     this.equippedPets = []; // UIDs of equipped companion pets (max 2)
     this.autoSellRarity = 'None'; // 'None', 'Common', 'Common+Rare'
@@ -637,8 +657,10 @@ export class GameState {
     }
   }
 
-  save() {
-    const data = {
+  /** Objek save: sama persis dengan yang disimpan di localStorage dan di cloud (cloudSave.js). */
+  toSaveData() {
+    return {
+      savedAt: this.savedAt, // kapan terakhir disimpan (ms); dipakai memilih save yang lebih baru antar perangkat
       money: this.money,
       totalEarned: this.totalEarned,
       power: this.power,
@@ -670,64 +692,99 @@ export class GameState {
       equippedPets: this.equippedPets,
       autoSellRarity: this.autoSellRarity
     };
+  }
+
+  /** Isi save tanpa bagian yang berubah tiap detik (waktu & hitungan payout berjalan), untuk menilai "ada perubahan". */
+  _contentKey() {
+    const { savedAt, incomePending, incomeTick, powerPending, powerTick, ...rest } = this.toSaveData();
+    return JSON.stringify(rest);
+  }
+
+  save() {
+    // savedAt = versi save (cloud save memakainya untuk mendeteksi perubahan antar perangkat), jadi hanya maju kalau
+    // isinya benar-benar berubah. Save saat tab ditutup tanpa progres baru tidak boleh tampak sebagai "perubahan".
+    const key = this._contentKey();
+    if (key !== this._lastContentKey) {
+      this.savedAt = Date.now();
+      this._lastContentKey = key;
+    }
+    const data = this.toSaveData();
     try {
       localStorage.setItem(SAVE_KEY, JSON.stringify(data));
     } catch (e) {
       console.warn('LocalStorage save failed:', e);
     }
+    this.onSaved?.(data); // main.js: jadwalkan upload ke cloud
   }
 
   load() {
     try {
       const saved = localStorage.getItem(SAVE_KEY);
-      if (saved) {
-        const d = JSON.parse(saved);
-        this.money = d.money ?? 0;
-        this.totalEarned = d.totalEarned ?? 0;
-        this.power = d.power ?? 10;
-        this.pullUpLevel = d.pullUpLevel ?? 1;
-        this.pullUpCost = d.pullUpCost ?? D.pullUpCostStart;
-        this.maxBaseSlots = d.maxBaseSlots ?? 4;
-        this.baseSlotCost = d.baseSlotCost ?? D.slotCostStart;
-        this.storage = d.storage ?? [];
-        this.storage.forEach(it => { const a = ZONES.flatMap(z => z.animals).find(x => x.id === it.id); if (a) { it.name = a.name; it.baseCps = a.baseCps; } });
-        this.storageSlots = d.storageSlots ?? 5;
-        this.incomePending = d.incomePending ?? 0; this.incomeTick = d.incomeTick ?? 0;
-        this.powerPending = d.powerPending ?? 0; this.powerTick = d.powerTick ?? 0;
-        this.selectedFoodIndex = d.selectedFoodIndex ?? 0;
-        this.unlockedFoods = d.unlockedFoods ?? [0];
-        this.inventory = d.inventory ?? [];
-        // Nama tampilan selalu ikut gameData (id tetap), supaya save lama ikut nama baru (mis. "Pastel Chick" → "Farm Chick").
-        // baseCps juga ikut gameData, karena mode hard memadatkan penghasilan per zona.
-        const byId = {};
-        ZONES.forEach(z => z.animals.forEach(a => { byId[a.id] = a; }));
-        this.inventory.forEach(it => { const a = byId[it.id]; if (a) { it.name = a.name; it.baseCps = a.baseCps; } });
-        if (d.luckiestCatch && byId[d.luckiestCatch.id]) d.luckiestCatch.name = byId[d.luckiestCatch.id].name;
-        this.indexProgress = d.indexProgress ?? {};
-        this.totalCatches = d.totalCatches ?? 0;
-        this.luckiestCatch = d.luckiestCatch ?? null;
-        this.autoThrow = d.autoThrow ?? false;
-        this.rebirthCount = d.rebirthCount ?? 0;
-        this.rebirthCost = d.rebirthCost ?? D.rebirthCostStart;
-        this.legendaryBaits = d.legendaryBaits ?? 0;
-        this.magicFoodBuff = d.magicFoodBuff ?? 0;
-        this.maxReachedZoneIndex = d.maxReachedZoneIndex ?? 0;
-        // Progres quest dari save, teks (judul/deskripsi) tetap dari definisi terbaru
-        if (d.quests) this.quests = this.quests.map(q => {
-          const sq = d.quests.find(x => x.id === q.id);
-          return sq ? { ...q, current: sq.current, completed: sq.completed, claimed: sq.claimed } : q;
-        });
-        if (d.equippedPets) this.equippedPets = d.equippedPets.filter(uid => this.inventory.some(a => a.uid === uid));
-        if (d.autoSellRarity) this.autoSellRarity = d.autoSellRarity;
-        this.daily = d.daily ?? null;
-        this.indexClaimed = d.indexClaimed ?? [];
-        this.web3Synced = d.web3Synced ?? {};
-        // Save tanpa web3Synced = dibuat sebelum 0.16.0: pembelian lama sudah dikreditkan (applyWeb3Inventory)
-        this.web3Legacy = d.web3Legacy ?? (d.web3Synced === undefined);
-      }
+      if (saved) this.loadData(JSON.parse(saved));
     } catch (e) {
       console.warn('LocalStorage load failed:', e);
     }
+  }
+
+  /**
+   * Pakai save dari cloud di tempat (tanpa reload): isi state, lalu tulis ke localStorage dengan savedAt aslinya.
+   * Tidak memanggil onSaved, jadi tidak memicu upload balik.
+   */
+  applySaveData(d) {
+    this.loadData(d);
+    try {
+      localStorage.setItem(SAVE_KEY, JSON.stringify(this.toSaveData()));
+    } catch (e) {
+      console.warn('LocalStorage save failed:', e);
+    }
+  }
+
+  /** Isi state dari objek save (localStorage atau cloud). */
+  loadData(d) {
+    this.savedAt = d.savedAt ?? 0;
+    this.money = d.money ?? 0;
+    this.totalEarned = d.totalEarned ?? 0;
+    this.power = d.power ?? 10;
+    this.pullUpLevel = d.pullUpLevel ?? 1;
+    this.pullUpCost = d.pullUpCost ?? D.pullUpCostStart;
+    this.maxBaseSlots = d.maxBaseSlots ?? 4;
+    this.baseSlotCost = d.baseSlotCost ?? D.slotCostStart;
+    this.storage = d.storage ?? [];
+    this.storage.forEach(it => { const a = ZONES.flatMap(z => z.animals).find(x => x.id === it.id); if (a) { it.name = a.name; it.baseCps = a.baseCps; } });
+    this.storageSlots = d.storageSlots ?? 5;
+    this.incomePending = d.incomePending ?? 0; this.incomeTick = d.incomeTick ?? 0;
+    this.powerPending = d.powerPending ?? 0; this.powerTick = d.powerTick ?? 0;
+    this.selectedFoodIndex = d.selectedFoodIndex ?? 0;
+    this.unlockedFoods = d.unlockedFoods ?? [0];
+    this.inventory = d.inventory ?? [];
+    // Nama tampilan selalu ikut gameData (id tetap), supaya save lama ikut nama baru (mis. "Pastel Chick" → "Farm Chick").
+    // baseCps juga ikut gameData, karena mode hard memadatkan penghasilan per zona.
+    const byId = {};
+    ZONES.forEach(z => z.animals.forEach(a => { byId[a.id] = a; }));
+    this.inventory.forEach(it => { const a = byId[it.id]; if (a) { it.name = a.name; it.baseCps = a.baseCps; } });
+    if (d.luckiestCatch && byId[d.luckiestCatch.id]) d.luckiestCatch.name = byId[d.luckiestCatch.id].name;
+    this.indexProgress = d.indexProgress ?? {};
+    this.totalCatches = d.totalCatches ?? 0;
+    this.luckiestCatch = d.luckiestCatch ?? null;
+    this.autoThrow = d.autoThrow ?? false;
+    this.rebirthCount = d.rebirthCount ?? 0;
+    this.rebirthCost = d.rebirthCost ?? D.rebirthCostStart;
+    this.legendaryBaits = d.legendaryBaits ?? 0;
+    this.magicFoodBuff = d.magicFoodBuff ?? 0;
+    this.maxReachedZoneIndex = d.maxReachedZoneIndex ?? 0;
+    // Progres quest dari save, teks (judul/deskripsi) tetap dari definisi terbaru
+    if (d.quests) this.quests = this.quests.map(q => {
+      const sq = d.quests.find(x => x.id === q.id);
+      return sq ? { ...q, current: sq.current, completed: sq.completed, claimed: sq.claimed } : q;
+    });
+    if (d.equippedPets) this.equippedPets = d.equippedPets.filter(uid => this.inventory.some(a => a.uid === uid));
+    if (d.autoSellRarity) this.autoSellRarity = d.autoSellRarity;
+    this.daily = d.daily ?? null;
+    this.indexClaimed = d.indexClaimed ?? [];
+    this.web3Synced = d.web3Synced ?? {};
+    // Save tanpa web3Synced = dibuat sebelum 0.16.0: pembelian lama sudah dikreditkan (applyWeb3Inventory)
+    this.web3Legacy = d.web3Legacy ?? (d.web3Synced === undefined);
+    this._lastContentKey = this._contentKey(); // isi yang baru dimuat = belum ada perubahan
   }
 
   reset() {
