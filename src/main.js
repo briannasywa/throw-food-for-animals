@@ -9,6 +9,7 @@ import { RobloxSeamlessWorld } from './robloxSeamlessWorld.js';
 import { sfx } from './audio.js';
 import { getAnimalThumb } from './animalThumbs.js';
 import { web3Manager } from './web3Manager.js';
+import { SHOP_ITEM_DEFAULT_PRICES, FAUCETS, BASE_SEPOLIA_CONFIG } from './web3Config.js';
 import { CHANGELOG, LATEST_VERSION } from './changelog.js';
 
 const state = new GameState();
@@ -27,6 +28,9 @@ const sellPriceOf = (item) => state.sellPriceOf(item);
 const incomeOf = (item) => state.incomeOf(item);
 const zoneOfDistance = (d) => { for (let i = ZONES.length - 1; i >= 0; i--) if (d >= ZONES[i].minDist) return ZONES[i]; return ZONES[0]; };
 const zoneOfAnimal = (id) => ZONES.find(z => z.animals.some(a => a.id === id));
+// Pilihan Easy/Hard hanya untuk dev (npm run dev). Di build rilis disembunyikan supaya pemain tidak memilih Easy,
+// kecuali pemain sudah terlanjur di Easy (mis. lewat ?mode=easy): tombolnya tetap ada supaya bisa kembali ke Hard.
+const SHOW_MODE_SWITCH = import.meta.env.DEV || MODE === 'easy';
 
 const SPEAKER_ON = `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1B2233" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h4l5-4v14l-5-4H4z" fill="#1B2233"/><path d="M16.5 8.5a5 5 0 0 1 0 7"/><path d="M19 6a8.5 8.5 0 0 1 0 12"/></svg>`;
 const SPEAKER_OFF = `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1B2233" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h4l5-4v14l-5-4H4z" fill="#1B2233"/><path d="M17 9l5 6M22 9l-5 6"/></svg>`;
@@ -82,7 +86,7 @@ app.innerHTML = `
 
   <!-- H4 menu (kanan atas) -->
   <div class="zt-menu absolute top-3 right-3 z-20 flex items-center gap-2">
-    <button id="btn-mode" class="zt-btn zt-btn--plain zt-btn--sm zt-modebtn" title="Difficulty">Mode: <b>${D.label}</b></button>
+    ${SHOW_MODE_SWITCH ? `<button id="btn-mode" class="zt-btn zt-btn--plain zt-btn--sm zt-modebtn" title="Difficulty">Mode: <b>${D.label}</b></button>` : ''}
     <button id="btn-connect-wallet" class="zt-btn zt-btn--plain zt-btn--sm"><span id="wallet-btn-text">Connect Wallet</span></button>
     <button id="btn-open-quests" class="zt-btn zt-btn--primary">Quests${hk('Q')}</button>
     <button id="btn-open-index" class="zt-btn zt-btn--accent">Index${hk('I')}</button>
@@ -174,13 +178,14 @@ app.innerHTML = `
       <span id="flight-zone-swatch" class="zt-swatch"></span>
       <span id="flight-zone-name" class="zt-title zt-zone-name">LOBBY</span>
     </div>
+    <div class="zt-flight__hint">Tap or press Space to speed up</div>
   </div>
 
   <!-- F2 kartu tangkapan -->
   <div id="catch-toast" class="zt-panel zt-toast zt-catch">
     <img id="catch-img" class="zt-catch__img" alt="">
     <div class="min-w-0">
-      <div class="zt-title zt-catch__head">Caught! <span id="catch-new" class="zt-new hidden">NEW!</span></div>
+      <div class="zt-title zt-catch__head"><span id="catch-head">Caught!</span> <span id="catch-new" class="zt-new hidden">NEW!</span></div>
       <div id="catch-name" class="zt-title zt-catch__name">Rabbit</div>
       <div id="catch-tags" class="zt-tags"></div>
       <div id="catch-sub" class="zt-card__income" style="margin-top:4px">+$180/min</div>
@@ -189,80 +194,7 @@ app.innerHTML = `
   </div>
 
   ${modal('shop', 'Shop', `
-    <div class="zt-web3">
-      <div class="zt-web3__head">
-        <span class="zt-title zt-web3__title">USDC Shop</span>
-        <span class="zt-tag zt-tag--rare">Base Sepolia · testnet</span>
-      </div>
-      <div id="shop-wallet-status" class="zt-row__desc">Wallet not connected</div>
-      <div class="zt-row">
-        <div class="zt-row__main">
-          <div class="zt-title zt-row__title">+100 Power</div>
-          <div class="zt-row__desc">Permanent +100 throwing Power</div>
-        </div>
-        <button id="btn-buy-web3-power" class="zt-btn zt-btn--primary">0.10 USDC</button>
-      </div>
-      <div class="zt-row">
-        <div class="zt-row__main">
-          <div class="zt-title zt-row__title">Legendary Bait ×5 <span id="legendary-baits-owned" class="zt-muted">(own 0)</span></div>
-          <div class="zt-row__desc">Your next 5 throws catch a Legendary animal</div>
-        </div>
-        <button id="btn-buy-web3-bait" class="zt-btn zt-btn--accent">0.50 USDC</button>
-      </div>
-    </div>
-
-    <!-- 1. TELUR AJAIB (GACHA CS2 HEWAN PALING LANGKA SESUAI BIOME TERJAUH) -->
-    <div class="zt-row" style="background:#FFF0D6; border-color:#FFC21A;">
-      <div class="zt-row__main">
-        <div class="zt-title zt-row__title flex items-center gap-2">
-          <span>🥚 Telur Ajaib (Mystery Egg)</span>
-          <span class="zt-tag zt-tag--legendary">CS2 Gacha</span>
-        </div>
-        <div class="zt-row__desc">Gacha hewan terlangka dari <b>biome terjauhmu</b>: <b id="shop-egg-farthest-zone">LOBBY</b>!</div>
-      </div>
-      <button id="btn-shop-open-egg" class="zt-btn zt-btn--accent">$250</button>
-    </div>
-
-    <!-- 2. MAKANAN AJAIB (LUCK BOOST MULTIPLIER UNTUK BIOME) -->
-    <div class="zt-row">
-      <div class="zt-row__main">
-        <div class="zt-title zt-row__title flex items-center gap-2">
-          <span>✨ Makanan Ajaib</span>
-          <span id="shop-magic-food-owned" class="zt-muted">(Buff: 0 throw)</span>
-        </div>
-        <div class="zt-row__desc">Naikkan 3.5× max luck hewan langka &amp; mutasi di biome saat lempar</div>
-        <div class="flex gap-2 mt-2">
-          <button id="btn-buy-magic-1" class="zt-btn zt-btn--sm zt-btn--good">1 Pcs ($100)</button>
-          <button id="btn-buy-magic-5" class="zt-btn zt-btn--sm zt-btn--good">5 Pcs ($450)</button>
-          <button id="btn-buy-magic-10" class="zt-btn zt-btn--sm zt-btn--good">10 Pcs ($850)</button>
-        </div>
-      </div>
-    </div>
-
-    <!-- 3. LEVEL POWER (% DARI POWER SAAT INI) -->
-    <div class="zt-row">
-      <div class="zt-row__main">
-        <div class="zt-title zt-row__title">⚡ Boost Level Power (%)</div>
-        <div class="zt-row__desc">Tambah kekuatan instan berskala % dari Power sekarang</div>
-        <div class="flex gap-2 mt-2">
-          <button id="btn-buy-power-pct5" class="zt-btn zt-btn--sm zt-btn--primary">+5% Power</button>
-          <button id="btn-buy-power-pct10" class="zt-btn zt-btn--sm zt-btn--primary">+10% Power</button>
-        </div>
-      </div>
-    </div>
-
-    <!-- 4. UANG (% CASH DARI POWER ATAU REBIRTH) -->
-    <div class="zt-row">
-      <div class="zt-row__main">
-        <div class="zt-title zt-row__title">💰 Instant Cash (% Conversion)</div>
-        <div class="zt-row__desc">Tukar 5% atau 10% Power saat ini untuk suntikan uang tunai instan</div>
-        <div class="flex gap-2 mt-2">
-          <button id="btn-buy-cash-pct5" class="zt-btn zt-btn--sm zt-btn--accent">Tukar 5% Power</button>
-          <button id="btn-buy-cash-pct10" class="zt-btn zt-btn--sm zt-btn--accent">Tukar 10% Power</button>
-        </div>
-      </div>
-    </div>
-
+    <div class="zt-title zt-shop__section">Upgrades</div>
     <div class="zt-row">
       <div class="zt-row__main">
         <div class="zt-title zt-row__title">Upgrade Pull-Up <span id="shop-pullup-lv" class="zt-muted">Lv.1</span></div>
@@ -291,6 +223,79 @@ app.innerHTML = `
       </div>
       <button id="btn-shop-rebirth" class="zt-btn zt-btn--accent">$50K</button>
     </div>
+
+    <div class="zt-title zt-shop__section">Items</div>
+    <div class="zt-row" style="background:#FFF0D6; border-color:#FFC21A;">
+      <div class="zt-row__main">
+        <div class="zt-title zt-row__title flex items-center gap-2">
+          <span>Mystery Egg</span>
+          <span class="zt-tag zt-tag--legendary">Gacha</span>
+        </div>
+        <div class="zt-row__desc">Spin for an animal from your farthest zone, <b id="shop-egg-farthest-zone">LOBBY</b>: 60% its top rarity, 30% the next one.</div>
+      </div>
+      <button id="btn-shop-open-egg" class="zt-btn zt-btn--accent">$250</button>
+    </div>
+    <div class="zt-row">
+      <div class="zt-row__main">
+        <div class="zt-title zt-row__title flex items-center gap-2">
+          <span>Magic Food</span>
+          <span id="shop-magic-food-owned" class="zt-muted">(0 left)</span>
+        </div>
+        <div class="zt-row__desc">Makes your food's top rarity 3.5× more likely. Used only when the food lands in its own zone.</div>
+        <div class="flex gap-2 mt-2">
+          <button id="btn-buy-magic-1" class="zt-btn zt-btn--sm zt-btn--good">1 pc ($100)</button>
+          <button id="btn-buy-magic-5" class="zt-btn zt-btn--sm zt-btn--good">5 pcs ($450)</button>
+          <button id="btn-buy-magic-10" class="zt-btn zt-btn--sm zt-btn--good">10 pcs ($850)</button>
+        </div>
+      </div>
+    </div>
+    <!-- Boost Power & Instant Cash hanya tampil saat layak dibeli (gameState.powerBuyWorthIt / cashSellWorthIt) -->
+    <div id="shop-row-boost" class="zt-row hidden">
+      <div class="zt-row__main">
+        <div class="zt-title zt-row__title">Boost Power</div>
+        <div class="zt-row__desc">Instant Power, as a % of your current Power.</div>
+        <div class="flex gap-2 mt-2">
+          <button id="btn-buy-power-pct5" class="zt-btn zt-btn--sm zt-btn--primary">+5% Power</button>
+          <button id="btn-buy-power-pct10" class="zt-btn zt-btn--sm zt-btn--primary">+10% Power</button>
+        </div>
+      </div>
+    </div>
+    <div id="shop-row-cash" class="zt-row hidden">
+      <div class="zt-row__main">
+        <div class="zt-title zt-row__title">Instant Cash</div>
+        <div class="zt-row__desc">Trade some of your Power for cash right now.</div>
+        <div class="flex gap-2 mt-2">
+          <button id="btn-buy-cash-pct5" class="zt-btn zt-btn--sm zt-btn--accent">Trade 5% Power</button>
+          <button id="btn-buy-cash-pct10" class="zt-btn zt-btn--sm zt-btn--accent">Trade 10% Power</button>
+        </div>
+      </div>
+    </div>
+    <div id="shop-items-hint" class="zt-row__desc zt-shop__hint">More items appear here once your income can pay for them.</div>
+
+    <div class="zt-web3">
+      <div class="zt-web3__head">
+        <span class="zt-title zt-web3__title">USDC Shop</span>
+        <span class="zt-tag zt-tag--rare">Base Sepolia · testnet</span>
+      </div>
+      <div id="shop-wallet-status" class="zt-row__desc">Wallet not connected</div>
+      <div class="zt-row">
+        <div class="zt-row__main">
+          <div class="zt-title zt-row__title">Power Boost</div>
+          <div class="zt-row__desc">Permanent +${Math.round(D.web3PowerPct * 100)}% of your current Power (at least +${D.web3PowerMin})</div>
+        </div>
+        <button id="btn-buy-web3-power" class="zt-btn zt-btn--primary">${SHOP_ITEM_DEFAULT_PRICES[1]} USDC</button>
+      </div>
+      <div class="zt-row">
+        <div class="zt-row__main">
+          <div class="zt-title zt-row__title">Legendary Bait ×5 <span id="legendary-baits-owned" class="zt-muted">(own 0)</span></div>
+          <div class="zt-row__desc">Each bait catches the top rarity of the zone it lands in</div>
+        </div>
+        <button id="btn-buy-web3-bait" class="zt-btn zt-btn--accent">${SHOP_ITEM_DEFAULT_PRICES[2]} USDC</button>
+      </div>
+      <div class="zt-row__desc zt-web3__note">Purchases are kept on-chain: reconnect this wallet to get them back, even on another device.</div>
+      <div class="zt-row__desc zt-web3__note">Test funds: <a href="${FAUCETS.usdc}" target="_blank" rel="noopener noreferrer">USDC faucet</a> · <a href="${FAUCETS.eth}" target="_blank" rel="noopener noreferrer">ETH for gas</a></div>
+      <div id="shop-last-tx" class="zt-row__desc zt-web3__note hidden"></div>
+    </div>
   `)}
 
   <!-- HP: menu overlay dari atas (Quests, Index, Rank, Sound, Wallet + detail Rebirth) -->
@@ -309,13 +314,13 @@ app.innerHTML = `
         </div>
         <button id="mmenu-rebirth" class="zt-btn zt-btn--accent zt-btn--sm">Rebirth</button>
       </div>
-      <div class="zt-mmenu__mode">
+      ${SHOW_MODE_SWITCH ? `<div class="zt-mmenu__mode">
         <span class="zt-title zt-mmenu__mode-label">Difficulty</span>
         <div class="zt-seg">
           <button class="zt-seg__btn ${MODE === 'easy' ? 'is-on' : ''}" data-mode="easy">Easy</button>
           <button class="zt-seg__btn ${MODE === 'hard' ? 'is-on' : ''}" data-mode="hard">Hard</button>
         </div>
-      </div>
+      </div>` : ''}
       <div class="zt-mmenu__grid">
         <button class="zt-btn zt-btn--primary" data-mm="quests">Quests${hk('Q')}</button>
         <button class="zt-btn zt-btn--accent" data-mm="index">Index${hk('I')}</button>
@@ -381,13 +386,13 @@ app.innerHTML = `
     </div>
   </div>
 
-  <!-- CS2 Style Gacha Egg Overlay -->
+  <!-- Mystery Egg: overlay putaran gacha -->
   <div id="gacha-overlay" class="zt-gacha-overlay hidden">
     <div class="zt-gacha-box">
-      <div class="zt-modal__head zt-title zt-outline">🥚 TELUR AJAIB UNBOXING</div>
+      <div class="zt-modal__head zt-title zt-outline">MYSTERY EGG</div>
       <div class="text-center mt-2">
         <div id="gacha-biome-title" class="zt-title" style="color:#FFD54A; font-size:18px">FAR BIOME: LOBBY</div>
-        <div class="text-xs text-slate-300">Memutar hewan-hewan eksotis dari batas terjauh lemparanmu!</div>
+        <div class="text-xs text-slate-300">Spinning animals from your farthest zone!</div>
       </div>
 
       <!-- Roulette Track -->
@@ -412,20 +417,20 @@ app.innerHTML = `
   <!-- Mobile MetaMask Guidance Modal -->
   <div id="modal-metamask-mobile" class="zt-modal-shade hidden" style="z-index:75">
     <div class="zt-panel zt-modal" style="width:min(480px, 94vw); text-align:center;">
-      <div class="zt-modal__head zt-title zt-outline">🦊 KONEKSI METAMASK HP</div>
+      <div class="zt-modal__head zt-title zt-outline">OPEN IN METAMASK</div>
       <button id="btn-close-mobile-mm" class="zt-btn zt-btn--danger zt-btn--icon zt-modal__close">✕</button>
       <div class="zt-modal__body mt-4 flex flex-col gap-3 text-left">
         <div class="p-3 bg-amber-100/90 border-2 border-amber-400 rounded-lg text-xs leading-relaxed text-slate-800">
-          <b>Penting untuk Browser Android (Chrome / Samsung):</b><br>
-          Browser HP biasa tidak mengizinkan ekstensi wallet. Gunakan <b>Browser bawaan di dalam aplikasi MetaMask</b>.
+          <b>Phone browsers (Chrome, Samsung) can't use wallet extensions.</b><br>
+          Open the game in the <b>browser inside the MetaMask app</b> instead.
         </div>
 
-        <div class="text-sm text-slate-800 font-semibold">Langkah Mudah:</div>
+        <div class="text-sm text-slate-800 font-semibold">How:</div>
         <ol class="list-decimal list-inside text-xs text-slate-700 flex flex-col gap-2 pl-1">
-          <li>Salin alamat game di bawah ini.</li>
-          <li>Buka aplikasi <b>MetaMask</b> di HP Anda.</li>
-          <li>Pilih menu <b>Browser</b> (ikon bola dunia 🌐 di bawah).</li>
-          <li>Tempelkan (Paste) alamat lalu buka.</li>
+          <li>Copy the game link below.</li>
+          <li>Open the <b>MetaMask</b> app on your phone.</li>
+          <li>Tap <b>Browser</b> (the globe icon at the bottom).</li>
+          <li>Paste the link and open it.</li>
         </ol>
 
         <div class="flex items-center gap-2 p-2 bg-slate-100 border-2 border-slate-300 rounded-lg">
@@ -434,7 +439,7 @@ app.innerHTML = `
         </div>
 
         <div class="flex gap-2 mt-2">
-          <button id="btn-launch-mm-app" class="zt-btn zt-btn--accent w-full">Buka Aplikasi MetaMask</button>
+          <button id="btn-launch-mm-app" class="zt-btn zt-btn--accent w-full">Open MetaMask</button>
         </div>
       </div>
     </div>
@@ -490,6 +495,9 @@ if (import.meta.env.DEV) {
   window.addEventListener('keydown', (e) => { if (e.code === 'Backquote') box.classList.toggle('hidden'); });
 }
 
+// Tap / klik layar selama lemparan = percepat animasi (sama seperti Space)
+document.querySelector('#full-map-viewport').addEventListener('pointerdown', () => { if (world.isThrowing) world.fastForward(); });
+
 // Prompt stasiun: seluruh panel bisa di-tap (di HP keycap disembunyikan)
 document.querySelector('#context-action-bar').onclick = () => {
   if (world.currentStation?.id === 'throw') triggerThrow();
@@ -538,27 +546,61 @@ let meterVal = 0;
 let meterDir = 1;
 const needle = document.querySelector('#meter-needle');
 
-// Perkiraan jarak & zona untuk GOOD dan MAX (tanpa angin, angin bisa ±10%), supaya pemain tahu
-// makanan yang dipegang akan mendarat di zonanya atau tidak.
+// Meter = alat bidik zona (sejak 0.16.0). Tiap posisi jarum → jarak (Power × m/Power × pengali meter, tanpa angin)
+// → zona. Bar diwarnai per zona: hijau = zona makanan yang dipegang (hewannya makan di situ), krem = zona lain.
+// Dulu hanya POOR/GOOD/MAX, padahal untuk zona yang lebih dekat pemain justru harus sengaja "POOR".
 var estimateKey = ''; // var: fungsi ini bisa dipanggil (lewat renderFoodBag) sebelum baris ini dijalankan
+
+/** Segmen meter per zona: [{ zone, max, from, to }] dengan from/to = 0..1 sepanjang bar. */
+function meterZones() {
+  const base = state.power * D.distPerPower;
+  const N = 400; // resolusi sampel sepanjang bar
+  const segs = [];
+  for (let i = 0; i < N; i++) {
+    const pos = ((i + 0.5) / N) * 20;
+    const zone = zoneOfDistance(Math.max(1, Math.floor(base * meterMultiplier(pos))));
+    const max = pos / 20 >= 0.9; // pita MAX selalu segmen sendiri (bergaris)
+    const last = segs[segs.length - 1];
+    if (last && last.zone === zone && last.max === max) last.to = (i + 1) / N;
+    else segs.push({ zone, max, from: i / N, to: (i + 1) / N });
+  }
+  return segs;
+}
+
+/** Zona yang dibidik jarum di posisi ini (tanpa angin). */
+const aimedZone = (pos) => zoneOfDistance(Math.max(1, Math.floor(state.power * D.distPerPower * meterMultiplier(pos))));
+
 function updateThrowEstimate(force = false) {
   const el = document.querySelector('#throw-estimate');
-  if (!el) return;
+  const meter = document.querySelector('#meter-container');
+  if (!el || !meter) return;
   const f = equippedFood();
   const key = `${state.power}|${f.id}|${state.rebirthCount}`;
   if (!force && key === estimateKey) return;
   estimateKey = key;
-  const base = state.power * D.distPerPower;
-  const fz = foodZoneOf(f);
-  const part = (label, lo, hi) => {
-    const zLo = zoneOfDistance(Math.floor(lo)), zHi = zoneOfDistance(Math.floor(hi));
-    const ok = !fz || zLo.id === fz.id || zHi.id === fz.id;
-    const zoneTxt = zLo.id === zHi.id ? zLo.name : `${zLo.name}–${zHi.name}`;
-    const dist = Math.floor(lo) === Math.floor(hi) ? `${formatNum(Math.floor(lo))}` : `${formatNum(Math.floor(lo))}–${formatNum(Math.floor(hi))}`;
-    return `<span class="zt-throwest__item ${ok ? 'is-ok' : 'is-off'}"><b>${label}</b> ≈ ${dist} m · ${zoneTxt}</span>`;
-  };
-  el.innerHTML = part('GOOD', base * 1.2, base * 1.5) + part('MAX', base * 2, base * 2);
-  el.title = fz ? `Green = ${f.name} can land in ${fz.name}. Wind can add or remove up to 10%.` : 'Wind can add or remove up to 10%.';
+
+  const fz = foodZoneOf(f); // Legendary Bait tidak punya zona: semua zona boleh
+  const ok = (s) => !fz || s.zone.id === fz.id;
+  const segs = meterZones();
+  let layer = meter.querySelector('.zt-meterzones');
+  if (!layer) {
+    layer = document.createElement('div');
+    layer.className = 'zt-meterzones';
+    meter.prepend(layer); // di bawah jarum
+  }
+  layer.innerHTML = segs.map(s => {
+    const w = (s.to - s.from) * 100;
+    const label = w >= 9 ? `<span>${s.max ? 'MAX' : s.zone.name}</span>` : ''; // pita MAX sempit: zonanya ada di warna & tooltip
+    return `<div class="zt-meterseg ${ok(s) ? 'is-ok' : 'is-off'} ${s.max ? 'is-max' : ''}" style="left:${s.from * 100}%;width:${w}%" title="${s.zone.name}">${label}</div>`;
+  }).join('');
+
+  const maxDist = Math.floor(state.power * D.distPerPower * 2);
+  const minDist = Math.floor(state.power * D.distPerPower * 0.5);
+  if (!fz) el.innerHTML = `<b class="is-ok">Legendary Bait</b> works in any zone · MAX lands in ${zoneOfDistance(maxDist).name}`;
+  else if (segs.some(ok)) el.innerHTML = `Stop in the <b class="is-ok">green</b> to land in ${fz.name} (${zoneRange(fz)})`;
+  else if (fz.minDist > maxDist) el.innerHTML = `<b class="is-off">Too weak for ${fz.name}</b> · MAX reaches ${meters(maxDist)}. Train more Power.`;
+  else el.innerHTML = `<b class="is-off">Too strong for ${fz.name}</b> · your shortest throw lands in ${zoneOfDistance(minDist).name}. Equip food for a farther zone.`;
+  el.title = 'Wind can move the landing spot by up to 10%.';
 }
 
 let meterLast = performance.now();
@@ -591,10 +633,12 @@ function setStat(sel, text) {
 // Titik merah: QUESTS (hadiah siap diklaim), INDEX (hewan baru belum dilihat)
 let indexHasNew = false;
 function updateDots() {
-  document.querySelector('#btn-open-quests').classList.toggle('zt-dot', state.quests.some(q => q.completed && !q.claimed));
-  document.querySelector('#btn-open-index').classList.toggle('zt-dot', indexHasNew);
+  const questReady = state.hasClaimableQuest();
+  const indexDot = indexHasNew || state.hasClaimableIndexPage(); // hewan baru, atau bonus halaman siap diklaim
+  document.querySelector('#btn-open-quests').classList.toggle('zt-dot', questReady);
+  document.querySelector('#btn-open-index').classList.toggle('zt-dot', indexDot);
   document.querySelector('#btn-open-changelog').classList.toggle('zt-dot', changelogUnseen());
-  document.querySelector('#btn-mobile-menu').classList.toggle('zt-dot', indexHasNew || changelogUnseen() || state.quests.some(q => q.completed && !q.claimed));
+  document.querySelector('#btn-mobile-menu').classList.toggle('zt-dot', indexDot || changelogUnseen() || questReady);
 }
 
 // ---------- Changelog (isi dari CHANGELOG.md, wajib diisi tiap update yang di-merge) ----------
@@ -663,11 +707,18 @@ function updateUI() {
   if (eggBtn) eggBtn.textContent = `$${formatNum(eggCost)}`;
 
   const magicOwnedEl = document.querySelector('#shop-magic-food-owned');
-  if (magicOwnedEl) magicOwnedEl.textContent = `(Buff: ${state.magicFoodBuff || 0} throw)`;
+  if (magicOwnedEl) magicOwnedEl.textContent = `(${state.magicFoodBuff || 0} left)`;
+
+  // Boost Power & Instant Cash hanya tampil saat layak (dulu: +5 Power seharga $30K di Lobby)
+  const showBoost = state.powerBuyWorthIt();
+  const showCash = state.cashSellWorthIt();
+  document.querySelector('#shop-row-boost').classList.toggle('hidden', !showBoost);
+  document.querySelector('#shop-row-cash').classList.toggle('hidden', !showCash);
+  document.querySelector('#shop-items-hint').classList.toggle('hidden', showBoost && showCash);
 
   const pCost5 = state.powerBuyQuote(5).cost;
   const pCost10 = state.powerBuyQuote(10).cost;
-  [1, 5, 10].forEach(q => { const b = document.querySelector(`#btn-buy-magic-${q}`); if (b) b.textContent = `${q} Pcs ($${formatNum(state.magicFoodCost(q))})`; });
+  [1, 5, 10].forEach(q => { const b = document.querySelector(`#btn-buy-magic-${q}`); if (b) b.textContent = `${q} ${q === 1 ? 'pc' : 'pcs'} ($${formatNum(state.magicFoodCost(q))})`; });
   const pBtn5 = document.querySelector('#btn-buy-power-pct5');
   if (pBtn5) pBtn5.textContent = `+5% Power ($${formatNum(pCost5)})`;
   const pBtn10 = document.querySelector('#btn-buy-power-pct10');
@@ -676,9 +727,9 @@ function updateUI() {
   const cash5Gain = state.cashFromPowerQuote(5).cashGain;
   const cash10Gain = state.cashFromPowerQuote(10).cashGain;
   const cashBtn5 = document.querySelector('#btn-buy-cash-pct5');
-  if (cashBtn5) cashBtn5.textContent = `5% Power (+$${formatNum(cash5Gain)})`;
+  if (cashBtn5) cashBtn5.textContent = `Trade 5% Power (+$${formatNum(cash5Gain)})`;
   const cashBtn10 = document.querySelector('#btn-buy-cash-pct10');
-  if (cashBtn10) cashBtn10.textContent = `10% Power (+$${formatNum(cash10Gain)})`;
+  if (cashBtn10) cashBtn10.textContent = `Trade 10% Power (+$${formatNum(cash10Gain)})`;
 
   document.querySelector('#plot-capacity-text').textContent =
     `${state.inventory.length} / ${state.maxBaseSlots} SLOTS · ${state.prunePets().length} / 2 PETS EQUIPPED`;
@@ -698,7 +749,7 @@ function updateGoalChip() {
   const el = document.querySelector('#hud-goal');
   if (!el) return;
   let text = '';
-  const claimable = state.quests.find(q => q.completed && !q.claimed);
+  const claimable = state.allQuests().find(q => q.completed && !q.claimed);
   if (claimable) {
     text = `<b>Goal:</b> Claim "${claimable.title}" reward in Quests`;
   } else if (state.inventory.length === 0) {
@@ -876,16 +927,20 @@ function renderPlotAnimals() {
 }
 
 // Kartu lemparan gagal (memakai kartu tangkapan yang sama)
-function showFailToast(food, landedZone, dist) {
+function showFailToast(food, landedZone, dist, scraps = 0) {
   const toast = document.querySelector('#catch-toast');
   const fz = foodZoneOf(food);
   toast.style.borderColor = 'var(--zt-danger)';
   document.querySelector('#catch-img').style.visibility = 'hidden';
+  document.querySelector('#catch-head').textContent = 'Missed!';
   document.querySelector('#catch-name').textContent = 'Nobody ate it';
   document.querySelector('#catch-tags').innerHTML = `<span class="zt-tag" style="background:var(--zt-danger);color:#fff">Wrong zone</span>`;
   document.querySelector('#catch-sub').textContent = `${food.name} is for ${fz?.name || '?'} · landed in ${landedZone.name} (${formatNum(dist)} m)`;
   document.querySelector('#catch-new').classList.add('hidden');
-  document.querySelector('#catch-sold').classList.add('hidden');
+  const sold = document.querySelector('#catch-sold');
+  sold.textContent = scraps > 0 ? `+$${formatNum(scraps)} for the scraps` : '';
+  sold.style.color = 'var(--zt-good-d)'; // uang hiburan: hijau (teks auto-sold tetap warna aslinya)
+  sold.classList.toggle('hidden', !(scraps > 0));
   toast.classList.add('is-show');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => toast.classList.remove('is-show'), 3500);
@@ -897,11 +952,13 @@ function showCatchToast(animal, { sellPrice = null, isNew = false, where = 'pen'
   toast.style.borderColor = `var(--zt-${animal.rarity.toLowerCase()})`;
   document.querySelector('#catch-img').src = getAnimalThumb(animal.id);
   document.querySelector('#catch-img').style.visibility = '';
+  document.querySelector('#catch-head').textContent = 'Caught!';
   document.querySelector('#catch-name').textContent = animal.name;
   document.querySelector('#catch-tags').innerHTML = rarityTag(animal.rarity) + mutTag(animal.mutation);
   document.querySelector('#catch-sub').textContent = `+$${perMin(incomeOf(animal))}/min`;
   document.querySelector('#catch-new').classList.toggle('hidden', !isNew);
   const sold = document.querySelector('#catch-sold');
+  sold.style.color = '';
   sold.classList.toggle('hidden', !sellPrice && where !== 'inventory');
   if (sellPrice) sold.textContent = `PEN & INVENTORY FULL! AUTO-SOLD +$${formatNum(sellPrice)}`;
   else if (where === 'inventory') sold.textContent = 'PEN FULL · SENT TO INVENTORY';
@@ -939,11 +996,14 @@ function meterMultiplier(val) {
 }
 const WIND_MAX_EFFECT = 0.10; // angin 11 m/s = ±10% jarak
 
-function showMeterResult(score) {
-  const pct = score / 20;
-  const [label, color] = pct >= 0.9 ? ['MAX!', 'var(--zt-good)'] : pct >= 0.55 ? ['GOOD!', 'var(--zt-legendary)'] : ['POOR', 'var(--zt-danger)'];
+/** Label saat melempar: nama zona yang dibidik (hijau = zona makanan ini, merah = bukan), plus "MAX" di pita MAX. */
+function showMeterResult(score, zone, onTarget) {
+  const isMax = score / 20 >= 0.9;
+  const label = `${isMax ? 'MAX · ' : ''}${zone.name.toUpperCase()}${onTarget ? '!' : ''}`;
+  const color = onTarget ? 'var(--zt-good)' : 'var(--zt-danger)';
+  const size = label.length > 11 ? 'font-size:24px;' : '';
   const slot = document.querySelector('#meter-result-slot');
-  slot.innerHTML = `<div class="zt-title zt-meter-result" style="color:${color};text-shadow:2px 2px 0 #1B2233,-2px 2px 0 #1B2233,2px -2px 0 #1B2233,-2px -2px 0 #1B2233">${label}</div>`;
+  slot.innerHTML = `<div class="zt-title zt-meter-result" style="${size}color:${color};text-shadow:2px 2px 0 #1B2233,-2px 2px 0 #1B2233,2px -2px 0 #1B2233,-2px -2px 0 #1B2233">${label}</div>`;
   const m = document.querySelector('#meter-container');
   m.classList.remove('is-flash'); void m.offsetWidth; m.classList.add('is-flash');
 }
@@ -955,7 +1015,8 @@ const LEGENDARY_BAIT = {
 };
 
 function triggerThrow() {
-  if (world.isThrowing) return;
+  // Selama lemparan berlangsung, Space / tombol Throw mempercepat animasinya (terbang, hewan datang, makan)
+  if (world.isThrowing) { world.fastForward(); return; }
   if (world.currentStation?.id !== 'throw') return; // hanya bisa melempar dari pad pink
 
   let food;
@@ -976,7 +1037,9 @@ function triggerThrow() {
 
   const isMax = score / 20 >= 0.9;
   sfx.playThrow(score);
-  showMeterResult(score);
+  // Label hasil = zona yang dibidik (tanpa angin): hijau kalau itu zona makanan ini
+  const aimed = aimedZone(score);
+  showMeterResult(score, aimed, food.isLegendaryBait || food.zone === aimed.id);
   if (isMax) {
     confetti({ particleCount: 22, spread: 52, origin: { y: 0.72 }, colors: ['#3CCB5A', '#FFC21A', '#FF7A1A'] });
   }
@@ -996,11 +1059,13 @@ function triggerThrow() {
   document.querySelector('#camlock-hint').classList.add('hidden');
 
   let throwFoodItem = { ...food };
-  if (state.magicFoodBuff > 0) {
-    throwFoodItem.magicFoodMultiplier = 3.5; // Menaikkan maks luck hewan langka di biome tujuan
+  // Magic Food hanya terpakai kalau bisa berpengaruh: bukan Legendary Bait (sudah dijamin rarity teratas)
+  // dan makanan mendarat di zonanya sendiri (zona lain = tidak ada yang makan). Dulu ikut habis di lemparan gagal.
+  const magicUsed = state.magicFoodBuff > 0 && !food.isLegendaryBait && food.zone === targetZone.id;
+  if (magicUsed) {
+    throwFoodItem.magicFoodMultiplier = 3.5; // rarity tertinggi yang diizinkan makanan ini 3.5× lebih mungkin
     state.magicFoodBuff -= 1;
     state.save();
-    showNotice(`MAGIC FOOD APPLIED! 3.5X LUCK (Remains: ${state.magicFoodBuff})`);
   }
 
   onboarding.onThrow();
@@ -1010,10 +1075,13 @@ function triggerThrow() {
     state.checkQuest('distance', dist);
     state.updateMaxDistance(dist);
     if (!caughtAnimal) {
-      // Makanan mendarat di zona yang bukan zonanya: tidak ada yang makan
+      // Makanan mendarat di zona yang bukan zonanya: tidak ada yang makan, tapi pemain dapat sedikit uang hiburan
       const fz = foodZoneOf(food);
+      const scraps = state.missReward(food, targetZone);
+      state.addCash(scraps);
+      sfx.playCoins();
       showNotice(food.isLegendaryBait ? 'NOBODY CAME…' : `NOBODY ATE IT! ${food.name.toUpperCase()} IS FOR ${(fz?.name || '').toUpperCase()} · LANDED IN ${targetZone.name.toUpperCase()}`);
-      showFailToast(food, targetZone, dist);
+      showFailToast(food, targetZone, dist, scraps);
       onboarding.onMiss();
       updateUI();
       return;
@@ -1027,11 +1095,15 @@ function triggerThrow() {
 
     state.checkQuest('catch', 1);
     state.checkQuest('mutation', caughtAnimal.mutation);
+    state.checkQuest('rarity', caughtAnimal.rarity);
+    if (zone) state.checkQuest('zoneCatch', zone.id);
 
     const res = state.addAnimal(caughtAnimal);
     if (isNew) indexHasNew = true;
     if (zoneFirstTime) showZoneBanner(zone);
     showCatchToast(caughtAnimal, { sellPrice: res.autoSold ? res.sellPrice : null, isNew, where: res.where });
+    // Diumumkan setelah mendarat, supaya tidak membocorkan zona pendaratan saat makanan masih terbang
+    if (magicUsed) showNotice(`MAGIC FOOD USED! 3.5X LUCK (Remains: ${state.magicFoodBuff})`);
     updateUI();
     onboarding.onCatch(caughtAnimal);
   }, { isMax });
@@ -1217,8 +1289,8 @@ const onboarding = (() => {
         ? 'Use the <b>joystick</b> to walk to the <b>pink Throw Pad</b>. Swipe the screen to look around.'
         : 'Walk to the <b>pink Throw Pad</b> with <b>WASD</b>. Drag the mouse to look around.' },
     { title: 'Time your throw', text: touch
-        ? 'Tap <b>Throw</b> when the needle is in the <b>green</b>. Green = longest throw.'
-        : 'Press <b>Space</b> when the needle is in the <b>green</b>. Green = longest throw.' },
+        ? 'Tap <b>Throw</b> when the needle is in the <b>green</b>: that is where your food\'s animals live.'
+        : 'Press <b>Space</b> when the needle is in the <b>green</b>: that is where your food\'s animals live.' },
     { title: 'Watch it fly!', text: 'The farther it lands, the wilder the zone and the rarer the animals.' },
     { title: 'Nice catch!', text: 'Animals go to your <b>Pen</b> and pay out cash every minute. Each zone has its <b>own food</b>: land it in that zone, or nobody eats it. <b>Enhanced</b> food brings the rare ones.', next: true },
   ];
@@ -1424,7 +1496,8 @@ async function switchMode(mode) {
   url.searchParams.set('mode', mode);
   location.href = url.toString();
 }
-document.querySelector('#btn-mode').onclick = () => { sfx.playPop(); switchMode(MODE === 'easy' ? 'hard' : 'easy'); };
+const modeBtn = document.querySelector('#btn-mode'); // tidak ada di build rilis (SHOW_MODE_SWITCH)
+if (modeBtn) modeBtn.onclick = () => { sfx.playPop(); switchMode(MODE === 'easy' ? 'hard' : 'easy'); };
 document.querySelectorAll('[data-mode]').forEach(b => { b.onclick = () => { sfx.playPop(); switchMode(b.dataset.mode); }; });
 
 // ---------- Menu HP ----------
@@ -1469,12 +1542,23 @@ sfx.bindAutoStart();
 document.querySelector('#btn-toggle-sound').onclick = () => toggleSound();
 document.querySelector('#btn-food-bag').onclick = () => openModal('food');
 
-// Web3 (Base Sepolia testnet, USDC) — logika dari tim (web3Manager.js), tampilan versi art direction
+// ---------- Web3 (Base Sepolia testnet, USDC) — logika transaksi di web3Manager.js ----------
+// Item USDC dikreditkan dari data kontrak (getPlayerInventory), bukan langsung setelah transaksi, jadi pembelian
+// kembali saat wallet disambung lagi: tab tertutup sebelum konfirmasi, perangkat baru, data browser dihapus.
+const EXPLORER = BASE_SEPOLIA_CONFIG.blockExplorerUrls[0];
+window.addEventListener('web3:notice', (e) => showNotice(e.detail)); // dulu alert() browser
+
 document.querySelector('#btn-connect-wallet').onclick = async () => {
   sfx.playPop();
   const acc = await web3Manager.connectWallet();
-  if (acc) updateWalletUI(acc);
+  if (acc) onWalletConnected(acc);
 };
+
+async function onWalletConnected(acc) {
+  updateWalletUI(acc);
+  refreshWeb3Prices();
+  await syncWeb3Purchases();
+}
 
 function updateWalletUI(acc) {
   const btn = document.querySelector('#wallet-btn-text');
@@ -1489,8 +1573,54 @@ function updateWalletUI(acc) {
     shopStatus.textContent = 'Wallet not connected';
   }
 }
-window.addEventListener('web3:accountChanged', (e) => updateWalletUI(e.detail));
+
+/** Label harga tombol USDC dari kontrak (bisa diubah owner lewat setItemPrice). */
+async function refreshWeb3Prices() {
+  for (const [id, sel] of [[1, '#btn-buy-web3-power'], [2, '#btn-buy-web3-bait']]) {
+    try {
+      const it = await web3Manager.getItem(id);
+      const btn = document.querySelector(sel);
+      btn.dataset.label = it.active ? `${it.price} USDC` : 'Sold out';
+      if (!btn.disabled) btn.textContent = btn.dataset.label;
+    } catch (err) {
+      console.warn('[web3] could not read item price', id, err);
+    }
+  }
+}
+
+const web3CreditText = (r) => [
+  r.buys ? `+${formatNum(r.powerGained)} POWER` : '',
+  r.baits ? `+${r.baits} LEGENDARY BAIT` : '',
+].filter(Boolean).join(' · ');
+
+/** Kreditkan pembelian on-chain yang belum ada di save ini (gameState.applyWeb3Inventory). */
+async function syncWeb3Purchases({ notify = true } = {}) {
+  if (!web3Manager.account) return null;
+  try {
+    const inv = await web3Manager.getInventory();
+    if (!inv) return null;
+    const res = state.applyWeb3Inventory(web3Manager.inventoryKey(), inv.powerUnits, inv.baitUnits, inv.powerPerBuy);
+    if (res.buys || res.baits) {
+      updateUI();
+      if (notify) showNotice(`RESTORED FROM CHAIN: ${web3CreditText(res)}`);
+    }
+    return res;
+  } catch (err) {
+    console.warn('[web3] could not read purchases from the contract', err);
+    return null;
+  }
+}
+
+function showLastTx(hash) {
+  const el = document.querySelector('#shop-last-tx');
+  el.innerHTML = `Last purchase: <a href="${EXPLORER}/tx/${hash}" target="_blank" rel="noopener noreferrer">${hash.slice(0, 10)}… on Basescan</a>`;
+  el.classList.remove('hidden');
+}
+
+window.addEventListener('web3:accountChanged', (e) => onWalletConnected(e.detail));
 window.addEventListener('web3:disconnected', () => updateWalletUI(null));
+// Wallet yang sudah pernah diizinkan: sambung ulang diam-diam saat game dibuka, lalu pulihkan pembelian
+web3Manager.reconnectSilently().then(acc => { if (acc) onWalletConnected(acc); });
 
 // Mobile MetaMask Guidance Handlers
 window.addEventListener('web3:showMobileModal', (e) => {
@@ -1524,31 +1654,46 @@ document.querySelector('#btn-launch-mm-app').onclick = () => {
   web3Manager.openMetaMaskDeepLink();
 };
 
-async function buyWeb3Item(btnSel, itemId, price, label, onSuccess) {
+const WEB3_ERROR_TEXT = {
+  rejected: 'TRANSACTION CANCELLED',
+  balance: 'NOT ENOUGH TEST USDC · GET SOME FROM THE FAUCET IN THE SHOP',
+  network: 'SWITCH YOUR WALLET TO BASE SEPOLIA',
+  inactive: 'THIS ITEM IS NOT FOR SALE RIGHT NOW',
+};
+const wait = (ms) => new Promise(r => setTimeout(r, ms));
+
+async function buyWeb3Item(btnSel, itemId) {
   const btn = document.querySelector(btnSel);
+  const label = btn.dataset.label || btn.textContent;
   btn.disabled = true;
   btn.textContent = 'Processing…';
   try {
-    const res = await web3Manager.buyShopItem(itemId, price);
-    if (res && res.success) {
-      sfx.playLevelUp();
-      onSuccess();
-      state.save();
-      updateUI();
-      showNotice(`PURCHASE COMPLETE! TX ${res.txHash.slice(0, 10)}…`);
+    const res = await web3Manager.buyShopItem(itemId);
+    if (!res?.success) return; // wallet tidak tersambung (pesan sudah ditampilkan web3Manager)
+    updateWalletUI(web3Manager.account);
+    showLastTx(res.txHash);
+    // Kredit dari kontrak; node bisa telat sebentar setelah konfirmasi, jadi coba beberapa kali
+    let credit = null;
+    for (let i = 0; i < 4; i++) {
+      credit = await syncWeb3Purchases({ notify: false });
+      if (credit && (credit.buys || credit.baits)) break;
+      await wait(2000);
     }
+    sfx.playLevelUp();
+    showNotice(credit && (credit.buys || credit.baits)
+      ? `PURCHASE COMPLETE! ${web3CreditText(credit)}`
+      : 'PURCHASE COMPLETE! ITEMS ARRIVE WHEN THE CHAIN UPDATES');
   } catch (err) {
-    showNotice('TRANSACTION CANCELLED OR FAILED');
     console.warn('[web3]', err);
+    showNotice(WEB3_ERROR_TEXT[err.reason] || 'TRANSACTION FAILED');
   } finally {
     btn.disabled = false;
-    btn.textContent = label;
+    btn.textContent = btn.dataset.label || label;
+    if (web3Manager.account) refreshWeb3Prices();
   }
 }
-document.querySelector('#btn-buy-web3-power').onclick = () =>
-  buyWeb3Item('#btn-buy-web3-power', 1, '0.1', '0.10 USDC', () => { state.power += 100; });
-document.querySelector('#btn-buy-web3-bait').onclick = () =>
-  buyWeb3Item('#btn-buy-web3-bait', 2, '0.5', '0.50 USDC', () => { state.legendaryBaits = (state.legendaryBaits || 0) + 5; });
+document.querySelector('#btn-buy-web3-power').onclick = () => buyWeb3Item('#btn-buy-web3-power', 1);
+document.querySelector('#btn-buy-web3-bait').onclick = () => buyWeb3Item('#btn-buy-web3-bait', 2);
 
 // 1. TELUR AJAIB (GACHA CS2 EGG ROULETTE)
 let isGachaSpinning = false;
@@ -1681,7 +1826,7 @@ function spinCS2Egg() {
 
     const resultBox = document.querySelector('#gacha-result');
     resultBox.classList.remove('hidden');
-    document.querySelector('#gacha-result-name').textContent = `🎉 UNLOCKED: ${outcome.name} [${outcome.rarity}${outcome.mutation !== 'Normal' ? ' · ' + outcome.mutation : ''}]`;
+    document.querySelector('#gacha-result-name').textContent = `UNLOCKED: ${outcome.name} [${outcome.rarity}${outcome.mutation !== 'Normal' ? ' · ' + outcome.mutation : ''}]`;
     document.querySelector('#gacha-result-desc').textContent = `From ${outcome.zoneName}! Adds +$${perMin(state.incomeOf(outcome))}/min to your pen!`;
 
     // Berikan reward ke inventory
@@ -1874,41 +2019,49 @@ document.querySelector('#btn-shop-rebirth').onclick = async () => {
 
 function renderQuestsModal() {
   const list = document.querySelector('#quests-list');
-  list.innerHTML = '';
-  state.quests.forEach(q => {
-    const card = document.createElement('div');
-    card.className = `zt-row ${q.claimed ? 'is-done' : ''}`;
-    const pct = Math.min(100, Math.round((q.current / q.target) * 100));
-    card.innerHTML = `
-      <div class="zt-row__main">
-        <div class="zt-title zt-row__title">${q.title}</div>
-        <div class="zt-row__desc">${q.desc}</div>
-        <div class="zt-quest__progress">
-          <div class="zt-quest__bar">
-            <div class="zt-bar"><i style="width:${pct}%"></i></div>
-            <div class="flex justify-between mt-1">
-              <span class="zt-row__desc">${formatNum(q.current)} / ${formatNum(q.target)}</span>
-              <span class="zt-reward">+$${formatNum(q.rewardCash)}</span>
-            </div>
+  const daily = state.allQuests().filter(q => q.daily); // allQuests() juga mengganti quest harian kalau hari sudah berganti
+  const ms = state.msToDailyReset();
+  const resetIn = `${Math.floor(ms / 3600000)}h ${Math.floor((ms % 3600000) / 60000)}m`;
+  list.innerHTML = `<div class="zt-questhead"><span class="zt-title">Daily</span><span class="zt-row__desc">New quests in ${resetIn}</span></div>`;
+  daily.forEach(q => list.appendChild(questCard(q)));
+  list.insertAdjacentHTML('beforeend', `<div class="zt-questhead"><span class="zt-title">Starter</span></div>`);
+  state.quests.forEach(q => list.appendChild(questCard(q)));
+}
+
+/** Kartu satu quest (harian atau awal) dengan bar progres dan tombol Claim. */
+function questCard(q) {
+  const card = document.createElement('div');
+  card.className = `zt-row ${q.claimed ? 'is-done' : ''}`;
+  const pct = Math.min(100, Math.round((q.current / q.target) * 100));
+  card.innerHTML = `
+    <div class="zt-row__main">
+      <div class="zt-title zt-row__title">${q.title}</div>
+      <div class="zt-row__desc">${q.desc}</div>
+      <div class="zt-quest__progress">
+        <div class="zt-quest__bar">
+          <div class="zt-bar"><i style="width:${pct}%"></i></div>
+          <div class="flex justify-between mt-1">
+            <span class="zt-row__desc">${formatNum(q.current)} / ${formatNum(q.target)}</span>
+            <span class="zt-reward">+$${formatNum(q.rewardCash)}</span>
           </div>
-      ${q.claimed
-        ? `<button class="zt-btn zt-btn--plain zt-btn--sm" disabled style="--c:var(--zt-panel);--cd:var(--zt-panel-d);color:var(--zt-ink)">Claimed ✓</button>`
-        : q.completed
-          ? `<button class="zt-btn zt-btn--good" data-claim="${q.id}" style="animation:zt-bump .8s ease-in-out infinite">Claim</button>`
-          : `<button class="zt-btn zt-btn--sm" disabled>In Progress</button>`}
         </div>
+    ${q.claimed
+      ? `<button class="zt-btn zt-btn--plain zt-btn--sm" disabled style="--c:var(--zt-panel);--cd:var(--zt-panel-d);color:var(--zt-ink)">Claimed ✓</button>`
+      : q.completed
+        ? `<button class="zt-btn zt-btn--good" data-claim="${q.id}" style="animation:zt-bump .8s ease-in-out infinite">Claim</button>`
+        : `<button class="zt-btn zt-btn--sm" disabled>In Progress</button>`}
       </div>
-    `;
-    if (q.completed && !q.claimed) {
-      card.querySelector(`[data-claim="${q.id}"]`).onclick = () => {
-        sfx.playLevelUp();
-        state.claimQuest(q.id);
-        renderQuestsModal();
-        updateUI();
-      };
-    }
-    list.appendChild(card);
-  });
+    </div>
+  `;
+  if (q.completed && !q.claimed) {
+    card.querySelector(`[data-claim="${q.id}"]`).onclick = () => {
+      sfx.playLevelUp();
+      state.claimQuest(q.id);
+      renderQuestsModal();
+      updateUI();
+    };
+  }
+  return card;
 }
 
 // Index: tab zona + grid 4 kartu
@@ -1921,14 +2074,17 @@ function zoneReached(i) {
 function renderIndexModal() {
   const discovered = (an) => (state.indexProgress[an.id] || []).length > 0;
   const total = ZONES.reduce((s, z) => s + z.animals.filter(discovered).length, 0);
-  document.querySelector('#index-total').textContent = `${total} / ${ZONES.reduce((s, z) => s + z.animals.length, 0)} DISCOVERED`;
+  const bonusPct = Math.round(D.indexPageBonus * 100);
+  const pageBonus = Math.round(state.indexClaimed.length * D.indexPageBonus * 100);
+  document.querySelector('#index-total').textContent = `${total} / ${ZONES.reduce((s, z) => s + z.animals.length, 0)} DISCOVERED`
+    + (pageBonus ? ` · PAGE BONUS +${pageBonus}% INCOME` : '');
 
   const tabs = document.querySelector('#index-tabs');
   tabs.innerHTML = '';
   ZONES.forEach((z, i) => {
     const t = document.createElement('button');
     const reached = zoneReached(i);
-    t.className = `zt-tab ${i === indexZoneIdx ? 'is-active' : ''} ${reached ? '' : 'is-locked'}`;
+    t.className = `zt-tab ${i === indexZoneIdx ? 'is-active' : ''} ${reached ? '' : 'is-locked'} ${state.canClaimIndexPage(z) ? 'zt-dot' : ''}`;
     t.innerHTML = `<span class="zt-tab__strip" style="background:linear-gradient(90deg, ${hex(z.stripes[0])} 50%, ${hex(z.stripes[1])} 50%)"></span>
       <span class="zt-tab__label">${reached ? '' : '🔒 '}${z.name}</span>`;
     t.onclick = () => { sfx.playPop(); indexZoneIdx = i; renderIndexModal(); };
@@ -1958,8 +2114,24 @@ function renderIndexModal() {
       <div class="flex justify-between"><span class="zt-title" style="font-size:14px">${z.name} ${found} / ${z.animals.length}</span></div>
       <div class="zt-bar"><i style="width:${(found / z.animals.length) * 100}%"></i></div>
     </div>
+    <div class="zt-indexbonus">
+      ${state.indexClaimed.includes(z.id)
+        ? `<span class="zt-indexbonus__done">Page bonus claimed: +${bonusPct}% income ✓</span>`
+        : state.canClaimIndexPage(z)
+          ? `<button id="btn-claim-index" class="zt-btn zt-btn--good zt-btn--sm" style="animation:zt-bump .8s ease-in-out infinite">Claim +${bonusPct}% income</button>`
+          : `<span class="zt-row__desc">Catch all ${z.animals.length} animals here for a permanent +${bonusPct}% income.</span>`}
+    </div>
   `;
   document.querySelector('#btn-view-biome').onclick = () => { sfx.playPop(); startBiomeView(z); };
+  const claimBtn = document.querySelector('#btn-claim-index');
+  if (claimBtn) claimBtn.onclick = () => {
+    if (!state.claimIndexPage(z)) return;
+    sfx.playLevelUp();
+    confetti({ particleCount: 60, spread: 70, origin: { y: 0.6 } });
+    showNotice(`${z.name.toUpperCase()} PAGE COMPLETE! +${bonusPct}% INCOME`);
+    renderIndexModal();
+    updateUI();
+  };
 }
 
 function updateRankModal() {
@@ -1997,21 +2169,53 @@ function payoutFlyCine(text) {
 // Simpan progres pending saat tab ditutup/refresh supaya sisa menit tidak hilang
 window.addEventListener('pagehide', () => state.save());
 
-// 1-second passive loop. Uang & Power dikumpulkan tiap detik, tapi DIBAYAR sekali per menit.
+// Loop pasif. Uang & Power dikumpulkan per detik, tapi DIBAYAR sekali per menit.
 // Pull-up: hitungan menit hanya berjalan saat latihan; sisa yang terkumpul tidak hilang saat berhenti.
+// Sejak 0.16.0 dihitung dari waktu yang benar-benar lewat (Date.now), bukan jumlah tick: browser memperlambat
+// setInterval di tab background (Chrome bisa sampai sekali per menit), dulu penghasilan ikut melambat.
+// Dibatasi MAX_CATCHUP_SECONDS per tick, jadi perangkat yang tidur / tab yang dibekukan lama tidak mendapat
+// bayaran borongan (Offline Earnings sengaja dihapus tim di 0.15.1).
 const PAYOUT_SECONDS = 60;
+const MAX_CATCHUP_SECONDS = 120;
+let lastTickAt = Date.now();
+let tickCarryMs = 0;
+
+/**
+ * Tambahkan `secs` detik laju `rate` ke state[pendingKey]; tiap kali state[tickKey] mencapai 60 detik,
+ * bagian bulatnya dibayar (pecahan dibawa ke menit berikutnya). Mengembalikan total yang dibayar.
+ */
+function accrue(pendingKey, tickKey, rate, secs) {
+  let paid = 0;
+  while (secs > 0) {
+    const step = Math.min(secs, PAYOUT_SECONDS - state[tickKey]);
+    state[pendingKey] += rate * step;
+    state[tickKey] += step;
+    secs -= step;
+    if (state[tickKey] >= PAYOUT_SECONDS) {
+      const pay = Math.floor(state[pendingKey] + 1e-6);
+      state[pendingKey] = Math.max(0, state[pendingKey] - pay);
+      state[tickKey] = 0;
+      paid += pay;
+    }
+  }
+  return paid;
+}
+
 setInterval(() => {
+  const now = Date.now();
+  tickCarryMs += Math.max(0, now - lastTickAt);
+  lastTickAt = now;
+  const elapsed = Math.floor(tickCarryMs / 1000);
+  const secs = Math.min(MAX_CATCHUP_SECONDS, elapsed);
+  tickCarryMs = elapsed > MAX_CATCHUP_SECONDS ? 0 : tickCarryMs - secs * 1000;
+
   if (state.autoThrow && !world.isThrowing && !state.isTraining) {
     triggerThrow();
   }
   if (state.isTraining) {
-    state.powerPending += state.getPullUpRate();
-    state.powerTick += 1;
-    if (state.powerTick >= PAYOUT_SECONDS) {
-      const gain = state.powerPending;
+    const gain = secs > 0 ? accrue('powerPending', 'powerTick', state.getPullUpRate(), secs) : 0;
+    if (gain > 0) {
       state.power += gain;
-      state.powerPending = 0;
-      state.powerTick = 0;
       state.checkQuest('pullup', gain);
       setStat('#hud-power', formatNum(state.power));
       payoutFly('#hud-power', `+${formatNum(gain)}`);
@@ -2022,15 +2226,11 @@ setInterval(() => {
     updateCineInfo();
   }
   const cps = state.getCurrentCps();
-  if (cps > 0) {
-    state.incomePending += cps;
-    state.incomeTick += 1;
-    if (state.incomeTick >= PAYOUT_SECONDS) {
-      const pay = state.incomePending;
+  if (cps > 0 && secs > 0) {
+    const pay = accrue('incomePending', 'incomeTick', cps, secs);
+    if (pay > 0) {
       state.money += pay;
       state.totalEarned += pay;
-      state.incomePending = 0;
-      state.incomeTick = 0;
       setStat('#hud-money', `$${formatNum(state.money)}`);
       payoutFly('#hud-money', `+$${formatNum(pay)}`);
       sfx.playCoins();

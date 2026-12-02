@@ -234,7 +234,7 @@ export const FOOD_TIERS = [
   { id: 'nebula_cake', zone: 'galaxy', tier: 'enhanced', name: 'Nebula Cake', iconText: 'NEBULA CAKE', color: '#FF7BD8', cost: 5000000000, luckBonus: 1.0, desc: 'Baked in a star. Mythic animals cannot resist.' },
 ];
 
-const RARITY_RANK = ['Common', 'Rare', 'Epic', 'Legendary', 'Mythic'];
+export const RARITY_RANK = ['Common', 'Rare', 'Epic', 'Legendary', 'Mythic'];
 /** Rarity yang ada di zona, dari terendah ke tertinggi (mis. Lobby: Common, Rare, Epic). */
 export const rarityTiers = (zone) => [...new Set(zone.animals.map(a => a.rarity))].sort((x, y) => RARITY_RANK.indexOf(x) - RARITY_RANK.indexOf(y));
 /** Zona milik sebuah makanan. */

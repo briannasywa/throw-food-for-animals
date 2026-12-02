@@ -12,6 +12,7 @@ All numbers that drive progress (Power, zones, money). The **Easy** column is th
 
 - Each mode has its **own save**. The old save (`ZooToss_SaveData_v1`) is now the Easy save, and Hard starts fresh (`ZooToss_SaveData_v1_hard`).
 - In Easy mode a red **EASY MODE · DEV** badge sits in the corner, so a demo never runs on Easy by accident.
+- The in-game switch (Menu → Difficulty, and the Mode button) only shows on the dev server (`npm run dev`). In a release build it is hidden, unless the player is already on Easy, so they can still go back to Hard. `?mode=easy` keeps working everywhere.
 - The dev overlay (backtick key `` ` ``, dev server only) shows the active mode.
 - Edit the numbers in [`src/difficulty.js`](src/difficulty.js).
 
@@ -22,6 +23,7 @@ All numbers that drive progress (Power, zones, money). The **Easy** column is th
 | `distPerPower` | Throw distance (m) per 1 Power | 1.6 | **1.0** |
 | `meterSpeedMul` | Meter needle speed | 1× | 1× |
 | `pullUpRateMul` | Power per second from pull-ups | 1× | **0.08×** |
+| `pullUpMinStep` | Minimum pull-up rate rises by this much per level (`1 + (level − 1) × step` Power/s), so every upgrade counts while `pullUpRateMul` keeps the curve below 1/s | 0 (min. 1/s) | **0.15** |
 | `pullUpCostStart` | First pull-up upgrade price | $50 | **$250** |
 | `pullUpCostGrowth` | Next upgrade price × | 1.8 | **3.0** |
 | `incomeMul` | $/s from animals in the pen | 1× | **0.2×** |
@@ -42,6 +44,12 @@ All numbers that drive progress (Power, zones, money). The **Easy** column is th
 | `powerSellCashMul` | Instant Cash (Power → cash) × | 1 | **0.2** (no buy-low/sell-high loop) |
 | `eggCostSeconds` | Mystery Egg = farthest zone's top animal $/s (after `incomeMul`) × seconds | off ($500 × zone × `foodCostMul`) | **3,000 s** |
 | `magicFoodSeconds` | Magic Food, per piece = farthest zone's lowest animal $/s × seconds | off ($100) | **60 s** |
+| `missRewardSeconds` | Missed throw (wrong zone) pays the lowest animal $/s (after `incomeMul`) of the food's zone or the landing zone, whichever is lower, × seconds (min $1) | 3 s | 3 s |
+| `dailyQuestSeconds` | Daily quest reward = farthest zone's lowest animal $/s (after `incomeMul`) × seconds | 300 s | 300 s |
+| `indexPageBonus` | Permanent income bonus per completed Index page (all animals of one zone), claimed in the Index | +5% | +5% |
+| `powerBuyMaxMinutes` | Shop shows "Boost Power" only when +5% costs at most this many minutes of income | 10 | 10 |
+| `cashSellMinMinutes` | Shop shows "Instant Cash" only when trading 10% Power pays at least this many minutes of income | 1 | 1 |
+| `web3PowerPct` / `web3PowerMin` | USDC Power Boost: each purchase gives this share of current Power, at least the minimum | 25% / +10 | 25% / +10 |
 
 **Why Hard compresses income:** the original animal income jumps about 30× per zone while the Power needed only grows about 1.6× per zone. Every new zone paid for many pull-up upgrades at once, so multipliers alone could not slow the game (Hard reached Galaxy in about 30 minutes in simulation). Hard now sets each zone's lowest animal to `3 × 4^zone` $/s; the ratio between rarities inside a zone is unchanged. Food prices follow the same scale.
 
@@ -66,7 +74,7 @@ Every zone has two foods. Food is bought once and used forever.
 - **Basic** catches only the two lowest rarities of its zone, **Enhanced** only the rest (`foodRarities` in `gameData.js`).
 - Inside those rarities the animals' own catch weights decide. Example, Farm: Apple → Common 60% / Rare 40%; Honey Apple → Epic 72% / Legendary 28%.
 - **Wrong zone = failed throw:** if the food lands in another zone, no animal comes. The food is not lost; only that throw is wasted. The catch card says which zone the food is for.
-- **Magic Food** (team feature) makes the top rarity allowed by the food 3.5× more likely.
+- **Magic Food** (team feature) makes the top rarity allowed by the food 3.5× more likely. A piece is used only when the food lands in its own zone (not on a missed throw, and not with Legendary Bait).
 - **Legendary Bait** (USDC) still works in any zone.
 - The old Hard-only rule (zone food unlocks Rare+, Luck ×3) and food Luck values are gone.
 
@@ -77,14 +85,16 @@ Every zone has two foods. Food is bought once and used forever.
 | Throw distance | `Power × distPerPower × meter × wind`, minimum 1 m. 1 world unit = 1 m. | `main.js` → `triggerThrow` |
 | Meter | Needle 0–20, separate bands: POOR < 55% → ×0.5–0.9, GOOD 55–90% → ×1.2–1.5, MAX ≥ 90% → ×2.0. Needle speed is per second, not per frame. | `main.js` → `meterMultiplier` |
 | Wind | `1 + speed/11 × 0.10 × direction` (max ±10%), speed 0–11 m/s, changes every 5 s (55% tailwind). With these bands MAX always beats GOOD and GOOD always beats POOR, whatever the wind. | `main.js`, `robloxSeamlessWorld.js` |
-| Pull-up | `floor(1 + level^1.4 × 2) × pullUpRateMul × rebirth × pet` per second of training, minimum 1/s. **Paid once per 60 s of training** (shown as Power/min); what is collected is kept when you stop and paid when the minute finishes in a later session | `gameState.js`, `main.js` |
-| Income | `Σ floor(baseCps × mutation) × incomeMul × rebirth × pet` per second, **paid once every 60 s** (shown as $/min, with a bar under Income) | `gameState.js`, `main.js` |
+| Pull-up | `max(floor(1 + level^1.4 × 2) × pullUpRateMul, 1 + (level − 1) × pullUpMinStep) × rebirth × pet` per second of training, not rounded. **Paid once per 60 s of training** as whole Power; the fraction carries to the next minute (shown as Power/min); what is collected is kept when you stop and paid when the minute finishes in a later session | `gameState.js`, `main.js` |
+| Income | `Σ floor(baseCps × mutation) × incomeMul × rebirth × pet × index` per second, not rounded (Hard Rabbit = 0.6 $/s = $36/min), **paid once every 60 s** as whole dollars; the fraction carries over (shown as $/min, with a bar under Income). `index = 1 + claimed pages × indexPageBonus` | `gameState.js`, `main.js` |
+| Payout timing | Income and pull-up Power follow real elapsed time (`Date.now`), so a background tab keeps earning at the normal rate. At most 120 s is counted per tick, so a sleeping device or frozen tab gets no lump sum (there are no offline earnings) | `main.js` |
+| Missed throw | Food lands outside its zone: no catch, `missReward` cash (see `missRewardSeconds`) | `gameState.js` |
 | Rebirth bonus | `1 + rebirths × rebirthBonus` | `gameState.js` |
 | Catch odds | Food must match the landing zone (else no catch). Basic = 2 lowest rarities, Enhanced = the rest; animal weights decide inside | `robloxSeamlessWorld.js` → `determineCatch` |
 | Mutation | Normal 85%, Gold 10%, Diamond 3.5%, Emerald 1.2%, Rainbow 0.3% | `determineCatch` |
 | Legendary Bait (USDC) | Guaranteed top animal in the zone; mutations: Rainbow 2%, Emerald 6%, Diamond 12%, Gold 25% | `determineCatch` |
 | Starting values | Power 10, 4 pen slots, 2 pets max, Carrot | `gameState.js` |
-| Web3 | +100 Power (0.10 USDC), Legendary Bait ×5 (0.50 USDC) | `main.js` |
+| Web3 | Power Boost: +25% of current Power, at least +10 (0.10 USDC). Legendary Bait ×5 (0.50 USDC). Prices are read from the contract. Items are credited from the contract's purchase totals (`getPlayerInventory`), so they come back on a new device or after clearing data | `gameState.js` → `applyWeb3Inventory`, `main.js` |
 
 ## 3. Power needed to reach each zone
 
@@ -106,7 +116,9 @@ Pull-up Power per second by level (before rebirth and pet bonus):
 | Level | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 |
 |---|---|---|---|---|---|---|---|---|
 | Easy | 3 | 6 | 10 | 14 | 20 | 25 | 31 | 37 |
-| Hard | 1 | 1 | 1 | 1 | 1 | 2 | 2 | 2 |
+| Hard | 1 | 1.15 | 1.3 | 1.45 | 1.6 | 2.0 | 2.48 | 2.96 |
+
+Until 0.15.2 these were rounded down, so Hard was 1 · 1 · 1 · 1 · 1 · 2 · 2 · 2 and the upgrades to levels 2–5 added nothing. The Galaxy times below were simulated with the old, rounded rates and before the 0.16.0 daily quests, Index page bonus and missed-throw cash; Hard is now somewhat faster. Re-run the simulation before trusting these times.
 
 **Time to reach Galaxy (simulation, 7 runs):** the player trains about 40 s, throws 3 times, repeats, and buys upgrades, zone food and pen space as soon as they can afford them.
 
@@ -174,10 +186,25 @@ Hard price = income of the cheapest animal that food can catch (after `incomeMul
 | Rocket Throw | One throw ≥ 170 m | $3,500 | $700 |
 | Golden Touch | 1 mutated catch | $8,000 | $1,600 |
 
+These four are one-time **Starter** quests.
+
+### Daily quests (0.16.0)
+
+Every local day, 3 of these 5 are picked (the same 3 for the whole day). Each pays `dailyQuestSeconds` × the farthest zone's lowest animal $/s, fixed when the day's quests are made (Hard Lobby: $180).
+
+| Quest | Target |
+|---|---|
+| Busy Keeper | Catch 8 animals |
+| Daily Training | Gain about 5 minutes of your current pull-up Power |
+| Far Feeder | Catch an animal in your farthest zone |
+| Lucky Day | Catch an animal with a mutation |
+| Rare Find | Catch a Rare or better animal |
+
 ### Notes for next tuning
 
 - Animal income still jumps about 20–40× per zone. If Hard still feels fast after the first jump, lower `incomeMul` or raise `distPerPower` difficulty further, rather than changing the zone data.
-- Zone gimmicks (e.g. "Radioactive: mutation chance up to 3×") are text only right now; the code does not apply them.
+- Zone gimmicks are active since 0.15.0 (Farm stamina regen, Jungle and Galaxy glide, Toxic 3× mutations, Lava arc, Glow Sea faster meter, Christmas +50% sell, Frost stamina drain).
+- With the current Hard numbers "Instant Cash" almost never pays a minute of income, so the shop keeps it hidden. Raise `powerSellCashMul` if the team wants it to show up.
 
 ## Distance scale (0.5.1)
 

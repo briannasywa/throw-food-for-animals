@@ -24,6 +24,16 @@ export const USDC_CONTRACT_ADDRESS = '0x036CbD53842c5426634e7929541eC2318f3dCF7e
 // Deployed ZooTossShop Contract on Base Sepolia (Valid Checksum)
 export const SHOP_CONTRACT_ADDRESS = '0x4f8bE5164D2Fe26a9Bf71d53f66d467d3e236f6D';
 
+// Label harga sebelum wallet terhubung. Harga yang dipakai saat membeli selalu dibaca dari kontrak (items(id)),
+// jadi tetap benar kalau owner mengubahnya lewat setItemPrice.
+export const SHOP_ITEM_DEFAULT_PRICES = { 1: '0.10', 2: '0.50' };
+
+// Faucet testnet untuk pemain: USDC (Circle) dan ETH untuk gas di Base Sepolia
+export const FAUCETS = {
+  usdc: 'https://faucet.circle.com/',
+  eth: 'https://www.alchemy.com/faucets/base-sepolia',
+};
+
 // Standard ERC20 ABI (for USDC approval & balance)
 export const ERC20_ABI = [
   "function balanceOf(address owner) external view returns (uint256)",

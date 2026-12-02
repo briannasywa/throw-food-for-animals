@@ -16,6 +16,35 @@ Format (newest on top):
 
 Use only the sections you need: `Added`, `Changed`, `Fixed`, `Removed`. Bump the version in `package.json` to match the top entry.
 
+## 0.16.0 — 2026-12-02
+### Added
+- Daily quests: 3 new quests every day, with rewards that grow with your farthest zone.
+- Complete an Index page (every animal in a zone) to claim a permanent +5% income.
+- Missed throws now pay a little cash for the scraps.
+- Tap the screen or press Space during a throw to speed it up 3×.
+- The USDC Shop restores your purchases from the blockchain when you reconnect your wallet, even on another device or after clearing browser data.
+- The USDC Shop shows a Basescan link to your last purchase, plus links to get test USDC and ETH.
+### Changed
+- The throw meter now shows which zone each part of the bar lands in. The green part is where your food's animals live, and the throw label names the zone you aimed at.
+- Shop reorganized: Upgrades first, then Items, then the USDC Shop. Everything is in English.
+- Boost Power and Instant Cash only appear in the Shop once they are worth buying.
+- USDC Power Boost now gives +25% of your current Power (at least +10) instead of a flat +100.
+- USDC purchases approve only the item's price instead of an unlimited amount, and prices are read from the contract.
+- Wallet messages now show inside the game instead of browser pop-ups.
+- Income and pull-up Power keep counting at the normal rate when the game is in a background tab.
+- The camera starts behind your Zookeeper when you throw, so the food no longer fills the screen.
+### Fixed
+- A missed throw now says "Missed!" instead of "Caught!".
+
+## 0.15.2 — 2026-12-02
+### Fixed
+- Every animal now earns money in Hard mode; small earners like the Rabbit no longer show +$0/min.
+- Pull-Up upgrades now raise Power per minute at every level in Hard mode (levels 2–5 used to stay at 60/min).
+- Income and pull-up Power are no longer rounded down every second, so Rebirth and pet bonuses always count.
+- Magic Food is only used when your food lands in its own zone, not on missed throws or with Legendary Bait. Its shop text no longer claims it boosts mutations.
+### Changed
+- The Easy/Hard switch is no longer shown to players. If you are already on Easy, it stays so you can go back to Hard.
+
 ## 0.15.1 — 2026-12-01
 ### Removed
 - Removed the Wind HUD indicator from the Throw panel per team feedback.

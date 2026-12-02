@@ -642,6 +642,7 @@ export class RobloxSeamlessWorld {
     this.isThrowing = true;
     this.throwStage = 'flight';
     this.throwProgress = 0;
+    this.throwSpeed = 1; // fastForward() menaikkan ini untuk sisa lemparan
     this.maxDistance = distance;
     this.targetZone = targetZone;
     this.foodItem = foodItem;
@@ -787,6 +788,11 @@ export class RobloxSeamlessWorld {
       zoneName: zone.name,
       mutation,
     };
+  }
+
+  /** Percepat sisa lemparan (terbang, hewan datang, makan) 3×. Dipanggil saat pemain tap / Space selama lemparan. */
+  fastForward() {
+    if (this.isThrowing) this.throwSpeed = 3;
   }
 
   /** Bangun ulang kandang saat jumlah slot berubah (Expand Pen); hewan tetap di tempat, dijepit ke batas baru. */
@@ -1110,9 +1116,10 @@ export class RobloxSeamlessWorld {
 
     // THROWING LOGIC
     if (this.isThrowing) {
+      const tdt = dt * (this.throwSpeed || 1); // waktu lemparan (lebih cepat setelah fastForward)
       if (this.throwStage === 'flight') {
         // Slow immersive flight speed for far zones
-        this.throwProgress += dt / this.flightDuration;
+        this.throwProgress += tdt / this.flightDuration;
         this.currentDistance = Math.floor(this.maxDistance * Math.min(1, this.throwProgress));
 
         const targetZ = this.landingPos.z;
@@ -1137,9 +1144,11 @@ export class RobloxSeamlessWorld {
           p.visible = true;
         }
 
-        // FPV & Dynamic Chase Camera + sedikit shake saat MAX throw
+        // Kamera dari belakang bahu + chase camera, sedikit shake saat MAX throw.
+        // Dulu (0, 4.2, 10.8): hanya 0.8 unit di belakang makanan (mulai di z=10), jadi ±1 detik pertama
+        // layar tertutup model makanan (blok hijau besar daun wortel). Sekarang di belakang & atas pemain.
         if (this.throwProgress < 0.35) {
-          const fpPos = new THREE.Vector3(0, 4.2, 10.8);
+          const fpPos = new THREE.Vector3(0, 7, 1.5);
           this.camera.position.lerp(fpPos, dt * 12);
           if (this.camShakeTimer > 0) {
             this.camShakeTimer -= dt;
@@ -1194,7 +1203,7 @@ export class RobloxSeamlessWorld {
         }
       } else if (this.throwStage === 'failed') {
         // LEMPARAN GAGAL: kamera melihat makanan yang tak tersentuh, lalu kembali
-        this.attractTimer += dt;
+        this.attractTimer += tdt;
         const camFail = new THREE.Vector3(this.landingPos.x + 6, this.landingPos.y + 5, this.landingPos.z - 8);
         this.camera.position.lerp(camFail, dt * 5);
         this.camera.lookAt(this.landingPos.x, this.landingPos.y + 0.5, this.landingPos.z);
@@ -1206,7 +1215,7 @@ export class RobloxSeamlessWorld {
         }
       } else if (this.throwStage === 'attract') {
         // ANIMAL APPROACH GIMMICK
-        this.attractTimer += dt;
+        this.attractTimer += tdt;
         const progress = Math.min(1, this.attractTimer / this.attractDuration);
 
         if (this.attractAnimalMesh) {
@@ -1241,7 +1250,7 @@ export class RobloxSeamlessWorld {
         }
       } else if (this.throwStage === 'eating') {
         // EXTENDED EATING ANIMATION GIMMICK
-        this.eatingTimer += dt;
+        this.eatingTimer += tdt;
         const eatProgress = Math.min(1, this.eatingTimer / this.eatingDuration);
 
         // Hewan diam di depan makanan: kepala menunduk & mengunyah, kaki tidak bergerak (voxelAnimals.poseEating)
