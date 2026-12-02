@@ -481,12 +481,14 @@ document.querySelector('#btn-respawn').onclick = () => {
 // ---------- Mode HP (layar sentuh) ----------
 // Joystick untuk berjalan, geser layar untuk memutar kamera. Masuk area (pad lempar, pull-up, kandang, shop)
 // mengunci pemain di area itu sampai menekan Exit. Paksa di PC untuk tes: tambahkan ?mobile=1 di URL.
-// Hanya untuk HP/tablet: (pointer: coarse) saja tidak cukup, karena laptop layar sentuh (dan sebagian PC Windows)
-// juga melaporkannya padahal punya mouse/touchpad. Perangkat dengan mouse/touchpad yang bukan HP/tablet = mode PC.
+// Hanya untuk HP/tablet, dilihat dari user agent. Media query pointer TIDAK dipakai: laptop Windows layar sentuh
+// bisa melaporkan (pointer: coarse) sekaligus tidak ada pointer "fine" walau punya touchpad, jadi ikut dapat joystick.
+// Laptop / PC apa pun = mode PC (WASD + mouse).
 const isPhoneOrTablet = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)
+  || Boolean(navigator.userAgentData?.mobile)
+  || /^(Android|iOS)$/i.test(navigator.userAgentData?.platform || '')
   || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1); // iPadOS menyamar sebagai Mac
-const isTouchUI = new URLSearchParams(location.search).has('mobile')
-  || (matchMedia('(pointer: coarse)').matches && (isPhoneOrTablet || !matchMedia('(any-pointer: fine)').matches));
+const isTouchUI = new URLSearchParams(location.search).has('mobile') || isPhoneOrTablet;
 if (isTouchUI) document.querySelector('.zt-root').classList.add('is-touch');
 
 // Hanya di dev server (npm run dev): akses dari console untuk cek visual, mis. __zt.world.avatar.position.z = 300
