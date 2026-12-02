@@ -484,3 +484,39 @@ html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
 /* HP: kolom Income lebih lebar (angka per menit lebih panjang), Power lebih sempit */
 .zt-root.is-touch .zt-stat--income { flex: 1.35; }
 .zt-root.is-touch .zt-stats > .zt-stat:nth-child(2) { flex: 0.8; }
+
+/* ---------- 0.16.0: meter = bidik zona ---------- */
+/* Segmen per zona pendaratan di bawah jarum: hijau = zona makanan yang dipegang, krem = zona lain, bergaris = pita MAX */
+.zt-meterzones { position: absolute; inset: 0; overflow: hidden; border-radius: calc(var(--zt-radius) - 3px); }
+.zt-meterseg { position: absolute; top: 0; bottom: 0; display: flex; align-items: center; justify-content: center; overflow: hidden;
+  box-shadow: inset -2px 0 0 rgba(27,34,51,.35), inset 0 -5px 0 rgba(27,34,51,.18);
+  font-family: var(--zt-font-title); font-size: 11px; line-height: 1; white-space: nowrap; }
+.zt-meterseg span { padding: 0 3px; overflow: hidden; }
+.zt-meterseg.is-ok { background-color: var(--zt-good); color: var(--zt-white); text-shadow: 1px 1px 0 var(--zt-ink), -1px 1px 0 var(--zt-ink), 1px -1px 0 var(--zt-ink), -1px -1px 0 var(--zt-ink); }
+.zt-meterseg.is-off { background-color: #E9DDC4; color: rgba(27,34,51,.55); }
+.zt-meterseg.is-max { background-image: repeating-linear-gradient(135deg, rgba(255,255,255,.32) 0 6px, transparent 6px 12px); }
+.zt-meter-result { white-space: nowrap; } /* "MAX · CHRISTMAS!" tidak boleh pecah dua baris menutupi meter */
+.zt-throwest { display: block; } /* satu kalimat petunjuk (dulu dua item GOOD/MAX berjajar) */
+.zt-throwest b { font-family: var(--zt-font-title); font-weight: 400; }
+.zt-throwest b.is-ok { color: var(--zt-good-d); }
+.zt-throwest b.is-off { color: var(--zt-danger); }
+
+/* Lemparan: petunjuk percepat */
+.zt-flight__hint { font-family: var(--zt-font-title); font-size: 12px; color: var(--zt-white); opacity: .85;
+  text-shadow: 1px 1px 0 var(--zt-ink), -1px 1px 0 var(--zt-ink), 1px -1px 0 var(--zt-ink), -1px -1px 0 var(--zt-ink); }
+
+/* Toko: judul bagian (Upgrades / Items) */
+.zt-shop__section { font-size: 15px; color: var(--zt-ink); margin: 4px 2px -4px; }
+.zt-shop__section:first-child { margin-top: 0; }
+.zt-shop__hint { padding: 0 4px; font-style: italic; }
+.zt-web3 { margin-top: 6px; }
+.zt-web3__note { font-size: 12px; }
+.zt-web3 a { color: var(--zt-primary-d); font-weight: 700; text-decoration: underline; }
+
+/* Quest: judul bagian Daily / Starter */
+.zt-questhead { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 2px 2px -4px; }
+.zt-questhead .zt-title { font-size: 15px; color: var(--zt-ink); }
+
+/* Index: bonus halaman lengkap */
+.zt-indexbonus { display: flex; justify-content: center; text-align: center; }
+.zt-indexbonus__done { font-family: var(--zt-font-title); font-size: 13px; color: var(--zt-good-d); }
