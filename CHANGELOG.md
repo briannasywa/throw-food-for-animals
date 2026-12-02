@@ -16,6 +16,13 @@ Format (newest on top):
 
 Use only the sections you need: `Added`, `Changed`, `Fixed`, `Removed`. Bump the version in `package.json` to match the top entry.
 
+## 0.18.0 — 2026-12-02
+### Changed
+- USDC Shop: pay with USDC only. You sign once in your wallet and need no ETH for gas. The shop opens once its contract is live.
+### Fixed
+- Buying while your wallet is on another network no longer reloads the page and cancels the purchase.
+- The USDC Shop now says when it is unavailable or busy, instead of "Transaction failed".
+
 ## 0.17.2 — 2026-12-02
 ### Fixed
 - Laptops and PCs always get the PC layout now, touchscreen or not. The joystick layout is only for phones and tablets.

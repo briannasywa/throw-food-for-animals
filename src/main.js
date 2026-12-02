@@ -294,7 +294,7 @@ app.innerHTML = `
         <button id="btn-buy-web3-bait" class="zt-btn zt-btn--accent">${SHOP_ITEM_DEFAULT_PRICES[2]} USDC</button>
       </div>
       <div class="zt-row__desc zt-web3__note">Purchases are kept on-chain: reconnect this wallet to get them back, even on another device.</div>
-      <div class="zt-row__desc zt-web3__note">Test funds: <a href="${FAUCETS.usdc}" target="_blank" rel="noopener noreferrer">USDC faucet</a> · <a href="${FAUCETS.eth}" target="_blank" rel="noopener noreferrer">ETH for gas</a></div>
+      <div class="zt-row__desc zt-web3__note">Pay with USDC only: sign once in your wallet, no ETH needed. Get test USDC from the <a href="${FAUCETS.usdc}" target="_blank" rel="noopener noreferrer">USDC faucet</a>.</div>
       <div id="shop-last-tx" class="zt-row__desc zt-web3__note hidden"></div>
     </div>
   `)}
@@ -1663,6 +1663,12 @@ function showLastTx(hash) {
 
 window.addEventListener('web3:accountChanged', (e) => onWalletConnected(e.detail));
 window.addEventListener('web3:disconnected', () => updateWalletUI(null));
+// Wallet dipindah ke Base Sepolia (tanpa reload): saldo USDC & harga dibaca ulang dari jaringan yang benar
+window.addEventListener('web3:chainChanged', () => {
+  if (!web3Manager.account) return;
+  updateWalletUI(web3Manager.account);
+  refreshWeb3Prices();
+});
 // Wallet yang sudah pernah diizinkan: sambung ulang diam-diam saat game dibuka, lalu pulihkan pembelian
 web3Manager.reconnectSilently().then(acc => { if (acc) onWalletConnected(acc); });
 
@@ -1703,6 +1709,8 @@ const WEB3_ERROR_TEXT = {
   balance: 'NOT ENOUGH TEST USDC · GET SOME FROM THE FAUCET IN THE SHOP',
   network: 'SWITCH YOUR WALLET TO BASE SEPOLIA',
   inactive: 'THIS ITEM IS NOT FOR SALE RIGHT NOW',
+  unavailable: 'USDC SHOP IS NOT AVAILABLE RIGHT NOW',
+  relayer: 'SHOP IS BUSY · TRY AGAIN IN A FEW MINUTES',
 };
 const wait = (ms) => new Promise(r => setTimeout(r, ms));
 
