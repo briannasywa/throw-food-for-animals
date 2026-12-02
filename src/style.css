@@ -91,7 +91,7 @@ body { font-family: var(--zt-font-ui, 'Fredoka', sans-serif); font-weight: 600; 
 .zt-camlock-hint { position: absolute; left: 50%; top: calc(50% + 22px); transform: translateX(-50%); z-index: 25; pointer-events: none; white-space: nowrap;
   font-size: 12px; color: var(--zt-white); background: rgba(27,34,51,.72); border-radius: 999px; padding: 4px 12px 5px; }
 .zt-camlock-hint b { font-family: var(--zt-font-title); font-weight: 400; color: #FFC21A; }
-@media (pointer: coarse) { .zt-hk, .zt-key--sm, #btn-toggle-camlock { display: none !important; } }
+.zt-root.is-touch .zt-hk, .zt-root.is-touch .zt-key--sm, .zt-root.is-touch #btn-toggle-camlock { display: none !important; }
 
 /* ---------- onboarding ---------- */
 .zt-onboard { position: absolute; left: 50%; bottom: 210px; translate: -50% 0; z-index: 30; width: min(400px, 92vw);

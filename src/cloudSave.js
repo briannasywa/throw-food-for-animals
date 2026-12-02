@@ -150,10 +150,13 @@ class CloudSave {
     try {
       const r = await fetch(`${SUPABASE_URL}/auth/v1/settings`, { headers: { apikey: SUPABASE_KEY } });
       const ext = (await r.json()).external || {};
+      // /auth/v1/settings (Desember 2026) tidak melaporkan Web3 sama sekali: kalau tidak ada kuncinya, anggap aktif.
+      // Kalau ternyata mati, login wallet gagal dengan pesan "WALLET SIGN-IN IS NOT ENABLED YET" (main.js).
+      const web3Keys = Object.keys(ext).filter(k => /web3|ethereum/i.test(k));
       this.providers = {
         anonymous: Boolean(ext.anonymous_users),
         google: Boolean(ext.google),
-        web3: Object.entries(ext).some(([k, v]) => /web3|ethereum/i.test(k) && v),
+        web3: web3Keys.length ? web3Keys.some(k => ext[k]) : true,
       };
     } catch (err) {
       console.warn('[cloud] could not read auth settings', err);
