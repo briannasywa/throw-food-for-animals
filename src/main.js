@@ -88,7 +88,7 @@ app.innerHTML = `
   <!-- H4 menu (kanan atas) -->
   <div class="zt-menu absolute top-3 right-3 z-20 flex items-center gap-2">
     ${SHOW_MODE_SWITCH ? `<button id="btn-mode" class="zt-btn zt-btn--plain zt-btn--sm zt-modebtn" title="Difficulty">Mode: <b>${D.label}</b></button>` : ''}
-    <button id="btn-connect-wallet" class="zt-btn zt-btn--plain zt-btn--sm"><span id="wallet-btn-text">Connect Wallet</span></button>
+    <button id="btn-connect-wallet" class="zt-btn zt-btn--plain zt-btn--sm" title="Connect a wallet for the USDC shop"><span id="wallet-btn-text">Connect Wallet</span></button>
     <button id="btn-open-quests" class="zt-btn zt-btn--primary">Quests${hk('Q')}</button>
     <button id="btn-open-index" class="zt-btn zt-btn--accent">Index${hk('I')}</button>
     <button id="btn-open-rank" class="zt-btn zt-btn--good">Rank${hk('R')}</button>
@@ -481,7 +481,12 @@ document.querySelector('#btn-respawn').onclick = () => {
 // ---------- Mode HP (layar sentuh) ----------
 // Joystick untuk berjalan, geser layar untuk memutar kamera. Masuk area (pad lempar, pull-up, kandang, shop)
 // mengunci pemain di area itu sampai menekan Exit. Paksa di PC untuk tes: tambahkan ?mobile=1 di URL.
-const isTouchUI = matchMedia('(pointer: coarse)').matches || new URLSearchParams(location.search).has('mobile');
+// Hanya untuk HP/tablet: (pointer: coarse) saja tidak cukup, karena laptop layar sentuh (dan sebagian PC Windows)
+// juga melaporkannya padahal punya mouse/touchpad. Perangkat dengan mouse/touchpad yang bukan HP/tablet = mode PC.
+const isPhoneOrTablet = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)
+  || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1); // iPadOS menyamar sebagai Mac
+const isTouchUI = new URLSearchParams(location.search).has('mobile')
+  || (matchMedia('(pointer: coarse)').matches && (isPhoneOrTablet || !matchMedia('(any-pointer: fine)').matches));
 if (isTouchUI) document.querySelector('.zt-root').classList.add('is-touch');
 
 // Hanya di dev server (npm run dev): akses dari console untuk cek visual, mis. __zt.world.avatar.position.z = 300
@@ -1570,6 +1575,22 @@ window.addEventListener('web3:notice', (e) => showNotice(e.detail)); // dulu ale
 
 document.querySelector('#btn-connect-wallet').onclick = async () => {
   sfx.playPop();
+  // Sudah tersambung: tombol menampilkan alamat → tawarkan Disconnect (lalu bisa sambung lagi / ganti akun)
+  if (web3Manager.account) {
+    const acc = web3Manager.account;
+    const cloudWallet = cloud.user?.wallet && cloud.user.wallet.toLowerCase() === acc.toLowerCase();
+    const ok = await confirmDialog({
+      title: 'Wallet connected',
+      html: `<b>${acc.slice(0, 6)}…${acc.slice(-4)}</b> is connected for the USDC shop.<br><br>
+        Disconnect it to connect again or pick another account.${cloudWallet
+          ? '<br><br>Your cloud save stays signed in with this wallet (Menu → Account → Sign out).' : ''}`,
+      okLabel: 'Disconnect', cancelLabel: 'Close',
+    });
+    if (!ok) return;
+    await web3Manager.disconnectWallet();
+    showNotice('WALLET DISCONNECTED');
+    return;
+  }
   const acc = await web3Manager.connectWallet();
   if (acc) onWalletConnected(acc);
 };
@@ -1583,6 +1604,7 @@ async function onWalletConnected(acc) {
 function updateWalletUI(acc) {
   const btn = document.querySelector('#wallet-btn-text');
   const shopStatus = document.querySelector('#shop-wallet-status');
+  document.querySelector('#btn-connect-wallet').title = acc ? 'Wallet connected · click to disconnect' : 'Connect a wallet for the USDC shop';
   if (acc) {
     const shortAcc = `${acc.slice(0, 6)}…${acc.slice(-4)}`;
     btn.textContent = shortAcc;
@@ -1907,7 +1929,7 @@ async function signInWallet() {
     await cloud.signInWithWallet(web3Manager.pickEthereum());
     showNotice('SIGNED IN WITH YOUR WALLET');
     // Toko USDC ikut tersambung ke wallet ini dan memulihkan pembelian
-    web3Manager.reconnectSilently().then(acc => { if (acc) onWalletConnected(acc); });
+    web3Manager.reconnectSilently({ afterSignIn: true }).then(acc => { if (acc) onWalletConnected(acc); });
   } catch (err) {
     console.warn('[cloud] wallet sign-in failed', err);
     showNotice({ rejected: 'SIGN-IN CANCELLED', disabled: 'WALLET SIGN-IN IS NOT ENABLED YET', 'no-wallet': 'NO WALLET FOUND' }[err.reason] || 'WALLET SIGN-IN FAILED');

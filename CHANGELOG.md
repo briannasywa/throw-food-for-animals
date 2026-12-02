@@ -16,6 +16,13 @@ Format (newest on top):
 
 Use only the sections you need: `Added`, `Changed`, `Fixed`, `Removed`. Bump the version in `package.json` to match the top entry.
 
+## 0.17.1 — 2026-12-02
+### Added
+- Click your wallet address to disconnect it, then connect again or pick another MetaMask account.
+### Fixed
+- The "Sign in with Wallet" button now shows in Menu → Account.
+- PCs with a touchscreen no longer get the phone layout with the joystick.
+
 ## 0.17.0 — 2026-12-02
 ### Added
 - Cloud save: your progress is saved online automatically as a guest, no sign-up needed.

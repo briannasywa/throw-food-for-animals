@@ -30,7 +30,7 @@ In the Supabase dashboard:
      - `http://localhost:5173/**` (local dev)
 6. **Limit abuse.** Authentication → Rate Limits: keep anonymous and Web3 sign-ins limited per IP. Supabase also recommends CAPTCHA (Attack Protection) for anonymous and wallet sign-ins.
 
-The game only shows the sign-in buttons for providers that are enabled; it reads `/auth/v1/settings`.
+The game shows the Google button only when Google is enabled; it reads `/auth/v1/settings`. That endpoint does not report Web3, so the wallet button always shows; if Web3 is off, signing in shows "Wallet sign-in is not enabled yet".
 
 ## Local development
 

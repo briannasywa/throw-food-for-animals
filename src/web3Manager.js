@@ -31,6 +31,12 @@ function web3Error(reason, message, cause) {
   e.cause = cause;
   return e;
 }
+// Pemain menekan Disconnect: jangan sambung ulang diam-diam saat game dibuka lagi, dan tampilkan pemilih akun
+// MetaMask saat menyambung lagi (supaya bisa ganti akun). Dihapus setelah tersambung lagi.
+const DISCONNECTED_KEY = 'zootoss-wallet-disconnected';
+const wasDisconnected = () => { try { return localStorage.getItem(DISCONNECTED_KEY) === '1'; } catch { return false; } };
+const setDisconnected = (on) => { try { on ? localStorage.setItem(DISCONNECTED_KEY, '1') : localStorage.removeItem(DISCONNECTED_KEY); } catch { /* storage diblokir */ } };
+
 const isUserRejection = (err) =>
   err?.code === 4001 || err?.code === 'ACTION_REJECTED' || /user (rejected|denied)/i.test(err?.message || '');
 
@@ -97,8 +103,19 @@ class Web3Manager {
     try {
       this.isConnecting = true;
       const ethereum = this.pickEthereum();
+      // Setelah Disconnect: minta izin ulang supaya MetaMask menampilkan pemilih akun (eth_requestAccounts saja
+      // langsung mengembalikan akun lama kalau situs masih diizinkan). Wallet yang tidak mendukung: lanjut biasa.
+      if (wasDisconnected()) {
+        try {
+          await ethereum.request({ method: 'wallet_requestPermissions', params: [{ eth_accounts: {} }] });
+        } catch (permErr) {
+          if (isUserRejection(permErr)) throw permErr;
+          console.warn('[web3] wallet_requestPermissions not supported:', permErr);
+        }
+      }
       const accounts = await ethereum.request({ method: 'eth_requestAccounts' });
       if (!accounts || accounts.length === 0) throw new Error('No account returned by the wallet');
+      setDisconnected(false);
       return await this._setup(ethereum, accounts[0]);
     } catch (err) {
       console.error('[web3] connect failed:', err);
@@ -111,11 +128,14 @@ class Web3Manager {
 
   /**
    * Sambung ulang tanpa pop-up kalau situs ini sudah pernah diizinkan wallet (eth_accounts tidak memunculkan dialog).
+   * Tidak dilakukan kalau pemain terakhir menekan Disconnect, kecuali afterSignIn (baru login wallet di Account).
    * ethers hanya dimuat kalau memang ada akun yang terhubung.
    */
-  async reconnectSilently() {
+  async reconnectSilently({ afterSignIn = false } = {}) {
     if (this.account) return this.account;
     if (!this.isMetaMaskAvailable()) return null;
+    if (afterSignIn) setDisconnected(false);
+    else if (wasDisconnected()) return null;
     try {
       const ethereum = this.pickEthereum();
       const accounts = await ethereum.request({ method: 'eth_accounts' });
@@ -153,6 +173,7 @@ class Web3Manager {
     if (!this._listening && ethereum.on) {
       this._listening = true;
       ethereum.on('accountsChanged', (accs) => {
+        if (!this.account) return; // sudah Disconnect: ganti akun di MetaMask tidak menyambung ulang
         if (!accs || accs.length === 0) {
           this.disconnect();
         } else {
@@ -312,6 +333,21 @@ class Web3Manager {
     } catch (err) {
       console.warn('[web3] gas estimate failed, using 150000:', err);
       return 150000;
+    }
+  }
+
+  /**
+   * Disconnect dari tombol wallet: cabut izin situs di MetaMask (wallet_revokePermissions, MetaMask 11+) supaya
+   * benar-benar terlepas, dan catat supaya game tidak menyambung ulang sendiri saat dibuka lagi.
+   */
+  async disconnectWallet() {
+    const ethereum = this.ethereum || this.pickEthereum();
+    setDisconnected(true);
+    this.disconnect();
+    try {
+      await ethereum?.request({ method: 'wallet_revokePermissions', params: [{ eth_accounts: {} }] });
+    } catch (err) {
+      console.warn('[web3] wallet_revokePermissions not supported:', err); // tetap terlepas di game ini
     }
   }
 
