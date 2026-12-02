@@ -517,6 +517,17 @@ html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
 .zt-questhead { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 2px 2px -4px; }
 .zt-questhead .zt-title { font-size: 15px; color: var(--zt-ink); }
 
+/* 0.17.0: Akun & cloud save di Menu */
+.zt-account { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding: 10px 12px;
+  border: 2px solid var(--zt-ink); border-radius: var(--zt-radius); background: #E7F4FF; }
+.zt-account__main { min-width: 0; flex: 1 1 220px; }
+.zt-account__title { font-size: 15px; color: var(--zt-ink); }
+.zt-account__title span { color: var(--zt-primary-d); }
+.zt-account__sync { margin-top: 2px; font-size: 12px; font-weight: 700; color: var(--zt-good-d); }
+.zt-account__sync[data-status="offline"], .zt-account__sync[data-status="signed-out"] { color: var(--zt-danger); }
+.zt-account__sync[data-status="connecting"], .zt-account__sync[data-status="saving"] { color: #6B7480; }
+.zt-account__actions { display: flex; flex-wrap: wrap; gap: 6px; }
+
 /* Index: bonus halaman lengkap */
 .zt-indexbonus { display: flex; justify-content: center; text-align: center; }
 .zt-indexbonus__done { font-family: var(--zt-font-title); font-size: 13px; color: var(--zt-good-d); }
