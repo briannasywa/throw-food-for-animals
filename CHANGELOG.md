@@ -16,6 +16,15 @@ Format (newest on top):
 
 Use only the sections you need: `Added`, `Changed`, `Fixed`, `Removed`. Bump the version in `package.json` to match the top entry.
 
+## 0.16.0 — 2026-12-05
+### Added
+- The courtyard now sits in a forest: dense voxel trees right outside the fence, taller trees behind them and soft forest hills in the distance. The forest opens up in front, where the track leads out.
+- Each zone has its own sky and mist while your food flies through it (green mist in the Jungle, red haze over Lava, a starry purple sky in Galaxy). Back in the courtyard it is a sunny day again.
+### Changed
+- The track is wider (36 m) after the Lobby, and tall cliff walls line every zone, so there is no empty sky beside the track on long throws.
+### Removed
+- The temporary rock wall behind the courtyard.
+
 ## 0.15.0 — 2026-12-05
 ### Changed
 - Short throws (up to 85 m, Lobby and Farm) now look like real throws: the food leaves the Zookeeper's hand and flies in a high arc while the camera stays behind you.

@@ -6,11 +6,13 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
-// Lapisan: solid = tebing & dekorasi (memberi bayangan), track = lantai lintasan (hanya menerima bayangan),
+// Lapisan: solid = tebing & dekorasi (memberi bayangan), track = lantai lintasan & wall = teras 4 (hanya menerima bayangan),
 // glow = bagian bercahaya (tanpa cahaya/bayangan; warna > 1 supaya ikut bloom di PC)
 const LAYERS = {
   solid: () => new THREE.MeshLambertMaterial({ vertexColors: true }),
   track: () => new THREE.MeshLambertMaterial({ vertexColors: true }),
+  // wall = tembok tebing paling belakang (teras 4): kotak besar jauh dari lintasan, tidak ikut shadow map (murah)
+  wall: () => new THREE.MeshLambertMaterial({ vertexColors: true }),
   glow: () => new THREE.MeshBasicMaterial({ vertexColors: true }),
 };
 
@@ -23,9 +25,14 @@ export class ChunkBatcher {
   }
 
   /** Tambah kotak. color = hex/string palet; intensity > 1 hanya untuk lapisan glow (kekuatan pendar). */
-  box(layer, color, w, h, d, x, y, z, intensity = 1) {
+  box(layer, color, w, h, d, x, y, z, intensity = 1, warp = null) {
     const g = new THREE.BoxGeometry(w, h, d);
     g.translate(x, y, z);
+    if (warp) { // warp(x, z) → x baru per titik sudut (mis. lintasan Lobby yang melebar miring)
+      const p = g.attributes.position;
+      for (let i = 0; i < p.count; i++) p.setX(i, warp(p.getX(i), p.getZ(i)));
+      g.computeVertexNormals();
+    }
     g.deleteAttribute('uv'); // tidak pakai tekstur; atribut harus sama semua supaya bisa digabung
     tmpColor.set(color).multiplyScalar(intensity); // Color.set mengubah sRGB → linear (ruang kerja three)
     const n = g.attributes.position.count;
@@ -39,10 +46,10 @@ export class ChunkBatcher {
   }
 
   /** Kotak panjang (lintasan, curb) dipotong mengikuti batas chunk supaya tetap bisa di-cull. */
-  longBox(layer, color, w, h, x, y, z0, z1, intensity = 1) {
+  longBox(layer, color, w, h, x, y, z0, z1, intensity = 1, warp = null) {
     for (let a = z0; a < z1 - 0.01;) {
       const b = Math.min(z1, (Math.floor(a / this.size) + 1) * this.size);
-      this.box(layer, color, w, h, b - a, x, y, (a + b) / 2, intensity);
+      this.box(layer, color, w, h, b - a, x, y, (a + b) / 2, intensity, warp);
       a = b;
     }
   }

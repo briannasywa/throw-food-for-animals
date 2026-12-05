@@ -47,6 +47,56 @@ export const PRESETS = {
   },
 };
 
+// Langit gradien (environment-spec v1 §2.4): kubah yang selalu mengelilingi kamera (hanya rotasi kamera yang dipakai).
+// Digambar SETELAH benda solid, di far plane dengan depth test: hanya piksel langit yang masih kosong yang dihitung
+// (di HP ini jauh lebih murah daripada mengisi satu layar penuh). Kaki langit = warna kabut, puncak = warna langit; bintang voxel opsional (Galaxy).
+function createSkyDome() {
+  const uniforms = {
+    topColor: { value: new THREE.Color() },
+    horizonColor: { value: new THREE.Color() },
+    stars: { value: 0 },
+  };
+  const mat = new THREE.ShaderMaterial({
+    uniforms,
+    vertexShader: /* glsl */`
+      varying vec3 vDir;
+      void main() {
+        vDir = normalize(position);
+        vec4 p = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0);
+        gl_Position = p.xyww; // selalu di far plane, tidak pernah terpotong far clip
+      }`,
+    fragmentShader: /* glsl */`
+      uniform vec3 topColor;
+      uniform vec3 horizonColor;
+      uniform float stars;
+      varying vec3 vDir;
+      float hash(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+      void main() {
+        vec3 d = normalize(vDir);
+        float t = smoothstep(0.0, 0.5, d.y);
+        vec3 c = mix(horizonColor, topColor, t);
+        if (stars > 0.001 && d.y > 0.06) {
+          vec3 cell = floor(d * 160.0);                    // bintang kotak kecil (voxel)
+          float s = step(0.9965, hash(cell));
+          float tw = 0.6 + 0.4 * hash(cell + 7.0);
+          c = mix(c, vec3(2.2, 2.1, 1.6) * tw, s * stars * smoothstep(0.06, 0.25, d.y)); // > 1: ikut bloom di PC
+        }
+        gl_FragColor = vec4(c, 1.0);
+        #include <colorspace_fragment>
+      }`,
+    side: THREE.BackSide,
+    depthTest: true,             // depthFunc bawaan LessEqual: lolos hanya di piksel yang depth-nya masih far (1.0)
+    depthWrite: false,
+    fog: false,
+  });
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(10, 32, 16), mat);
+  dome.name = 'sky-dome';
+  dome.frustumCulled = false;
+  dome.renderOrder = 1000;      // setelah benda solid lain, sebelum benda transparan
+  dome.matrixAutoUpdate = false;
+  return { dome, uniforms };
+}
+
 const QUALITY = {
   high: { pixelRatio: 2, shadowMap: 2048, shadowArea: 70, bloom: true },
   low: { pixelRatio: 1.5, shadowMap: 1024, shadowArea: 50, bloom: false },
@@ -87,6 +137,9 @@ export function setupLighting({ renderer, scene, preset = 'sunnyDay', quality = 
   sun.shadow.normalBias = 0.02;
   scene.add(hemi, sun, sun.target);
 
+  const sky = createSkyDome();
+  scene.add(sky.dome);
+
   const sunOffset = new THREE.Vector3();
   let current = null;
 
@@ -94,8 +147,11 @@ export function setupLighting({ renderer, scene, preset = 'sunnyDay', quality = 
     const p = PRESETS[name];
     if (!p) { console.warn('[zt-lighting] Preset tidak dikenal:', name); return; }
     current = name;
-    scene.background = new THREE.Color(p.background);
     scene.fog = new THREE.Fog(p.fog.color, p.fog.near * viewScale, p.fog.far * viewScale);
+    scene.background = scene.fog.color.clone(); // cadangan; yang terlihat adalah kubah langit
+    sky.uniforms.topColor.value.set(p.background);
+    sky.uniforms.horizonColor.value.copy(scene.fog.color);
+    sky.uniforms.stars.value = 0;
     // Far clip kamera = sedikit di belakang titik kabut penuh: di baliknya semua sudah berwarna kabut, jadi tidak perlu digambar
     api.viewFar = p.fog.far * viewScale + 30;
     api.onViewChange?.(api.viewFar);
@@ -111,6 +167,24 @@ export function setupLighting({ renderer, scene, preset = 'sunnyDay', quality = 
     if (api.bloomPass) Object.assign(api.bloomPass, p.bloom);
   }
 
+  /**
+   * Kabut & langit per zona (zoneAtmosphere.js): warna kabut = kaki langit, langit atas, bintang, dan jarak kabut
+   * (desktop; dikali view scale di sini). Mengubah kabut di tempat, far clip ikut kalau jaraknya berubah.
+   */
+  function setAtmosphere({ fog, sky: top, stars = 0, near, far }) {
+    scene.fog.color.copy(fog);
+    scene.background.copy(fog);
+    sky.uniforms.horizonColor.value.copy(fog);
+    sky.uniforms.topColor.value.copy(top);
+    sky.uniforms.stars.value = stars;
+    if (near != null) scene.fog.near = near * viewScale;
+    if (far != null) {
+      scene.fog.far = far * viewScale;
+      const vf = scene.fog.far + 30;
+      if (Math.abs(vf - api.viewFar) > 0.5) { api.viewFar = vf; api.onViewChange?.(vf); }
+    }
+  }
+
   // Matahari dan kotak bayangan mengikuti titik fokus (pemain/kamera), karena lintasan lempar sangat panjang.
   function update(focus) {
     if (!focus) return;
@@ -118,7 +192,7 @@ export function setupLighting({ renderer, scene, preset = 'sunnyDay', quality = 
     sun.position.copy(focus).add(sunOffset);
   }
 
-  const api = { quality: q, compact: isCompact, viewFar: 0, onViewChange: null, hemi, sun, setPreset, update, get preset() { return current; }, bloomPass: null };
+  const api = { quality: q, compact: isCompact, viewFar: 0, onViewChange: null, hemi, sun, sky, setPreset, setAtmosphere, update, get preset() { return current; }, bloomPass: null };
   setPreset(preset);
   update(new THREE.Vector3());
   return api;

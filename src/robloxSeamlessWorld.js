@@ -3,8 +3,10 @@ import { ZONES, MUTATION_DATA, SKY_COLOR, foodRarities } from './gameData.js';
 import { D } from './difficulty.js';
 // Hewan & Zookeeper dari voxel art-direction (voxelAnimals.js). tickAnimal juga menganimasikan cincin mutasi.
 import { buildVoxelAnimal, buildPlayerZookeeper, tickAnimal as animateAnimal, ANIMAL_SPECS, eatingGeometry, poseEating, buildFood, specFootprint } from './voxelAnimals.js';
-import { setupLighting, createBloom } from './zt-lighting.js';
-import { buildZoneCliffs } from './zoneCliffs.js';
+import { setupLighting, createBloom, PRESETS } from './zt-lighting.js';
+import { buildZoneCliffs, cliffTheme } from './zoneCliffs.js';
+import { buildCourtyardForest } from './courtyardForest.js';
+import { atmosphereAt, sunnyAtmosphere, FLIGHT_FOG } from './zoneAtmosphere.js';
 import { ChunkBatcher } from './chunkBatcher.js';
 import { buildGym, buildShop, buildPen, PULLUP } from './courtyardProps.js';
 
@@ -16,6 +18,9 @@ export const LAYOUT = {
   walk: { x: 53, zBack: -93, zFront: -5, throwX: 11 },          // batas jalan pemain
   treeRing: 12,                                                // ruang cincin pohon di luar pagar (m)
   nearThrow: 85,                                               // ≤ 85 m (Lobby & Farm) = lemparan dekat: kamera tetap di belakang pemain
+  // environment-spec v1 §2.2: lintasan 36 m setelah Lobby. Zona Throwing & bukaan pagar tetap 24 m,
+  // jadi lintasan melebar miring sepanjang Lobby (z 0..12).
+  track: { width: 36, startWidth: 24, taperZ0: 0, taperZ1: 12, groundWidth: 900 },
   gym: [-32, -28], shop: [32, -28], penGateZ: -45, start: [0, -14],
 };
 
@@ -257,60 +262,64 @@ export class RobloxSeamlessWorld {
     grassBorder.position.set(0, -0.15, cz - R / 2);
     grassBorder.receiveShadow = true;
 
-    // Latar sementara di belakang cincin pohon (akan diganti latar hutan/siluet)
-    const cliffMat = new THREE.MeshLambertMaterial({ color: 0x9C8F84 });
-    const backCliff = new THREE.Mesh(new THREE.BoxGeometry(cw + R * 2 + 20, 16, 12), cliffMat);
-    backCliff.position.set(0, 8, C.z0 - R - 6);
-    backCliff.castShadow = true;
-    backCliff.receiveShadow = true;
+    // Hutan 3 lapis + siluet jauh menggantikan dinding batu sementara (courtyardForest.js, environment-spec v1 §1)
+    const T0 = LAYOUT.throwZone;
+    this.forest = buildCourtyardForest(this.scene, { courtyard: C, ring: R, opening: T0.x1 - T0.x0, lite: this.lighting.quality === 'low' });
 
     // Pagar keliling courtyard; sisi depan terbuka hanya selebar Zona Throwing
     const fenceMat = new THREE.MeshLambertMaterial({ color: 0x8B5A2B });
     const fence = (w, d, x, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, 3, d), fenceMat); m.position.set(x, 1.5, z); m.castShadow = true; return m; };
     const T = LAYOUT.throwZone;
     const sideW = (C.x1 - T.x1);
-    this.hubGroup.add(plazaFloor, grassBorder, backCliff,
+    this.hubGroup.add(plazaFloor, grassBorder,
       fence(1.5, cd, C.x0, cz), fence(1.5, cd, C.x1, cz), fence(cw, 1.5, 0, C.z0),
       fence(sideW, 1.5, C.x0 + sideW / 2, C.z1), fence(sideW, 1.5, C.x1 - sideW / 2, C.z1));
     this.scene.add(this.hubGroup);
   }
 
   buildSeamlessTrack() {
-    const trackWidth = 24;
+    const TR = LAYOUT.track;
+    const trackWidth = TR.width;   // 36 m = 15 garis × 2,4 m
     const stripeWidth = 2.4;
     // Semua kotak statis lintasan + tebing digabung per potongan 100 unit (lihat chunkBatcher.js),
     // supaya hanya potongan di dalam far clip yang digambar.
     const batcher = new ChunkBatcher(100);
     const lite = this.lighting.quality === 'low';
+    // Transisi Lobby: t = 0 di z 0 (lebar 24, menyambung Zona Throwing) → 1 di z 12 (lebar 36)
+    const taperT = (z) => THREE.MathUtils.clamp((z - TR.taperZ0) / (TR.taperZ1 - TR.taperZ0), 0, 1);
+    const shrink = (TR.width - TR.startWidth) / 2;                       // 6 m per sisi
+    const scaleWarp = (x, z) => x * THREE.MathUtils.lerp(TR.startWidth / TR.width, 1, taperT(z)); // garis lintasan
+    const shiftWarp = (x, z) => x - Math.sign(x) * shrink * (1 - taperT(z));                       // curb & tebing
 
     ZONES.forEach((zone) => {
       const startZ = Math.max(0, zone.minDist);
       const endZ = zone.maxDist;
       const lengthZ = endZ - startZ;
       const centerZ = startZ + lengthZ / 2;
+      const tapered = startZ < TR.taperZ1;
 
-      // 1. Tanah dasar: satu bidang per zona (2 segitiga; zona jauh tetap di-cull oleh far clip)
-      const ground = new THREE.Mesh(new THREE.PlaneGeometry(360, lengthZ), new THREE.MeshLambertMaterial({ color: zone.stripes[0] }));
+      // 1. Tanah dasar 900 m, warna dark tebing zona (spec §2.3); satu bidang per zona, zona jauh di-cull far clip
+      const ground = new THREE.Mesh(new THREE.PlaneGeometry(TR.groundWidth, lengthZ), new THREE.MeshLambertMaterial({ color: cliffTheme(zone.id).dark }));
       ground.rotation.x = -Math.PI / 2;
       ground.position.set(0, -0.05, centerZ);
       ground.receiveShadow = true;
       this.scene.add(ground);
 
       // 2. Lintasan kotak-kotak (garis selang-seling)
-      const numStripes = Math.floor(trackWidth / stripeWidth);
+      const numStripes = Math.round(trackWidth / stripeWidth);
       for (let s = 0; s < numStripes; s++) {
         batcher.longBox('track', zone.stripes[s % 2], stripeWidth, 0.35,
-          -trackWidth / 2 + stripeWidth / 2 + s * stripeWidth, 0.15, startZ, endZ);
+          -trackWidth / 2 + stripeWidth / 2 + s * stripeWidth, 0.15, startZ, endZ, 1, tapered ? scaleWarp : null);
       }
 
       // 3. Curb aksen (palette.json); aksen bercahaya (Toxic, Lava, Glow Sea, Galaxy) masuk lapisan glow
       for (const side of [-1, 1]) {
         batcher.longBox(zone.accentGlow ? 'glow' : 'track', zone.accent, 1.2, 0.7,
-          side * (trackWidth / 2 + 0.6), 0.35, startZ, endZ, zone.accentGlow ? 1.6 : 1);
+          side * (trackWidth / 2 + 0.6), 0.35, startZ, endZ, zone.accentGlow ? 1.6 : 1, tapered ? shiftWarp : null);
       }
 
-      // 4. Tebing voxel bertingkat bertema zona (zoneCliffs.js)
-      buildZoneCliffs(batcher, zone, startZ, endZ, { lite });
+      // 4. Tebing voxel bertingkat bertema zona (zoneCliffs.js); di Lobby ikut menyempit bersama lintasan
+      buildZoneCliffs(batcher, zone, startZ, endZ, { lite, innerAt: tapered ? (z) => -shrink * (1 - taperT(z)) : null });
     });
 
     this.staticChunks = batcher.build(this.scene, 'track-and-cliffs');
@@ -656,6 +665,26 @@ export class RobloxSeamlessWorld {
   }
 
   /**
+   * Kabut & langit per zona (zoneAtmosphere.js, environment-spec v1 §2.4). Saat makanan terbang (dan View Biome)
+   * warnanya mengikuti zona tempat kamera berada; di courtyard kembali ke sunnyDay. Jarak kabut berpindah halus
+   * antara sunnyDay (150/400) dan jarak terbang (120/380).
+   */
+  tickAtmosphere(dt) {
+    if (!this.atmos) {
+      this.atmos = { fog: new THREE.Color(), sky: new THREE.Color(), stars: 0, near: 150, far: 400 };
+    }
+    const a = this.atmos;
+    const away = this.isThrowing || !!this.biomeView;
+    if (away) atmosphereAt(this.camera.position.z, a); else sunnyAtmosphere(a);
+    const home = PRESETS.sunnyDay.fog;
+    const tNear = away ? FLIGHT_FOG.near : home.near, tFar = away ? FLIGHT_FOG.far : home.far;
+    const k = Math.min(1, dt * 3);
+    a.near += (tNear - a.near) * k;
+    a.far += (tFar - a.far) * k;
+    this.lighting.setAtmosphere(a);
+  }
+
+  /**
    * Efek kecepatan saat makanan terbang (supaya jarak terasa jauh): FOV melebar sesuai kecepatan
    * dan garis angin melesat ke belakang di sekitar makanan. speed = unit (meter) per detik.
    */
@@ -898,6 +927,7 @@ export class RobloxSeamlessWorld {
       const focusTarget = this.isThrowing ? this.foodGroup.position : this.avatar.position;
       this.lighting.update(focusTarget);
     }
+    this.tickAtmosphere(dt);
 
     // Wind dynamics
     this.windChangeTimer += dt;
@@ -1047,7 +1077,7 @@ export class RobloxSeamlessWorld {
           } else {
           this.throwStage = 'attract';
 
-          const sideX = (Math.random() > 0.5 ? 1 : -1) * (14 + Math.random() * 4);
+          const sideX = (Math.random() > 0.5 ? 1 : -1) * (11 + Math.random() * 4); // lintasan 36 m: datang dari x ±11..15 (spec §2.2)
           this.animalSpawnPos.set(
             sideX,
             1.5,
