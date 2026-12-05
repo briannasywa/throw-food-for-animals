@@ -169,7 +169,7 @@ export function createZookeeper(scale) {
   return keeper;
 }
 
-// --- Antarmuka yang dipakai robloxSeamlessWorld.js (nama sama dengan animalModels.js milik tim) ---
+// --- Antarmuka yang dipakai robloxSeamlessWorld.js ---
 
 /** Group hewan siap pakai; animasi lewat animateAnimal(group.userData.animalInstance, t). */
 export function buildVoxelAnimal(id, rarity, mutation = 'Normal') {

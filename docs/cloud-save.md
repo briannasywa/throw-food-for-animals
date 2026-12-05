@@ -45,6 +45,7 @@ Never put the secret or `service_role` key in a `VITE_` variable: Vite ships tho
 
 ## How syncing works
 
+- **One tab at a time:** since 0.18.3, only one tab per mode saves; this uses the Web Locks lock `zootoss-active-<mode>`. A second tab pauses and stops all saving and uploads until the player presses "Play here". That button takes the lock and reloads the tab with the latest save. Before this, an idle second tab kept saving its stale state over the first, both locally and in the cloud. Browsers without `navigator.locks` still behave the old way.
 - **Uploads:** the save uploads at most every 15 s after a change, and right away (fetch `keepalive`) when the tab is hidden or closed.
 - **Versions:** each save has a version, `savedAt`. It only moves when the save's content changes; running payout counters don't count, so an idle open tab doesn't look like new progress.
 - **No silent overwrites:** an upload is one conditional UPDATE (`data->>savedAt = <version this device last saw>`). If another device saved in between, the upload is refused and the game re-syncs instead of overwriting.

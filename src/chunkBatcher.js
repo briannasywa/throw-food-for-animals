@@ -14,6 +14,17 @@ const LAYERS = {
   glow: () => new THREE.MeshBasicMaterial({ vertexColors: true }),
 };
 
+// Bahan dipakai bersama oleh semua batcher (lintasan, gym, toko, kandang). Warna ada di vertex color, jadi
+// satu bahan per lapisan cukup. Dulu tiap build() membuat bahan baru, sehingga kandang yang dibangun ulang
+// (Expand Pen) terus menumpuk bahan di GPU. Bahan bersama TIDAK boleh di-dispose (lihat disposeChunks).
+const SHARED = {};
+const layerMaterial = (layer) => (SHARED[layer] ??= LAYERS[layer]());
+
+/** Lepas geometri sebuah group hasil build() (mis. kandang lama). Bahan bersama sengaja tidak di-dispose. */
+export function disposeChunks(group) {
+  group.traverse((o) => { if (o.isMesh) o.geometry.dispose(); });
+}
+
 const tmpColor = new THREE.Color();
 
 export class ChunkBatcher {
@@ -49,7 +60,6 @@ export class ChunkBatcher {
 
   /** Gabungkan semua potongan dan tambahkan ke scene. Mengembalikan group-nya. */
   build(scene, name = 'static-chunks') {
-    const mats = Object.fromEntries(Object.entries(LAYERS).map(([k, f]) => [k, f()]));
     const group = new THREE.Group();
     group.name = name;
     for (const [key, geos] of this.bins) {
@@ -57,7 +67,7 @@ export class ChunkBatcher {
       const geo = mergeGeometries(geos);
       geos.forEach(g => g.dispose());
       geo.computeBoundingSphere();
-      const mesh = new THREE.Mesh(geo, mats[layer]);
+      const mesh = new THREE.Mesh(geo, layerMaterial(layer));
       mesh.castShadow = layer === 'solid';
       mesh.receiveShadow = layer !== 'glow';
       mesh.matrixAutoUpdate = false; // statis

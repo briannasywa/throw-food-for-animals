@@ -82,14 +82,18 @@ export const PRESETS = {
 
 const STORE_KEY = 'zootoss-mode';
 
+// Hanya nama preset sungguhan. PRESETS[q] saja juga cocok dengan "constructor", "__proto__", "toString", dst.:
+// ?mode=constructor dulu tersimpan dan merusak game permanen di browser itu (D jadi Object, semua angka NaN).
+const isMode = (m) => typeof m === 'string' && Object.prototype.hasOwnProperty.call(PRESETS, m);
+
 function resolveMode() {
   let mode = null;
   try {
     const q = new URLSearchParams(location.search).get('mode');
-    if (q && PRESETS[q]) { mode = q; localStorage.setItem(STORE_KEY, q); }
+    if (isMode(q)) { mode = q; localStorage.setItem(STORE_KEY, q); }
     else mode = localStorage.getItem(STORE_KEY);
   } catch { /* storage diblokir */ }
-  return PRESETS[mode] ? mode : 'hard';
+  return isMode(mode) ? mode : 'hard';
 }
 
 export const MODE = resolveMode();

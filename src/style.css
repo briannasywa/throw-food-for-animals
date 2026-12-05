@@ -162,7 +162,8 @@ body { font-family: var(--zt-font-ui, 'Fredoka', sans-serif); font-weight: 600; 
 .zt-gacha-box {
   width: min(840px, 94vw); background: #1E293B; border: 4px solid var(--zt-ink); border-radius: 14px;
   box-shadow: 0 16px 36px rgba(0, 0, 0, 0.6), inset 0 2px 0 rgba(255, 255, 255, 0.1);
-  padding: 24px 20px 28px; position: relative; overflow: hidden; display: flex; flex-direction: column; align-items: center;
+  padding: 24px 20px 28px; position: relative; display: flex; flex-direction: column; align-items: center;
+  margin-top: 24px; /* judul MYSTERY EGG menempel di atas tepi kotak (dulu terpotong oleh overflow: hidden) */
 }
 .zt-gacha-roulette-container {
   width: 100%; height: 180px; position: relative; overflow: hidden; margin: 18px 0;
@@ -221,8 +222,11 @@ body { font-family: var(--zt-font-ui, 'Fredoka', sans-serif); font-weight: 600; 
 
 .zt-confirm__warn { color: var(--zt-danger-d); font-family: var(--zt-font-title); font-size: 13px; margin-bottom: 10px; }
 .zt-confirm__actions { display: flex; gap: 10px; justify-content: center; }
-.zt-notice { position: absolute; left: 50%; top: 84px; transform: translateX(-50%); z-index: 60; padding: 8px 18px 12px;
-  font-family: var(--zt-font-title); font-size: 16px; color: var(--zt-ink); pointer-events: none; animation: zt-pop .15s ease-out; white-space: nowrap; }
+/* z-index di atas overlay Mystery Egg (80) supaya pesan seperti "NOT ENOUGH CASH FOR EGG" terlihat. Lebar maks. layar:
+   dulu nowrap, pesan panjang terpotong di kiri-kanan layar HP. */
+.zt-notice { position: absolute; left: 50%; top: 84px; translate: -50% 0; z-index: 90; /* translate, bukan transform: animasi zt-pop (transform) dulu menggeser notice ke kanan saat muncul */ padding: 8px 18px 12px;
+  font-family: var(--zt-font-title); font-size: 16px; color: var(--zt-ink); pointer-events: none; animation: zt-pop .15s ease-out;
+  width: max-content; max-width: calc(100vw - 24px); white-space: normal; text-align: center; }
 
 /* ---------- HP ---------- */
 @media (max-width: 640px) {

@@ -16,6 +16,24 @@ Format (newest on top):
 
 Use only the sections you need: `Added`, `Changed`, `Fixed`, `Removed`. Bump the version in `package.json` to match the top entry.
 
+## 0.18.3 — 2026-12-05
+### Fixed
+- USDC Power Boosts are permanent: they are applied again after every Rebirth.
+- USDC purchases are always credited, also for saves from before 0.16.
+- Opening the game in a second tab no longer overwrites your progress. The extra tab pauses until you press "Play here".
+- No more false "Two saves found" the first time you open the game on another device each day.
+- Mystery Egg: the animal is yours the moment you pay, even if you close the game during the spin. The game behind the egg screen is paused, and Esc closes it.
+- Legendary Bait and Magic Food are used up when the food lands, and the Food Bag goes back to Carrot when your last bait is gone.
+- Space no longer throws food during View Biome.
+- Food lands exactly where the game says it does, there are no gaps between zones, and max-range throws land on the ground.
+- The camera keeps long and sped-up throws in view and no longer hides behind cliffs.
+- Daily quests: rewards you completed but didn't claim are paid out at midnight, changing the clock no longer gives new quests, and "Far Feeder" picks a zone you can reach.
+- Players with progress skip the tutorial on a new device.
+- Camera lock stays on after pull-up training, and View Biome no longer hides the cursor.
+- The game keeps working when opened over plain http (for example a phone on your local network).
+- Notices fit on phone screens, the zone chip shows where you are standing, and buying pen slots or pull-up levels shows a message.
+- Smaller fixes: Sell All only sells the animals it listed, open Quests/Index/Rank windows update live, smoother sprinting, sharper bloom after resizing, game font on gate signs, and no more "1000.0K".
+
 ## 0.18.2 — 2026-12-05
 ### Fixed
 - The USDC Shop is open: purchases go to a shop contract that is live on Base Sepolia.

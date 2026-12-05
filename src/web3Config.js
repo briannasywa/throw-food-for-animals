@@ -25,6 +25,13 @@ export const USDC_CONTRACT_ADDRESS = '0x036CbD53842c5426634e7929541eC2318f3dCF7e
 // Alamat lama 0x4f8b…6f6D tidak pernah berisi kontrak, karena itu semua pembelian dulu gagal.
 export const SHOP_CONTRACT_ADDRESS = '0xC534030255AD3EB0b57f4c3A8894721248b7dd89';
 
+// Alamat toko lama yang tercantum sebelum 0.18.2. Keduanya tidak pernah berisi kontrak; save dari sebelum 0.16.0
+// mungkin sudah mengkreditkan "pembelian" ke alamat ini secara langsung (gameState.applyWeb3Inventory).
+export const LEGACY_SHOP_ADDRESSES = [
+  '0x4f8bE5164D2Fe26a9Bf71d53f66d467d3e236f6D',
+  '0xa87E23938fe797495B4Eb6475752e5055b871c56',
+];
+
 // Label harga sebelum wallet terhubung. Harga yang dipakai saat membeli selalu dibaca dari kontrak (items(id)),
 // jadi tetap benar kalau owner mengubahnya lewat setItemPrice.
 export const SHOP_ITEM_DEFAULT_PRICES = { 1: '0.10', 2: '0.50' };

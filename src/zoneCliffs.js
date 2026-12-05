@@ -26,12 +26,8 @@ const TIERS = [
 // angka acak tetap (sama setiap kali dimuat), supaya bentuk tebing tidak berubah-ubah
 const rnd = (n) => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
 
-/**
- * @param batcher ChunkBatcher bersama untuk seluruh lintasan
- * @param lite  mode ringan (HP / perangkat lemah): tanpa teras ke-3 dan tanpa detail kecil
- */
-export function buildZoneCliffs(batcher, zone, startZ, endZ, { lite = false } = {}) {
-  const t = THEMES[zone.id] || THEMES.lobby;
+// Fungsi kotak bertema: nama bahan (rock/cap/glow/...) → warna zona, masuk ke lapisan solid atau glow
+function themedBox(batcher, t, lite) {
   const COLORS = {
     rock: t.rock, dark: t.dark, cap: t.cap, band: t.band,
     leaf: t.leaf || '#3CCB5A', trunk: t.trunk || '#8B5A2B', ice: t.ice || '#CFEFFF',
@@ -43,6 +39,18 @@ export function buildZoneCliffs(batcher, zone, startZ, endZ, { lite = false } = 
     else batcher.box('solid', COLORS[mat], w, h, d, x, y, z);
   };
   box.lite = lite;
+  return box;
+}
+
+/**
+ * @param batcher ChunkBatcher bersama untuk seluruh lintasan
+ * @param lite  mode ringan (HP / perangkat lemah): tanpa teras ke-3 dan tanpa detail kecil
+ * @param blocker opsional (minX, minY, minZ, maxX, maxY, maxZ) => void: tiap blok teras didaftarkan sebagai
+ *                penghalang kamera orbit (robloxSeamlessWorld.js), supaya kamera tidak masuk ke dalam tebing
+ */
+export function buildZoneCliffs(batcher, zone, startZ, endZ, { lite = false, blocker = null } = {}) {
+  const t = THEMES[zone.id] || THEMES.lobby;
+  const box = themedBox(batcher, t, lite);
   const seed = zone.minDist * 0.37 + 1;
   const lengthZ = endZ - startZ;
 
@@ -65,6 +73,7 @@ export function buildZoneCliffs(batcher, zone, startZ, endZ, { lite = false } = 
         box(rock, w, h, d, xc, h / 2, zc);
         // lapisan atas (rumput/salju/kerak) sedikit lebih lebar → terlihat seperti tepi voxel
         box('cap', w + 0.6, 1.2, d + 0.2, xc, h + 0.6, zc);
+        blocker?.(xc - (w + 0.6) / 2, 0, zc - (d + 0.2) / 2, xc + (w + 0.6) / 2, h + 1.2, zc + (d + 0.2) / 2);
         // garis lapisan batu di muka tebing yang menghadap lintasan
         if (!lite && ti > 0 && rnd(k + 1.3) > 0.35) {
           box('band', 0.4, 1.0, d * 0.9, side * (tier.inner + jx) - side * 0.15, h * (0.35 + rnd(k + 2) * 0.3), zc);
@@ -80,6 +89,36 @@ export function buildZoneCliffs(batcher, zone, startZ, endZ, { lite = false } = 
     });
   }
 
+}
+
+/**
+ * Ujung dunia: dinding tebing melintang di belakang titik lempar terjauh, bertema zona terakhir.
+ * Dulu lintasan berhenti tepat di 5.000 sehingga lemparan maksimum mendarat di atas laut.
+ * @param z muka dinding yang menghadap lintasan (dinding memanjang ke +Z)
+ */
+export function buildTrackEnd(batcher, zone, z, { lite = false, blocker = null } = {}) {
+  const t = THEMES[zone.id] || THEMES.lobby;
+  const box = themedBox(batcher, t, lite);
+  // hiasan atas memakai addDeco versi ringan & teras "belakang" (ti = 2): tanpa sulur/retakan di muka tebing,
+  // karena posisi itu dihitung untuk tebing samping (sumbu X), bukan dinding melintang
+  const decoBox = (...a) => box(...a);
+  decoBox.lite = true;
+  const HALF = 56, STEP = 8;
+  for (let x0 = -HALF; x0 < HALF; x0 += STEP) {
+    const k = 7000 + x0 * 3.1;
+    const xc = x0 + STEP / 2;
+    const edge = Math.abs(xc) / HALF; // 0 di tengah lintasan, 1 di pinggir: pinggir lebih tinggi seperti lembah
+    const h = (24 + rnd(k) * 8 + edge * 10) * t.heightMul;
+    const d = 12 + rnd(k + 1) * 4;
+    const zc = z + d / 2;
+    box(edge > 0.45 ? 'dark' : 'rock', STEP, h, d, xc, h / 2, zc);
+    box('cap', STEP + 0.2, 1.2, d + 0.6, xc, h + 0.6, zc - 0.3);
+    blocker?.(xc - STEP / 2 - 0.1, 0, z - 0.6, xc + STEP / 2 + 0.1, h + 1.2, z + d);
+    if (!lite && rnd(k + 1.3) > 0.3) box('band', STEP * 0.9, 1.0, 0.4, xc, h * (0.3 + rnd(k + 2) * 0.35), z - 0.15);
+    // urat bercahaya di muka dinding (zona dengan aksen glow, mis. Galaxy)
+    if (t.glow && rnd(k + 3) > 0.4) box('glow', STEP * (0.4 + rnd(k + 4) * 0.4), 0.5, 0.3, xc, h * (0.45 + rnd(k + 5) * 0.4), z - 0.2);
+    addDeco(decoBox, t, 1, { inner: 0 }, 2, k, xc, h + 1.2, zc, d, STEP);
+  }
 }
 
 // Hiasan di atas teras, sesuai tema zona

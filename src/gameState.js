@@ -1,5 +1,9 @@
 import { FOOD_TIERS, MUTATION_DATA, ZONES, RARITY_RANK, foodZoneOf, foodRarities } from './gameData.js';
 import { D, MODE } from './difficulty.js';
+import { LEGACY_SHOP_ADDRESSES } from './web3Config.js';
+
+/** Kunci web3Synced ('toko:wallet') milik salah satu alamat toko lama (sebelum 0.18.2)? */
+const isLegacyShopKey = (key) => LEGACY_SHOP_ADDRESSES.some(a => key.startsWith(`${a.toLowerCase()}:`));
 
 // ---------- Quest harian (sejak 0.16.0) ----------
 // Tiap hari (tanggal lokal) 3 quest dipilih dari daftar ini; pilihannya tetap sama sepanjang hari itu.
@@ -11,7 +15,8 @@ const DAILY_POOL = [
     return { target: t, desc: `Gain ${formatNum(t)} Power from pull-ups` };
   } },
   { kind: 'zoneCatch', title: 'Far Feeder', make: (s) => {
-    const z = s.getFarthestZone();
+    // Zona yang terjangkau dengan Power sekarang (setelah Rebirth Power kembali kecil, zona terjauh bisa di luar jangkauan)
+    const z = ZONES[s.reachableZoneIndex()] || ZONES[0];
     return { target: 1, zoneId: z.id, desc: `Catch an animal in ${z.name}` };
   } },
   { kind: 'mutation', title: 'Lucky Day', make: () => ({ target: 1, desc: 'Catch an animal with a mutation' }) },
@@ -121,6 +126,9 @@ export class GameState {
     // Pembelian USDC yang sudah dikreditkan ke save ini: { 'kontrak:wallet': { power: unit, bait: unit } }
     this.web3Synced = {};
     this.web3Legacy = false; // save dari sebelum 0.16.0 (pembelian dulu dikreditkan langsung, lihat applyWeb3Inventory)
+    // Jumlah USDC Power Boost yang sudah dikreditkan. Dipakai ulang setelah Rebirth (Power Boost "permanen").
+    this.web3PowerBuys = 0;
+    this.dailyAutoClaimed = 0; // hadiah quest harian kemarin yang otomatis diberikan saat ganti hari (untuk notice)
 
     this.savedAt = 0;     // waktu save terakhir (ms), dibandingkan dengan save di cloud
     this.onSaved = null;  // dipasang main.js: dipanggil tiap save() untuk menjadwalkan upload ke cloud
@@ -132,10 +140,21 @@ export class GameState {
   }
 
   // ---------- Quest harian ----------
-  /** Buat quest harian baru kalau tanggal lokal sudah berganti. */
+  /**
+   * Buat quest harian baru kalau tanggal lokal sudah MAJU (format YYYY-MM-DD bisa dibandingkan sebagai teks).
+   * Tanggal mundur (jam/zona waktu diubah) tidak membuat quest baru, jadi tidak bisa dipakai untuk quest tanpa batas.
+   * Quest kemarin yang sudah selesai tapi belum diklaim tidak hangus: hadiahnya diberikan otomatis (dailyAutoClaimed).
+   */
   ensureDaily() {
     const today = todayKey();
-    if (this.daily?.date === today) return false;
+    if (this.daily?.date && this.daily.date >= today) return false;
+    const unclaimed = (this.daily?.list || []).filter(q => q.completed && !q.claimed);
+    const autoClaimed = unclaimed.reduce((sum, q) => sum + (q.rewardCash || 0), 0);
+    if (autoClaimed > 0) {
+      this.money += autoClaimed;
+      this.totalEarned += autoClaimed;
+      this.dailyAutoClaimed += autoClaimed;
+    }
     const reward = this.dailyQuestReward();
     this.daily = {
       date: today,
@@ -144,8 +163,19 @@ export class GameState {
         return { id: `d_${p.kind}`, daily: true, kind: p.kind, title: p.title, current: 0, completed: false, claimed: false, rewardCash: reward, ...p.make(this) };
       }),
     };
+    // Quest harian baru saja bukan progres: jangan majukan savedAt, supaya perangkat kedua yang dibuka hari ini
+    // tetap mengunduh save cloud yang lebih baru tanpa dialog "Two saves found" (kecuali ada hadiah yang dibayar).
+    if (autoClaimed === 0) this._lastContentKey = this._contentKey();
     this.save();
     return true;
+  }
+
+  /** Zona terjauh yang bisa dicapai dengan Power sekarang (jarum di MAX ×2, tanpa angin), maksimal zona terjauh. */
+  reachableZoneIndex() {
+    const maxDist = this.power * D.distPerPower * 2;
+    let idx = 0;
+    ZONES.forEach((z, i) => { if (maxDist >= z.minDist) idx = i; });
+    return Math.min(idx, this.maxReachedZoneIndex);
   }
 
   /** Hadiah quest harian: penghasilan hewan terendah di zona terjauh × D.dailyQuestSeconds. */
@@ -239,13 +269,16 @@ export class GameState {
    * per kontrak+wallet dan hanya mengkreditkan selisihnya. Jadi pembelian tetap masuk walau tab tertutup
    * sebelum konfirmasi, di perangkat baru, setelah data browser dihapus, atau di save mode lain.
    * Save dari sebelum 0.16.0 sudah mengkreditkan pembelian langsung saat transaksi sukses, jadi sinkron pertama
-   * di save seperti itu hanya mencatat angka on-chain tanpa memberi item lagi (mencegah item dobel).
+   * di save seperti itu hanya mencatat angka on-chain tanpa memberi item lagi (mencegah item dobel). Itu hanya
+   * berlaku untuk alamat toko lama: toko yang live sejak 0.18.2 tidak pernah dikreditkan langsung, jadi semua
+   * pembelian di sana selalu dikreditkan (dulu pembelian pertama save lama di toko baru bisa "tertelan").
    * @returns {{ buys: number, powerGained: number, baits: number }}
    */
   applyWeb3Inventory(key, powerUnits, baitUnits, powerPerBuy = 100) {
     let rec = this.web3Synced[key];
     if (!rec) {
-      rec = this.web3Synced[key] = this.web3Legacy ? { power: powerUnits, bait: baitUnits } : { power: 0, bait: 0 };
+      const legacy = this.web3Legacy && isLegacyShopKey(key);
+      rec = this.web3Synced[key] = legacy ? { power: powerUnits, bait: baitUnits } : { power: 0, bait: 0 };
     }
     const buys = Math.max(0, Math.floor((powerUnits - rec.power) / Math.max(1, powerPerBuy)));
     let powerGained = 0;
@@ -254,6 +287,7 @@ export class GameState {
       this.power += g;
       powerGained += g;
     }
+    this.web3PowerBuys += buys;
     rec.power += buys * powerPerBuy;
     const baits = Math.max(0, baitUnits - rec.bait);
     this.legendaryBaits = (this.legendaryBaits || 0) + baits;
@@ -457,6 +491,9 @@ export class GameState {
       // Reset money & power, but keep bestiary, pets & get huge multiplier!
       this.money = 0;
       this.power = 10;
+      // USDC Power Boost itu permanen: dipakai ulang di atas Power awal (tiap boost +25% / minimal +10).
+      // Dulu Power hasil beli USDC ikut hilang saat Rebirth dan tidak pernah dikreditkan lagi.
+      for (let i = 0; i < this.web3PowerBuys; i++) this.power += this.web3PowerGain();
       this.pullUpLevel = 1;
       this.pullUpCost = D.pullUpCostStart;
       this.incomePending = 0;
@@ -532,10 +569,16 @@ export class GameState {
   }
 
   /** Jual semua hewan di Inventory (hewan di Pen tidak ikut). */
-  sellAllStorage() {
-    const total = this.storage.reduce((s, a) => s + this.sellPriceOf(a), 0);
-    const count = this.storage.length;
-    this.storage = [];
+  /**
+   * Jual semua hewan Inventory. uids (opsional) = hanya hewan yang ditampilkan di dialog konfirmasi: tangkapan
+   * yang masuk Inventory saat dialog masih terbuka tidak ikut terjual.
+   */
+  sellAllStorage(uids = null) {
+    const pick = uids ? new Set(uids) : null;
+    const sold = pick ? this.storage.filter(a => pick.has(a.uid)) : this.storage;
+    const total = sold.reduce((s, a) => s + this.sellPriceOf(a), 0);
+    const count = sold.length;
+    this.storage = pick ? this.storage.filter(a => !pick.has(a.uid)) : [];
     this.money += total;
     this.totalEarned += total;
     this.save();
@@ -689,6 +732,7 @@ export class GameState {
       indexClaimed: this.indexClaimed,
       web3Synced: this.web3Synced,
       web3Legacy: this.web3Legacy,
+      web3PowerBuys: this.web3PowerBuys,
       equippedPets: this.equippedPets,
       autoSellRarity: this.autoSellRarity
     };
@@ -784,10 +828,16 @@ export class GameState {
     this.web3Synced = d.web3Synced ?? {};
     // Save tanpa web3Synced = dibuat sebelum 0.16.0: pembelian lama sudah dikreditkan (applyWeb3Inventory)
     this.web3Legacy = d.web3Legacy ?? (d.web3Synced === undefined);
+    // Save dari sebelum 0.18.3 belum mencatat jumlah Power Boost: hitung dari pembelian yang sudah dikreditkan
+    // di toko yang live (100 unit per pembelian; alamat toko lama tidak dihitung).
+    this.web3PowerBuys = d.web3PowerBuys ?? Object.entries(this.web3Synced)
+      .filter(([key]) => !isLegacyShopKey(key))
+      .reduce((n, [, rec]) => n + Math.floor((rec?.power || 0) / 100), 0);
     this._lastContentKey = this._contentKey(); // isi yang baru dimuat = belum ada perubahan
   }
 
   reset() {
+    this.save = () => {}; // pagehide saat reload tidak boleh menulis ulang save yang baru dihapus
     localStorage.removeItem(SAVE_KEY);
     window.location.reload();
   }
@@ -797,8 +847,13 @@ export function formatNum(n) {
   if (n === undefined || n === null || isNaN(n)) return '0';
   if (n < 1000) return Math.floor(n).toString();
   const suffixes = ['', 'K', 'M', 'B', 'T', 'Qa', 'Qi', 'Sx'];
-  const exp = Math.min(Math.floor(Math.log10(n) / 3), suffixes.length - 1);
-  const shortVal = (n / Math.pow(10, exp * 3)).toFixed(1);
+  let exp = Math.min(Math.floor(Math.log10(n) / 3), suffixes.length - 1);
+  let shortVal = (n / Math.pow(10, exp * 3)).toFixed(1);
+  // 999 950 → "1000.0K" dulu: kalau pembulatan mencapai 1000, naik satu satuan ("1.0M")
+  if (Number(shortVal) >= 1000 && exp < suffixes.length - 1) {
+    exp += 1;
+    shortVal = (n / Math.pow(10, exp * 3)).toFixed(1);
+  }
   return `${shortVal}${suffixes[exp]}`;
 }
 

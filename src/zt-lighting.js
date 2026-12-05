@@ -8,7 +8,7 @@
 //   // di loop render:
 //   lighting.update(player.position);            // bayangan & matahari ikut pemain/kamera
 //   bloom ? bloom.render() : renderer.render(scene, camera);
-//   // saat ukuran layar berubah: bloom?.setSize(w, h)
+//   // saat ukuran layar berubah: lighting.applyPixelRatio(); renderer.setSize(w, h); bloom?.setSize(w, h)
 //   // ganti preset (misalnya untuk screenshot thumbnail): lighting.setPreset('goldenHour')
 
 import * as THREE from 'three';
@@ -73,7 +73,11 @@ export function setupLighting({ renderer, scene, preset = 'sunnyDay', quality = 
 
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.NoToneMapping;        // warna tetap sama dengan palet
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, Q.pixelRatio));
+  // Rasio piksel dibatasi per kualitas. Dipanggil ulang saat ukuran layar / devicePixelRatio berubah
+  // (pindah monitor, zoom browser), lihat robloxSeamlessWorld.js → onResize.
+  const pixelRatio = () => Math.min(window.devicePixelRatio || 1, Q.pixelRatio);
+  const applyPixelRatio = () => renderer.setPixelRatio(pixelRatio());
+  applyPixelRatio();
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap; // three r18x: PCFSoftShadowMap sudah dihapus (otomatis jadi PCF), jadi langsung PCF
 
@@ -118,7 +122,7 @@ export function setupLighting({ renderer, scene, preset = 'sunnyDay', quality = 
     sun.position.copy(focus).add(sunOffset);
   }
 
-  const api = { quality: q, compact: isCompact, viewFar: 0, onViewChange: null, hemi, sun, setPreset, update, get preset() { return current; }, bloomPass: null };
+  const api = { quality: q, compact: isCompact, viewFar: 0, onViewChange: null, hemi, sun, setPreset, update, pixelRatio, applyPixelRatio, get preset() { return current; }, bloomPass: null };
   setPreset(preset);
   update(new THREE.Vector3());
   return api;
@@ -135,10 +139,18 @@ export function createBloom(renderer, scene, camera, lighting) {
   composer.addPass(bloomPass);
   composer.addPass(new OutputPass());
   if (lighting) lighting.bloomPass = bloomPass;
+  let pixelRatio = renderer.getPixelRatio();
   return {
     composer,
     bloomPass,
     render: () => composer.render(),
-    setSize: (w, h) => { composer.setSize(w, h); bloomPass.setSize(w, h); },
+    // Panggil SESUDAH renderer.setPixelRatio/setSize. composer.setSize sudah mengubah ukuran semua pass (termasuk
+    // bloom) ke ukuran piksel asli (CSS × rasio piksel). Dulu bloomPass.setSize(w, h) dipanggil lagi sesudahnya,
+    // sehingga bloom turun ke resolusi 1/DPR setelah resize pertama.
+    setSize: (w, h) => {
+      const pr = renderer.getPixelRatio();
+      if (pr !== pixelRatio) { pixelRatio = pr; composer.setPixelRatio(pr); }
+      composer.setSize(w, h);
+    },
   };
 }
