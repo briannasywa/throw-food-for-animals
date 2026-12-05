@@ -10,9 +10,10 @@
 export const PRESETS = {
   easy: {
     label: 'Easy',
-    distPerPower: 10 / 12,     // jarak (m) per 1 Power sebelum dikali timing & angin (angka asli 10 m pada skala lama 1 unit = 12 m)
+    distPerPower: 10 / 12,     // jarak (m) per 1 Power sebelum dikali timing & angin (layout AD: Lobby 0–30 m)
     meterSpeedMul: 1,          // kecepatan jarum meter (1 = asli)
     pullUpRateMul: 1,          // pengali Power/detik dari pull-up
+    pullUpMinStep: 0,          // laju minimum = 1 + (level-1) × angka ini Power/detik (0 = minimum tetap 1)
     pullUpCostStart: 50,       // harga upgrade pull-up pertama
     pullUpCostGrowth: 1.8,     // harga upgrade berikutnya ×
     incomeMul: 1,              // pengali uang/detik dari hewan di kandang
@@ -34,12 +35,21 @@ export const PRESETS = {
     powerSellCashMul: 1,       // pengali cash dari "Instant Cash" (tukar Power)
     eggCostSeconds: null,      // null = $500 × (zona terjauh+1) × foodCostMul; angka = penghasilan hewan teratas zona terjauh × detik ini
     magicFoodSeconds: null,    // null = $100 per buah; angka = penghasilan hewan terendah zona terjauh × detik ini per buah
+    // --- 0.16.0 ---
+    missRewardSeconds: 3,      // lemparan gagal: uang hiburan = penghasilan/detik hewan terendah (zona makanan atau zona mendarat, yang lebih kecil) × detik ini
+    dailyQuestSeconds: 300,    // hadiah quest harian = penghasilan/detik hewan terendah zona terjauh × detik ini
+    indexPageBonus: 0.05,      // halaman Index lengkap (semua hewan satu zona) → +5% penghasilan permanen, diklaim di Index
+    powerBuyMaxMinutes: 10,    // "Boost Power" tampil di toko kalau +5% harganya ≤ sekian menit penghasilan
+    cashSellMinMinutes: 1,     // "Instant Cash" tampil kalau tukar 10% Power memberi ≥ sekian menit penghasilan
+    web3PowerPct: 0.25,        // item USDC Power Boost: +25% dari Power sekarang per pembelian…
+    web3PowerMin: 10,          // …minimal +10
   },
   hard: {
     label: 'Hard',
-    distPerPower: 1.5 / 12,
+    distPerPower: 1.5 / 12,    // layout AD (Lobby 0–30 m); 76d712a (1.0) diganti, lihat BALANCE.md
     meterSpeedMul: 1,
     pullUpRateMul: 0.08,
+    pullUpMinStep: 0.15,       // 1 → 1.15 → 1.3 → 1.45 → 1.6, lalu kurva asli (level 5 = 20 × 0.08 = 1.6)
     pullUpCostStart: 250,
     pullUpCostGrowth: 3.0,
     incomeMul: 0.2,
@@ -60,19 +70,30 @@ export const PRESETS = {
     powerSellCashMul: 0.2,
     eggCostSeconds: 3000,
     magicFoodSeconds: 60,
+    missRewardSeconds: 3,
+    dailyQuestSeconds: 300,
+    indexPageBonus: 0.05,
+    powerBuyMaxMinutes: 10,
+    cashSellMinMinutes: 1,
+    web3PowerPct: 0.25,
+    web3PowerMin: 10,
   },
 };
 
 const STORE_KEY = 'zootoss-mode';
 
+// Hanya nama preset sungguhan. PRESETS[q] saja juga cocok dengan "constructor", "__proto__", "toString", dst.:
+// ?mode=constructor dulu tersimpan dan merusak game permanen di browser itu (D jadi Object, semua angka NaN).
+const isMode = (m) => typeof m === 'string' && Object.prototype.hasOwnProperty.call(PRESETS, m);
+
 function resolveMode() {
   let mode = null;
   try {
     const q = new URLSearchParams(location.search).get('mode');
-    if (q && PRESETS[q]) { mode = q; localStorage.setItem(STORE_KEY, q); }
+    if (isMode(q)) { mode = q; localStorage.setItem(STORE_KEY, q); }
     else mode = localStorage.getItem(STORE_KEY);
   } catch { /* storage diblokir */ }
-  return PRESETS[mode] ? mode : 'hard';
+  return isMode(mode) ? mode : 'hard';
 }
 
 export const MODE = resolveMode();

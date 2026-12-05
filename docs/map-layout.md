@@ -1,4 +1,4 @@
-# Zoo Toss — Map layout (0.16.0)
+# Zoo Toss — Map layout (0.20.0)
 
 1 world unit = 1 m. +z runs down the track toward Galaxy, x is left/right. The numbers live in `LAYOUT` at the top of `src/robloxSeamlessWorld.js`.
 

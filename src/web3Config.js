@@ -21,8 +21,32 @@ export const BASE_SEPOLIA_CONFIG = {
 // Official Circle USDC Contract on Base Sepolia
 export const USDC_CONTRACT_ADDRESS = '0x036CbD53842c5426634e7929541eC2318f3dCF7e';
 
-// Deployed ZooTossShop Contract on Base Sepolia (Valid Checksum)
-export const SHOP_CONTRACT_ADDRESS = '0x4f8bE5164D2Fe26a9Bf71d53f66d467d3e236f6D';
+// ZooTossShop di Base Sepolia (di-deploy 2026-12-05 dari contracts commit f968c06; owner 0x7373…33B3).
+// Alamat lama 0x4f8b…6f6D tidak pernah berisi kontrak, karena itu semua pembelian dulu gagal.
+export const SHOP_CONTRACT_ADDRESS = '0xC534030255AD3EB0b57f4c3A8894721248b7dd89';
+
+// Alamat toko lama yang tercantum sebelum 0.18.2. Keduanya tidak pernah berisi kontrak; save dari sebelum 0.16.0
+// mungkin sudah mengkreditkan "pembelian" ke alamat ini secara langsung (gameState.applyWeb3Inventory).
+export const LEGACY_SHOP_ADDRESSES = [
+  '0x4f8bE5164D2Fe26a9Bf71d53f66d467d3e236f6D',
+  '0xa87E23938fe797495B4Eb6475752e5055b871c56',
+];
+
+// Toko yang pernah live sebelum SHOP_CONTRACT_ADDRESS (mis. v1 setelah v2 di-deploy). Pembelian di sana tetap
+// dibaca & dikreditkan (per kontrak, jadi tidak dobel); membeli selalu ke SHOP_CONTRACT_ADDRESS.
+// Saat v2 live: SHOP_CONTRACT_ADDRESS = alamat v2, dan tambahkan '0xC534030255AD3EB0b57f4c3A8894721248b7dd89' di sini.
+export const PREVIOUS_SHOP_ADDRESSES = [];
+
+// Label harga sebelum wallet terhubung. Harga yang dipakai saat membeli selalu dibaca dari kontrak (items(id)),
+// jadi tetap benar kalau owner mengubahnya lewat setItemPrice.
+export const SHOP_ITEM_DEFAULT_PRICES = { 1: '0.10', 2: '0.50' };
+
+// Faucet testnet untuk pemain: USDC (Circle) dan ETH untuk gas di Base Sepolia.
+// ETH: QuickNode (tanpa akun & tanpa saldo mainnet; faucet Alchemy butuh 0.001 ETH di mainnet).
+export const FAUCETS = {
+  usdc: 'https://faucet.circle.com/',
+  eth: 'https://faucet.quicknode.com/base/sepolia',
+};
 
 // Standard ERC20 ABI (for USDC approval & balance)
 export const ERC20_ABI = [

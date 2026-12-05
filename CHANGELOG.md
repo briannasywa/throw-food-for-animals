@@ -16,49 +16,188 @@ Format (newest on top):
 
 Use only the sections you need: `Added`, `Changed`, `Fixed`, `Removed`. Bump the version in `package.json` to match the top entry.
 
-## 0.16.1 — 2026-12-05
-### Changed
-- The Legendary Bait has its own model: a golden, crowned meat-on-the-bone with sparkles, in the air and in the Food Bag (it was a plain gold cube).
-
-## 0.16.0 — 2026-12-05
+## 0.20.0 — 2026-12-05
 ### Added
-- The courtyard now sits in a forest: dense voxel trees right outside the fence, taller trees behind them and soft forest hills in the distance. The forest opens up in front, where the track leads out.
-- Each zone has its own sky and mist while your food flies through it (green mist in the Jungle, red haze over Lava, a starry purple sky in Galaxy). Back in the courtyard it is a sunny day again.
+- Throwing Zone: a pink strip between the courtyard and the Lobby. Step into it and you snap to the throw spot in a cinematic throw mode (black bars, camera over your shoulder facing the track). You throw only from throw mode and stay in it until you leave.
+- Throw Power slider in throw mode: pick any Power from 1 up to your current Power to land food in a zone you skipped. Marks show where each zone starts, and the zone buttons snap to it.
+- The courtyard sits in a forest: dense voxel trees right outside the fence, taller trees behind them and soft forest hills in the distance.
+- Each zone has its own sky and mist while your food flies through it, and Galaxy has a starry sky.
+- The Legendary Bait has its own model: a golden, crowned meat-on-the-bone with sparkles.
 ### Changed
-- The track is wider (36 m) from the Lobby on, and tall cliff walls line every zone, so there is no empty sky beside the track on long throws. Where the walls meet the courtyard they step down into the forest.
-- The Lobby is longer: 0–30 m. Farm now starts at 31 m and every zone after it moved 18 m further out (Galaxy 2,849–5,018 m). Reaching the Farm takes more Power than before.
-### Fixed
-- A thin see-through line between the Lobby and the Farm track.
+- New map: a bigger courtyard (110 × 90 m) with a fence all around; Gym, Shop and Pen moved to fit. You walk only in the courtyard and the Throwing Zone; the track and animal zones are for your food.
+- The Lobby is 0–30 m and Farm starts at 31 m (Galaxy 2,849–5,018 m). This replaces the 200 m Lobby, and throw distances are back to the values that fit it.
+- The track is 36 m wide from the Lobby on, and tall cliff walls line every zone, so there is no empty sky beside the track.
+- Short throws (Lobby and Farm) leave the Zookeeper's hand and fly in a high arc while the camera stays behind you. Long throws start from the hand too, then switch to the fast chase camera. Space or tap still speeds a throw up 3×.
+- The throw panel and Food Bag hide while the food is in the air.
+- The throw meter shows GOOD and MAX estimates again (with the Power slider) instead of coloured zone parts.
 ### Removed
-- The temporary rock wall behind the courtyard.
+- The ocean around the island and falling off the edge: the courtyard is closed in by forest.
+- Zone gates over the track and the Next Goal chip in the HUD.
 
-## 0.15.0 — 2026-12-05
-### Changed
-- Short throws (up to 85 m, Lobby and Farm) now look like real throws: the food leaves the Zookeeper's hand and flies in a high arc while the camera stays behind you.
-- Long throws also start from the Zookeeper's hand, then follow the food with the fast camera as before.
-- The throw panel and Food Bag hide while the food is in the air and come back when the camera returns.
-
-## 0.14.0 — 2026-12-05
+## 0.19.0 — 2026-12-05
 ### Added
-- Throw Power slider in throw mode: pick any Power from 1 up to your current Power to land food in a zone you skipped. Marks on the slider show where each zone starts, zone buttons snap the slider so a GOOD throw lands in that zone, and Max goes back to full Power. The landing estimate follows the slider, your choice is remembered, and your real Power never goes down. On phones, tap Throw Power to open it.
+- Achievements: 19 long-term goals in Quests. Each one you unlock gives +1% income forever, and they stay after Rebirth.
+- Global leaderboard in Records (R): top players by catches, Rebirths and achievements (Hard mode). Pick your name there.
+- Records also shows your best throw, Rebirths and achievements.
 ### Changed
-- The throw-mode camera sits higher and further back, over your shoulder, so you can see the Zookeeper throw.
-
-## 0.13.0 — 2026-12-05
-### Added
-- Throw mode: step into the Throwing Zone and you snap to the throw spot in a cinematic view (black bars, camera behind you facing the track) with the throw meter, Throw button and Food Bag. Leave (or Esc on PC) takes you back to the courtyard. Phones use the same throw mode.
-### Changed
-- You can only throw from throw mode. You stay in it between throws until you leave.
-
-## 0.12.0 — 2026-12-05
-### Added
-- Throwing Zone: a pink strip between the courtyard and the Lobby. Throws start here, and food never lands in it.
-### Changed
-- The courtyard is much bigger (110 × 90 m) with a fence all around; Gym, Shop and Pen moved to fit. There is room for a forest around it.
-- You can only walk in the courtyard and the Throwing Zone. The track and animal zones are for your food.
-- The Lobby is shorter: 0–12 m. Farm now starts at 13 m.
+- The game lowers its graphics quality by itself when your device struggles, so it stays smooth on slower laptops and phones.
+- Faster loading after updates: the 3D engine is downloaded once and cached.
+- Rebirth now says that achievements and USDC Power Boosts are kept.
 ### Fixed
-- Food used to land 10 m past the distance shown. It now lands exactly where the meter says.
+- Esc closes menus even while you are typing in a text box.
+
+## 0.18.3 — 2026-12-05
+### Fixed
+- USDC Power Boosts are permanent: they are applied again after every Rebirth.
+- USDC purchases are always credited, also for saves from before 0.16.
+- Opening the game in a second tab no longer overwrites your progress. The extra tab pauses until you press "Play here".
+- No more false "Two saves found" the first time you open the game on another device each day.
+- Mystery Egg: the animal is yours the moment you pay, even if you close the game during the spin. The game behind the egg screen is paused, and Esc closes it.
+- Legendary Bait and Magic Food are used up when the food lands, and the Food Bag goes back to Carrot when your last bait is gone.
+- Space no longer throws food during View Biome.
+- Food lands exactly where the game says it does, there are no gaps between zones, and max-range throws land on the ground.
+- The camera keeps long and sped-up throws in view and no longer hides behind cliffs.
+- Daily quests: rewards you completed but didn't claim are paid out at midnight, changing the clock no longer gives new quests, and "Far Feeder" picks a zone you can reach.
+- Players with progress skip the tutorial on a new device.
+- Camera lock stays on after pull-up training, and View Biome no longer hides the cursor.
+- The game keeps working when opened over plain http (for example a phone on your local network).
+- Notices fit on phone screens, the zone chip shows where you are standing, and buying pen slots or pull-up levels shows a message.
+- Smaller fixes: Sell All only sells the animals it listed, open Quests/Index/Rank windows update live, smoother sprinting, sharper bloom after resizing, game font on gate signs, and no more "1000.0K".
+
+## 0.18.2 — 2026-12-05
+### Fixed
+- The USDC Shop is open: purchases go to a shop contract that is live on Base Sepolia.
+
+## 0.18.1 — 2026-12-05
+### Changed
+- USDC Shop: back to paying for gas with a little Base Sepolia ETH (approve, then buy). The shop opens once its contract is live.
+- The shop's ETH faucet link now works without any mainnet balance.
+
+## 0.18.0 — 2026-12-02
+### Changed
+- USDC Shop: pay with USDC only. You sign once in your wallet and need no ETH for gas. The shop opens once its contract is live.
+### Fixed
+- Buying while your wallet is on another network no longer reloads the page and cancels the purchase.
+- The USDC Shop now says when it is unavailable or busy, instead of "Transaction failed".
+
+## 0.17.2 — 2026-12-02
+### Fixed
+- Laptops and PCs always get the PC layout now, touchscreen or not. The joystick layout is only for phones and tablets.
+
+## 0.17.1 — 2026-12-02
+### Added
+- Click your wallet address to disconnect it, then connect again or pick another MetaMask account.
+### Fixed
+- The "Sign in with Wallet" button now shows in Menu → Account.
+- PCs with a touchscreen no longer get the phone layout with the joystick.
+
+## 0.17.0 — 2026-12-02
+### Added
+- Cloud save: your progress is saved online automatically as a guest, no sign-up needed.
+- Menu → Account: sign in with your wallet to play the same save on other devices.
+- If this device and your account both have progress, the game asks which save to keep instead of overwriting one.
+
+## 0.16.0 — 2026-12-02
+### Added
+- Daily quests: 3 new quests every day, with rewards that grow with your farthest zone.
+- Complete an Index page (every animal in a zone) to claim a permanent +5% income.
+- Missed throws now pay a little cash for the scraps.
+- Tap the screen or press Space during a throw to speed it up 3×.
+- The USDC Shop restores your purchases from the blockchain when you reconnect your wallet, even on another device or after clearing browser data.
+- The USDC Shop shows a Basescan link to your last purchase, plus links to get test USDC and ETH.
+### Changed
+- The throw meter now shows which zone each part of the bar lands in. The green part is where your food's animals live, and the throw label names the zone you aimed at.
+- Shop reorganized: Upgrades first, then Items, then the USDC Shop. Everything is in English.
+- Boost Power and Instant Cash only appear in the Shop once they are worth buying.
+- USDC Power Boost now gives +25% of your current Power (at least +10) instead of a flat +100.
+- USDC purchases approve only the item's price instead of an unlimited amount, and prices are read from the contract.
+- Wallet messages now show inside the game instead of browser pop-ups.
+- Income and pull-up Power keep counting at the normal rate when the game is in a background tab.
+- The camera starts behind your Zookeeper when you throw, so the food no longer fills the screen.
+### Fixed
+- A missed throw now says "Missed!" instead of "Caught!".
+
+## 0.15.2 — 2026-12-02
+### Fixed
+- Every animal now earns money in Hard mode; small earners like the Rabbit no longer show +$0/min.
+- Pull-Up upgrades now raise Power per minute at every level in Hard mode (levels 2–5 used to stay at 60/min).
+- Income and pull-up Power are no longer rounded down every second, so Rebirth and pet bonuses always count.
+- Magic Food is only used when your food lands in its own zone, not on missed throws or with Legendary Bait. Its shop text no longer claims it boosts mutations.
+### Changed
+- The Easy/Hard switch is no longer shown to players. If you are already on Easy, it stays so you can go back to Hard.
+
+## 0.15.1 — 2026-12-01
+### Removed
+- Removed the Wind HUD indicator from the Throw panel per team feedback.
+- Removed the Offline Earnings pop-up per team feedback.
+
+## 0.15.0 — 2026-11-29
+### Added
+- Live Wind indicator in the Throw panel showing Tailwind (+%) or Headwind (-%) before you throw.
+- Active biome gimmicks: Farm (+20% stamina regen), Jungle (+8% rain glide), Toxic (3× mutation chance), Lava (higher thermal arc), Glow Sea (1.25× faster meter), Christmas (+50% sell value), Frost (2× stamina drain), and Galaxy (+15% zero-gravity glide).
+
+## 0.14.0 — 2026-11-28
+### Added
+- Compact "Next Goal" indicator in the HUD guiding you toward the next biome, food upgrade, or quest reward.
+- Offline earnings pop-up when you return after 1+ minute away (up to 2 hours of Pen income).
+### Changed
+- Web3 (`ethers`) is now lazy-loaded only when connecting a wallet, cutting initial bundle size for faster loading on phones.
+
+## 0.13.0 — 2026-11-28
+### Added
+- 3D voxel zone gates with distance signboards (Farm · 201 m, Jungle · 261 m, etc.) marking every biome boundary along the track.
+- Throw juice: voxel particle trail behind flying food (golden trail on MAX throws), subtle camera shake, and a mini confetti burst on MAX hits.
+
+## 0.12.0 — 2026-11-28
+### Added
+- Separate Music and SFX toggles in the Menu (preferences are saved per device; M still toggles all audio).
+- Floating "+N POWER!" payout indicator right above the gym bar during pull-up training.
+### Fixed
+- Pending income and pull-up progress are now saved when stopping training or closing/refreshing the tab.
+- Rebirth now resets pending income and pull-up counters so pre-rebirth progress cannot carry over.
+- Smooth progress-bar animation in the gym training bar and instant reset on payout.
+
+## 0.11.9 — 2026-11-28
+### Fixed
+- Fixed character staying stuck at Y=0 when falling into the abyss; the character now visibly plunges straight down into the ocean while the camera looks down before the Respawn pop-up opens.
+
+## 0.11.8 — 2026-11-28
+### Changed
+- Tightened the abyss fall timing: the character drops naturally into the ocean and the Respawn pop-up appears promptly mid-fall.
+
+## 0.11.7 — 2026-11-28
+### Changed
+- Falling off the island now drops straight down (no spinning) and opens a "You Fell Off!" pop-up with a Respawn at Plaza button.
+
+## 0.11.6 — 2026-11-28
+### Changed
+- Extended Lobby to 0–200 m and doubled early throw distance (Hard: up to 20 m on your very first throw, Easy: up to 32 m) while keeping Farm unlock pacing balanced.
+
+## 0.11.5 — 2026-11-28
+### Added
+- Filled the surrounding abyss with a voxel ocean and islets, plus a connecting bridge from the Plaza to the Lobby track.
+- Stepping off the cliff edge into the abyss now plays a warning, fall animation, and respawns you back at the start.
+### Fixed
+- Players can no longer walk through track cliffs (Lobby, Farm, Jungle, etc.), courtyard fences, or the back cliff wall.
+
+## 0.11.4 — 2026-11-28
+### Changed
+- Swapped background music to a more upbeat CC0 track (*Happy Clappy Loop*).
+### Fixed
+- Fixed the top-right Menu button getting clipped on narrow viewports (e.g. 400 px responsive mode), made the Menu sheet fit narrow screens, and moved the Bag button above the Throw panel so they no longer overlap.
+- Added an inline SVG favicon to eliminate the `/favicon.ico` 404 in the browser console.
+
+## 0.11.3 — 2026-11-28
+### Changed
+- Lobby is now 4× longer (0–100 m instead of 0–25 m) and early Hard-mode throws travel farther, so opening throws feel punchy and rewarding while keeping Farm pacing balanced.
+
+## 0.11.2 — 2026-11-28
+### Added
+- Cheerful looping background music (CC0) that starts on your first interaction and respects the Sound toggle (M).
+
+## 0.11.1 — 2026-11-28
+### Changed
+- The first-time tutorial can no longer be skipped; complete your first throw and catch to finish it.
 
 ## 0.11.0 — 2026-11-25
 ### Changed

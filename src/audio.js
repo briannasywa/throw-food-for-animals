@@ -1,8 +1,85 @@
-// Audio Synthesizer using Web Audio API (No external sound files required)
+// Audio Synthesizer using Web Audio API + CC0 Background Music Loop
+const AUDIO_PREF_KEY = 'zootoss-audio-v1';
+
 class SoundFX {
   constructor() {
     this.ctx = null;
-    this.enabled = true;
+    this.sfxEnabled = true;
+    this.bgmEnabled = true;
+    try {
+      const saved = JSON.parse(localStorage.getItem(AUDIO_PREF_KEY) || 'null');
+      if (saved) {
+        if (typeof saved.sfx === 'boolean') this.sfxEnabled = saved.sfx;
+        if (typeof saved.bgm === 'boolean') this.bgmEnabled = saved.bgm;
+      }
+    } catch { /* ignore */ }
+    this.bgm = null;
+    this.bgmVolume = 0.25;
+    this.bgmSrc = `${import.meta.env.BASE_URL}audio/bgm-happy-clappy.mp3`;
+  }
+
+  get enabled() {
+    return this.sfxEnabled || this.bgmEnabled;
+  }
+
+  _savePrefs() {
+    try { localStorage.setItem(AUDIO_PREF_KEY, JSON.stringify({ sfx: this.sfxEnabled, bgm: this.bgmEnabled })); } catch { /* ignore */ }
+  }
+
+  startBgm() {
+    if (!this.bgmEnabled) return;
+    if (!this.bgm) {
+      this.bgm = new Audio(this.bgmSrc);
+      this.bgm.loop = true;
+      this.bgm.volume = this.bgmVolume;
+      this.bgm.preload = 'auto';
+    }
+    if (this.bgm.paused) {
+      return this.bgm.play().catch(() => { /* browser blocks autoplay until user gesture */ });
+    }
+  }
+
+  pauseBgm() {
+    if (this.bgm && !this.bgm.paused) this.bgm.pause();
+  }
+
+  setSfx(on) {
+    this.sfxEnabled = !!on;
+    this._savePrefs();
+  }
+
+  setBgm(on) {
+    this.bgmEnabled = !!on;
+    this._savePrefs();
+    if (this.bgmEnabled) this.startBgm();
+    else this.pauseBgm();
+  }
+
+  setEnabled(on) {
+    const v = !!on;
+    this.sfxEnabled = v;
+    this.bgmEnabled = v;
+    this._savePrefs();
+    if (v) this.startBgm();
+    else this.pauseBgm();
+  }
+
+  bindAutoStart() {
+    const unlock = () => {
+      if (!this.bgmEnabled) return;
+      Promise.resolve(this.startBgm()).then(() => {
+        if (this.bgm && !this.bgm.paused) {
+          window.removeEventListener('pointerdown', unlock);
+          window.removeEventListener('keydown', unlock);
+        }
+      });
+    };
+    window.addEventListener('pointerdown', unlock);
+    window.addEventListener('keydown', unlock);
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) this.pauseBgm();
+      else if (this.bgmEnabled && this.bgm) this.startBgm();
+    });
   }
 
   init() {
@@ -18,7 +95,7 @@ class SoundFX {
   }
 
   playPop() {
-    if (!this.enabled) return;
+    if (!this.sfxEnabled) return;
     this.init();
     if (!this.ctx) return;
     const osc = this.ctx.createOscillator();
@@ -36,7 +113,7 @@ class SoundFX {
   }
 
   playThrow(score) {
-    if (!this.enabled) return;
+    if (!this.sfxEnabled) return;
     this.init();
     if (!this.ctx) return;
     const osc = this.ctx.createOscillator();
@@ -55,7 +132,7 @@ class SoundFX {
   }
 
   playCatch(rarity, mutation) {
-    if (!this.enabled) return;
+    if (!this.sfxEnabled) return;
     this.init();
     if (!this.ctx) return;
     const notes = [440, 554, 659, 880];
@@ -78,7 +155,7 @@ class SoundFX {
   }
 
   playCoins() {
-    if (!this.enabled) return;
+    if (!this.sfxEnabled) return;
     this.init();
     if (!this.ctx) return;
     const now = this.ctx.currentTime;
@@ -98,7 +175,7 @@ class SoundFX {
   }
 
   playLevelUp() {
-    if (!this.enabled) return;
+    if (!this.sfxEnabled) return;
     this.init();
     if (!this.ctx) return;
     const freqs = [392, 523.25, 659.25, 783.99, 1046.5];
@@ -116,6 +193,24 @@ class SoundFX {
       osc.start(start);
       osc.stop(start + 0.2);
     });
+  }
+
+  playFall() {
+    if (!this.sfxEnabled) return;
+    this.init();
+    if (!this.ctx) return;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'sine';
+    const now = this.ctx.currentTime;
+    osc.frequency.setValueAtTime(520, now);
+    osc.frequency.exponentialRampToValueAtTime(110, now + 0.45);
+    gain.gain.setValueAtTime(0.22, now);
+    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.45);
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.45);
   }
 }
 

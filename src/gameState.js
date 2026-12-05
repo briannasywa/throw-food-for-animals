@@ -1,8 +1,97 @@
-import { FOOD_TIERS, MUTATION_DATA, ZONES, foodZoneOf, foodRarities } from './gameData.js';
+import { FOOD_TIERS, MUTATION_DATA, ZONES, RARITY_RANK, foodZoneOf, foodRarities } from './gameData.js';
 import { D, MODE } from './difficulty.js';
+import { LEGACY_SHOP_ADDRESSES } from './web3Config.js';
+
+/** Kunci web3Synced ('toko:wallet') milik salah satu alamat toko lama (sebelum 0.18.2)? */
+const isLegacyShopKey = (key) => LEGACY_SHOP_ADDRESSES.some(a => key.startsWith(`${a.toLowerCase()}:`));
+
+// ---------- Quest harian (sejak 0.16.0) ----------
+// Tiap hari (tanggal lokal) 3 quest dipilih dari daftar ini; pilihannya tetap sama sepanjang hari itu.
+// Target & hadiah dihitung saat quest dibuat, jadi ikut progres pemain (zona terjauh, laju pull-up).
+const DAILY_POOL = [
+  { kind: 'catch', title: 'Busy Keeper', make: () => ({ target: 8, desc: 'Catch 8 animals' }) },
+  { kind: 'pullup', title: 'Daily Training', make: (s) => {
+    const t = Math.max(30, Math.round(s.getPullUpRate() * 60 * 5)); // ±5 menit latihan
+    return { target: t, desc: `Gain ${formatNum(t)} Power from pull-ups` };
+  } },
+  { kind: 'zoneCatch', title: 'Far Feeder', make: (s) => {
+    // Zona yang terjangkau dengan Power sekarang (setelah Rebirth Power kembali kecil, zona terjauh bisa di luar jangkauan)
+    const z = ZONES[s.reachableZoneIndex()] || ZONES[0];
+    return { target: 1, zoneId: z.id, desc: `Catch an animal in ${z.name}` };
+  } },
+  { kind: 'mutation', title: 'Lucky Day', make: () => ({ target: 1, desc: 'Catch an animal with a mutation' }) },
+  { kind: 'rarity', title: 'Rare Find', make: () => ({ target: 1, minRarity: 'Rare', desc: 'Catch a Rare or better animal' }) },
+];
+const DAILY_COUNT = 3;
+
+// ---------- Achievement (sejak 0.19.0) ----------
+// Tujuan jangka panjang. Tiap achievement terbuka memberi +ACHIEVEMENT_BONUS penghasilan permanen (tidak hilang
+// saat Rebirth). stat(s) = progres sekarang, dibandingkan dengan target.
+const zoneIdx = (id) => Math.max(0, ZONES.findIndex(z => z.id === id));
+const caughtWhere = (s, pred) => ZONES.some(z => z.animals.some(a => pred(a) && (s.indexProgress[a.id] || []).length));
+const indexPagesDone = (s) => ZONES.filter(z => s.zonePageComplete(z)).length;
+export const ACHIEVEMENT_BONUS = 0.01;
+export const ACHIEVEMENTS = [
+  { id: 'catch_10', title: 'First Steps', desc: 'Catch 10 animals', target: 10, stat: s => s.totalCatches },
+  { id: 'catch_100', title: 'Zookeeper', desc: 'Catch 100 animals', target: 100, stat: s => s.totalCatches },
+  { id: 'catch_1000', title: 'Animal Magnet', desc: 'Catch 1,000 animals', target: 1000, stat: s => s.totalCatches },
+  { id: 'catch_10000', title: 'Living Legend', desc: 'Catch 10,000 animals', target: 10000, stat: s => s.totalCatches },
+  { id: 'zone_jungle', title: 'Into the Wild', desc: 'Throw into the Jungle', target: zoneIdx('jungle'), stat: s => s.maxReachedZoneIndex, step: true },
+  { id: 'zone_lava', title: 'Hot Stuff', desc: 'Throw into the Lava zone', target: zoneIdx('lava'), stat: s => s.maxReachedZoneIndex, step: true },
+  { id: 'zone_christmas', title: 'Winter Wonder', desc: 'Throw into Christmas', target: zoneIdx('christmas'), stat: s => s.maxReachedZoneIndex, step: true },
+  { id: 'zone_galaxy', title: 'To the Stars', desc: 'Throw into the Galaxy', target: zoneIdx('galaxy'), stat: s => s.maxReachedZoneIndex, step: true },
+  { id: 'throw_5000', title: 'Edge of the World', desc: 'Throw 5,000 m', target: 5000, stat: s => s.bestDistance },
+  { id: 'rebirth_1', title: 'Born Again', desc: 'Rebirth once', target: 1, stat: s => s.rebirthCount },
+  { id: 'rebirth_5', title: 'Phoenix', desc: 'Rebirth 5 times', target: 5, stat: s => s.rebirthCount },
+  { id: 'rebirth_10', title: 'Eternal', desc: 'Rebirth 10 times', target: 10, stat: s => s.rebirthCount },
+  { id: 'earn_1m', title: 'Millionaire', desc: 'Earn $1M in total', target: 1e6, stat: s => s.totalEarned },
+  { id: 'earn_1b', title: 'Billionaire', desc: 'Earn $1B in total', target: 1e9, stat: s => s.totalEarned },
+  { id: 'earn_1t', title: 'Tycoon', desc: 'Earn $1T in total', target: 1e12, stat: s => s.totalEarned },
+  { id: 'index_3', title: 'Collector', desc: 'Complete 3 Index pages', target: 3, stat: indexPagesDone },
+  { id: 'index_all', title: 'Completionist', desc: 'Complete every Index page', target: ZONES.length, stat: indexPagesDone },
+  { id: 'rainbow', title: 'Over the Rainbow', desc: 'Catch a Rainbow animal', target: 1,
+    stat: s => (Object.values(s.indexProgress).some(m => (m || []).includes('Rainbow')) ? 1 : 0) },
+  { id: 'mythic', title: 'Myth Hunter', desc: 'Catch a Mythic animal', target: 1, stat: s => (caughtWhere(s, a => a.rarity === 'Mythic') ? 1 : 0) },
+];
+// Quest awal (sekali seumur save) memakai id lama; jenis progresnya:
+const STARTER_KIND = { q_pullup: 'pullup', q_catches: 'catch', q_distance: 'distance', q_mutation: 'mutation' };
+
+const todayKey = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+/** k indeks berbeda dari 0..n-1, acak tapi tetap untuk seed yang sama (FNV-1a + Fisher–Yates). */
+function seededPick(seed, n, k) {
+  let h = 2166136261;
+  for (const c of seed) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+  const idx = [...Array(n).keys()];
+  for (let i = n - 1; i > 0; i--) {
+    h = Math.imul(h ^ (h >>> 15), 2246822519) >>> 0;
+    const j = h % (i + 1);
+    [idx[i], idx[j]] = [idx[j], idx[i]];
+  }
+  return idx.slice(0, k);
+}
 
 // Save terpisah per mode (difficulty.js). Save lama tanpa akhiran = progres mode easy.
-const SAVE_KEY = MODE === 'easy' ? 'ZooToss_SaveData_v1' : `ZooToss_SaveData_v1_${MODE}`;
+export const saveKeyOf = (mode) => (mode === 'easy' ? 'ZooToss_SaveData_v1' : `ZooToss_SaveData_v1_${mode}`);
+export const SAVE_KEY = saveKeyOf(MODE);
+
+/** Ringkasan sebuah objek save, untuk dialog "pakai save yang mana" saat login. */
+export function saveSummary(d) {
+  return {
+    power: d?.power ?? 10,
+    money: d?.money ?? 0,
+    catches: d?.totalCatches ?? 0,
+    rebirths: d?.rebirthCount ?? 0,
+    zone: (ZONES[d?.maxReachedZoneIndex ?? 0] || ZONES[0]).name,
+  };
+}
+
+/** Save tanpa progres berarti: belum pernah menangkap, belum Rebirth, Power awal, tanpa item USDC. */
+export function isFreshSave(d) {
+  return !d || ((d.totalCatches ?? 0) === 0 && (d.rebirthCount ?? 0) === 0 && (d.power ?? 10) <= 10 && !((d.legendaryBaits ?? 0) > 0));
+}
 
 /**
  * Harga makanan sesuai mode. Carrot (basic Lobby) gratis.
@@ -54,6 +143,8 @@ export class GameState {
     this.legendaryBaits = 0; // Count of Legendary Guaranteed Baits available
     this.magicFoodBuff = 0; // Magic food luck charges (menaikkan max luck tier langka)
     this.maxReachedZoneIndex = 0; // Zone terjauh yang pernah dicapai dari lemparan
+    this.bestDistance = 0;        // lemparan terjauh (meter), untuk achievement & leaderboard (sejak 0.19.0)
+    this.achievements = [];       // id achievement yang sudah terbuka (ACHIEVEMENTS)
     
     // Daily & Dynamic Quests System
     this.quests = [
@@ -63,10 +154,179 @@ export class GameState {
       { id: 'q_mutation', title: 'Golden Touch', desc: 'Catch 1 animal with a rare mutation', target: 1, current: 0, rewardCash: Math.round(8000 * D.questRewardMul), completed: false, claimed: false }
     ];
 
+    this.daily = null; // { date: 'YYYY-MM-DD', list: [quest harian] } — dibuat lewat ensureDaily()
+    this.indexClaimed = []; // id zona yang bonus halaman Index-nya sudah diklaim
+    // Pembelian USDC yang sudah dikreditkan ke save ini: { 'kontrak:wallet': { power: unit, bait: unit } }
+    this.web3Synced = {};
+    this.web3Legacy = false; // save dari sebelum 0.16.0 (pembelian dulu dikreditkan langsung, lihat applyWeb3Inventory)
+    // Jumlah USDC Power Boost yang sudah dikreditkan. Dipakai ulang setelah Rebirth (Power Boost "permanen").
+    this.web3PowerBuys = 0;
+    this.dailyAutoClaimed = 0; // hadiah quest harian kemarin yang otomatis diberikan saat ganti hari (untuk notice)
+
+    this.savedAt = 0;     // waktu save terakhir (ms), dibandingkan dengan save di cloud
+    this.onSaved = null;  // dipasang main.js: dipanggil tiap save() untuk menjadwalkan upload ke cloud
+
     this.equippedPets = []; // UIDs of equipped companion pets (max 2)
     this.autoSellRarity = 'None'; // 'None', 'Common', 'Common+Rare'
-    
+
     this.load();
+  }
+
+  // ---------- Quest harian ----------
+  /**
+   * Buat quest harian baru kalau tanggal lokal sudah MAJU (format YYYY-MM-DD bisa dibandingkan sebagai teks).
+   * Tanggal mundur (jam/zona waktu diubah) tidak membuat quest baru, jadi tidak bisa dipakai untuk quest tanpa batas.
+   * Quest kemarin yang sudah selesai tapi belum diklaim tidak hangus: hadiahnya diberikan otomatis (dailyAutoClaimed).
+   */
+  ensureDaily() {
+    const today = todayKey();
+    if (this.daily?.date && this.daily.date >= today) return false;
+    const unclaimed = (this.daily?.list || []).filter(q => q.completed && !q.claimed);
+    const autoClaimed = unclaimed.reduce((sum, q) => sum + (q.rewardCash || 0), 0);
+    if (autoClaimed > 0) {
+      this.money += autoClaimed;
+      this.totalEarned += autoClaimed;
+      this.dailyAutoClaimed += autoClaimed;
+    }
+    const reward = this.dailyQuestReward();
+    this.daily = {
+      date: today,
+      list: seededPick(today, DAILY_POOL.length, DAILY_COUNT).map(i => {
+        const p = DAILY_POOL[i];
+        return { id: `d_${p.kind}`, daily: true, kind: p.kind, title: p.title, current: 0, completed: false, claimed: false, rewardCash: reward, ...p.make(this) };
+      }),
+    };
+    // Quest harian baru saja bukan progres: jangan majukan savedAt, supaya perangkat kedua yang dibuka hari ini
+    // tetap mengunduh save cloud yang lebih baru tanpa dialog "Two saves found" (kecuali ada hadiah yang dibayar).
+    if (autoClaimed === 0) this._lastContentKey = this._contentKey();
+    this.save();
+    return true;
+  }
+
+  /** Zona terjauh yang bisa dicapai dengan Power sekarang (jarum di MAX ×2, tanpa angin), maksimal zona terjauh. */
+  reachableZoneIndex() {
+    const maxDist = this.power * D.distPerPower * 2;
+    let idx = 0;
+    ZONES.forEach((z, i) => { if (maxDist >= z.minDist) idx = i; });
+    return Math.min(idx, this.maxReachedZoneIndex);
+  }
+
+  /** Hadiah quest harian: penghasilan hewan terendah di zona terjauh × D.dailyQuestSeconds. */
+  dailyQuestReward() {
+    const z = this.getFarthestZone();
+    return Math.max(10, Math.round(z.animals[0].baseCps * D.incomeMul * D.dailyQuestSeconds));
+  }
+
+  /** Milidetik sampai quest harian berganti (tengah malam waktu lokal). */
+  msToDailyReset() {
+    const now = new Date();
+    return new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1) - now;
+  }
+
+  /** Semua quest: harian dulu, lalu quest awal. */
+  allQuests() {
+    this.ensureDaily();
+    return [...this.daily.list, ...this.quests];
+  }
+
+  hasClaimableQuest() {
+    return this.allQuests().some(q => q.completed && !q.claimed);
+  }
+
+  // ---------- Bonus halaman Index ----------
+  /** Semua hewan di zona ini sudah pernah ditangkap (mutasi apa pun). */
+  zonePageComplete(zone) {
+    return zone.animals.every(a => (this.indexProgress[a.id] || []).length > 0);
+  }
+
+  canClaimIndexPage(zone) {
+    return this.zonePageComplete(zone) && !this.indexClaimed.includes(zone.id);
+  }
+
+  claimIndexPage(zone) {
+    if (!this.canClaimIndexPage(zone)) return false;
+    this.indexClaimed.push(zone.id);
+    this.save();
+    return true;
+  }
+
+  hasClaimableIndexPage() {
+    return ZONES.some(z => this.canClaimIndexPage(z));
+  }
+
+  /** +D.indexPageBonus penghasilan per halaman Index yang diklaim (permanen, tidak hilang saat Rebirth). */
+  getIndexBonusMultiplier() {
+    return 1 + this.indexClaimed.length * D.indexPageBonus;
+  }
+
+  // ---------- Lemparan gagal ----------
+  /**
+   * Uang hiburan saat makanan mendarat di zona yang salah: penghasilan/detik hewan terendah di zona makanan
+   * atau zona mendarat (yang lebih kecil, supaya tidak bisa "farming" dengan melempar makanan murah jauh-jauh)
+   * × D.missRewardSeconds. Minimal $1.
+   */
+  missReward(food, landedZone) {
+    const fz = foodZoneOf(food) || landedZone;
+    const low = (z) => z.animals[0].baseCps * D.incomeMul;
+    return Math.max(1, Math.round(Math.min(low(fz), low(landedZone)) * D.missRewardSeconds));
+  }
+
+  addCash(amount) {
+    this.money += amount;
+    this.totalEarned += amount;
+    this.save();
+  }
+
+  // ---------- Item toko yang baru tampil saat layak ----------
+  /** "Boost Power" tampil kalau +5% harganya ≤ D.powerBuyMaxMinutes menit penghasilan. */
+  powerBuyWorthIt() {
+    const perMin = this.getCurrentCps() * 60;
+    return perMin > 0 && this.powerBuyQuote(5).cost <= perMin * D.powerBuyMaxMinutes;
+  }
+
+  /** "Instant Cash" tampil kalau menukar 10% Power memberi ≥ D.cashSellMinMinutes menit penghasilan. */
+  cashSellWorthIt() {
+    const perMin = this.getCurrentCps() * 60;
+    return perMin > 0 && this.cashFromPowerQuote(10).cashGain >= perMin * D.cashSellMinMinutes;
+  }
+
+  // ---------- Pembelian USDC (web3) ----------
+  /** Power dari satu pembelian USDC Power Boost: +D.web3PowerPct dari Power sekarang, minimal D.web3PowerMin. */
+  web3PowerGain() {
+    return Math.max(D.web3PowerMin, Math.round(this.power * D.web3PowerPct));
+  }
+
+  /**
+   * Sinkron pembelian USDC dari kontrak. Kontrak menyimpan TOTAL unit yang pernah dibeli per wallet
+   * (Power Boost 100 unit per pembelian, Legendary Bait 5 unit). Save mencatat unit yang sudah dikreditkan
+   * per kontrak+wallet dan hanya mengkreditkan selisihnya. Jadi pembelian tetap masuk walau tab tertutup
+   * sebelum konfirmasi, di perangkat baru, setelah data browser dihapus, atau di save mode lain.
+   * Save dari sebelum 0.16.0 sudah mengkreditkan pembelian langsung saat transaksi sukses, jadi sinkron pertama
+   * di save seperti itu hanya mencatat angka on-chain tanpa memberi item lagi (mencegah item dobel). Itu hanya
+   * berlaku untuk alamat toko lama: toko yang live sejak 0.18.2 tidak pernah dikreditkan langsung, jadi semua
+   * pembelian di sana selalu dikreditkan (dulu pembelian pertama save lama di toko baru bisa "tertelan").
+   * @returns {{ buys: number, powerGained: number, baits: number }}
+   */
+  applyWeb3Inventory(key, powerUnits, baitUnits, powerPerBuy = 100) {
+    let rec = this.web3Synced[key];
+    if (!rec) {
+      const legacy = this.web3Legacy && isLegacyShopKey(key);
+      rec = this.web3Synced[key] = legacy ? { power: powerUnits, bait: baitUnits } : { power: 0, bait: 0 };
+    }
+    const buys = Math.max(0, Math.floor((powerUnits - rec.power) / Math.max(1, powerPerBuy)));
+    let powerGained = 0;
+    for (let i = 0; i < buys; i++) {
+      const g = this.web3PowerGain();
+      this.power += g;
+      powerGained += g;
+    }
+    this.web3PowerBuys += buys;
+    rec.power += buys * powerPerBuy;
+    const baits = Math.max(0, baitUnits - rec.bait);
+    this.legendaryBaits = (this.legendaryBaits || 0) + baits;
+    rec.bait += baits;
+    this.save();
+    return { buys, powerGained, baits };
   }
 
   getEquippedBonusMultiplier() {
@@ -118,10 +378,11 @@ export class GameState {
         farthestIdx = i;
       }
     }
-    if (farthestIdx > this.maxReachedZoneIndex) {
-      this.maxReachedZoneIndex = farthestIdx;
-      this.save();
-    }
+    const best = Math.min(5000, Math.floor(distance || 0));
+    const changed = farthestIdx > this.maxReachedZoneIndex || best > this.bestDistance;
+    if (farthestIdx > this.maxReachedZoneIndex) this.maxReachedZoneIndex = farthestIdx;
+    if (best > this.bestDistance) this.bestDistance = best;
+    if (changed) this.save();
     return this.maxReachedZoneIndex;
   }
 
@@ -199,24 +460,23 @@ export class GameState {
     return this.magicFoodBuff;
   }
 
-  checkQuest(type, amount) {
+  /**
+   * Progres quest awal & harian.
+   *   'pullup' (Power didapat) · 'catch' (jumlah) · 'distance' (meter) · 'mutation' (nama mutasi)
+   *   'rarity' (rarity tangkapan) · 'zoneCatch' (id zona tangkapan)
+   */
+  checkQuest(type, value) {
     let questUpdated = false;
-    this.quests.forEach(q => {
-      if (!q.completed) {
-        if (type === 'pullup' && q.id === 'q_pullup') {
-          q.current = Math.min(q.target, q.current + amount);
-        } else if (type === 'catch' && q.id === 'q_catches') {
-          q.current = Math.min(q.target, q.current + amount);
-        } else if (type === 'distance' && q.id === 'q_distance') {
-          if (amount >= q.target) q.current = q.target;
-        } else if (type === 'mutation' && q.id === 'q_mutation') {
-          if (amount !== 'Normal') q.current = q.target;
-        }
-
-        if (q.current >= q.target && !q.completed) {
-          q.completed = true;
-          questUpdated = true;
-        }
+    this.allQuests().forEach(q => {
+      if (q.completed || (q.kind || STARTER_KIND[q.id]) !== type) return;
+      if (type === 'pullup' || type === 'catch') q.current = Math.min(q.target, q.current + value);
+      else if (type === 'distance') { if (value >= q.target) q.current = q.target; }
+      else if (type === 'mutation') { if (value && value !== 'Normal') q.current = q.target; }
+      else if (type === 'rarity') { if (RARITY_RANK.indexOf(value) >= RARITY_RANK.indexOf(q.minRarity)) q.current = q.target; }
+      else if (type === 'zoneCatch') { if (value === q.zoneId) q.current = q.target; }
+      if (q.current >= q.target) {
+        q.completed = true;
+        questUpdated = true;
       }
     });
     if (questUpdated) this.save();
@@ -224,7 +484,7 @@ export class GameState {
   }
 
   claimQuest(id) {
-    const q = this.quests.find(x => x.id === id);
+    const q = this.allQuests().find(x => x.id === id);
     if (q && q.completed && !q.claimed) {
       q.claimed = true;
       this.money += q.rewardCash;
@@ -235,14 +495,19 @@ export class GameState {
     return 0;
   }
 
-  /** Penghasilan dasar satu hewan per detik (sebelum rebirth & bonus pet), sesuai mode. */
+  /**
+   * Penghasilan dasar satu hewan per detik (sebelum rebirth & bonus pet), sesuai mode.
+   * Tidak dibulatkan setelah dikali incomeMul: di mode hard Rabbit = 3 × 0.2 = 0.6 $/s ($36/menit), dulu jadi $0.
+   */
   incomeOf(item) {
-    return Math.floor(item.baseCps * (MUTATION_DATA[item.mutation]?.multiplier || 1) * D.incomeMul);
+    return Math.floor(item.baseCps * (MUTATION_DATA[item.mutation]?.multiplier || 1)) * D.incomeMul;
   }
 
-  /** Harga jual = penghasilan per detik x D.sellSeconds (minimal $10). */
+  /** Harga jual = penghasilan per detik x D.sellSeconds (minimal $10). Gimmick Christmas: +50% harga jual. */
   sellPriceOf(item) {
-    return Math.max(10, Math.floor(item.baseCps * (MUTATION_DATA[item.mutation]?.multiplier || 1) * D.incomeMul * D.sellSeconds));
+    const base = Math.max(10, Math.floor(item.baseCps * (MUTATION_DATA[item.mutation]?.multiplier || 1) * D.incomeMul * D.sellSeconds));
+    const isChristmas = item.zoneName === 'Christmas' || ZONES.find(z => z.id === 'christmas')?.animals.some(a => a.id === item.id);
+    return isChristmas ? Math.floor(base * 1.5) : base;
   }
 
   /** Power yang dipakai untuk lemparan berikutnya: pilihan slider, paling besar Power sekarang. */
@@ -265,26 +530,64 @@ export class GameState {
       // Reset money & power, but keep bestiary, pets & get huge multiplier!
       this.money = 0;
       this.power = 10;
+      // USDC Power Boost itu permanen: dipakai ulang di atas Power awal (tiap boost +25% / minimal +10).
+      // Dulu Power hasil beli USDC ikut hilang saat Rebirth dan tidak pernah dikreditkan lagi.
+      for (let i = 0; i < this.web3PowerBuys; i++) this.power += this.web3PowerGain();
       this.pullUpLevel = 1;
       this.pullUpCost = D.pullUpCostStart;
+      this.incomePending = 0;
+      this.incomeTick = 0;
+      this.powerPending = 0;
+      this.powerTick = 0;
       this.save();
       return true;
     }
     return false;
   }
 
+  /**
+   * Power per detik saat latihan pull-up (dengan Rebirth & bonus pet). Tidak dibulatkan: pecahan dikumpulkan
+   * di powerPending dan dibayar sebagai Power bulat tiap menit (main.js). Dulu dibulatkan ke bawah, sehingga di
+   * mode hard level 1–5 sama-sama 1/detik dan upgrade level 2–5 tidak menambah apa-apa.
+   * Minimum naik D.pullUpMinStep per level supaya tiap upgrade tetap terasa saat kurva asli masih di bawah 1.
+   */
   getPullUpRate() {
-    // Power gained per second when pull up training, scaled with Rebirth & Equipped Pet bonus
     const baseRate = Math.floor(1 + Math.pow(this.pullUpLevel, 1.4) * 2);
-    return Math.max(1, Math.floor(baseRate * D.pullUpRateMul * this.getRebirthMultiplier() * this.getEquippedBonusMultiplier()));
+    const minRate = 1 + (this.pullUpLevel - 1) * D.pullUpMinStep;
+    return Math.max(baseRate * D.pullUpRateMul, minRate) * this.getRebirthMultiplier() * this.getEquippedBonusMultiplier();
   }
 
+  /** Uang per detik dari Pen. Tidak dibulatkan (lihat incomeOf); pecahan dibawa ke pembayaran berikutnya. */
   getCurrentCps() {
     const rawCps = this.inventory.reduce((sum, item) => {
       const mutMul = MUTATION_DATA[item.mutation]?.multiplier || 1.0;
       return sum + Math.floor(item.baseCps * mutMul);
     }, 0);
-    return Math.floor(rawCps * D.incomeMul * this.getRebirthMultiplier() * this.getEquippedBonusMultiplier());
+    return rawCps * D.incomeMul * this.getRebirthMultiplier() * this.getEquippedBonusMultiplier() * this.getIndexBonusMultiplier()
+      * this.getAchievementMultiplier();
+  }
+
+  // ---------- Achievement ----------
+  /** +1% penghasilan per achievement terbuka (permanen). */
+  getAchievementMultiplier() {
+    return 1 + this.achievements.length * ACHIEVEMENT_BONUS;
+  }
+
+  /** Progres semua achievement: { ...definisi, current, done }. */
+  achievementList() {
+    return ACHIEVEMENTS.map(a => {
+      const current = Math.max(0, a.stat(this) || 0);
+      return { ...a, current, done: this.achievements.includes(a.id) };
+    });
+  }
+
+  /** Buka achievement yang targetnya sudah tercapai. @returns {object[]} achievement yang baru terbuka */
+  checkAchievements() {
+    const fresh = this.achievementList().filter(a => !a.done && a.current >= a.target);
+    if (!fresh.length) return [];
+    fresh.forEach(a => this.achievements.push(a.id));
+    this.save();
+    return fresh;
   }
 
   buyFood(index) {
@@ -329,10 +632,16 @@ export class GameState {
   }
 
   /** Jual semua hewan di Inventory (hewan di Pen tidak ikut). */
-  sellAllStorage() {
-    const total = this.storage.reduce((s, a) => s + this.sellPriceOf(a), 0);
-    const count = this.storage.length;
-    this.storage = [];
+  /**
+   * Jual semua hewan Inventory. uids (opsional) = hanya hewan yang ditampilkan di dialog konfirmasi: tangkapan
+   * yang masuk Inventory saat dialog masih terbuka tidak ikut terjual.
+   */
+  sellAllStorage(uids = null) {
+    const pick = uids ? new Set(uids) : null;
+    const sold = pick ? this.storage.filter(a => pick.has(a.uid)) : this.storage;
+    const total = sold.reduce((s, a) => s + this.sellPriceOf(a), 0);
+    const count = sold.length;
+    this.storage = pick ? this.storage.filter(a => !pick.has(a.uid)) : [];
     this.money += total;
     this.totalEarned += total;
     this.save();
@@ -454,8 +763,10 @@ export class GameState {
     }
   }
 
-  save() {
-    const data = {
+  /** Objek save: sama persis dengan yang disimpan di localStorage dan di cloud (cloudSave.js). */
+  toSaveData() {
+    return {
+      savedAt: this.savedAt, // kapan terakhir disimpan (ms); dipakai memilih save yang lebih baru antar perangkat
       money: this.money,
       totalEarned: this.totalEarned,
       power: this.power,
@@ -479,67 +790,123 @@ export class GameState {
       legendaryBaits: this.legendaryBaits,
       magicFoodBuff: this.magicFoodBuff,
       maxReachedZoneIndex: this.maxReachedZoneIndex,
+      bestDistance: this.bestDistance,
+      achievements: this.achievements,
       quests: this.quests,
+      daily: this.daily,
+      indexClaimed: this.indexClaimed,
+      web3Synced: this.web3Synced,
+      web3Legacy: this.web3Legacy,
+      web3PowerBuys: this.web3PowerBuys,
       equippedPets: this.equippedPets,
       autoSellRarity: this.autoSellRarity
     };
+  }
+
+  /** Isi save tanpa bagian yang berubah tiap detik (waktu & hitungan payout berjalan), untuk menilai "ada perubahan". */
+  _contentKey() {
+    const { savedAt, incomePending, incomeTick, powerPending, powerTick, ...rest } = this.toSaveData();
+    return JSON.stringify(rest);
+  }
+
+  save() {
+    // savedAt = versi save (cloud save memakainya untuk mendeteksi perubahan antar perangkat), jadi hanya maju kalau
+    // isinya benar-benar berubah. Save saat tab ditutup tanpa progres baru tidak boleh tampak sebagai "perubahan".
+    const key = this._contentKey();
+    if (key !== this._lastContentKey) {
+      this.savedAt = Date.now();
+      this._lastContentKey = key;
+    }
+    const data = this.toSaveData();
     try {
       localStorage.setItem(SAVE_KEY, JSON.stringify(data));
     } catch (e) {
       console.warn('LocalStorage save failed:', e);
     }
+    this.onSaved?.(data); // main.js: jadwalkan upload ke cloud
   }
 
   load() {
     try {
       const saved = localStorage.getItem(SAVE_KEY);
-      if (saved) {
-        const d = JSON.parse(saved);
-        this.money = d.money ?? 0;
-        this.totalEarned = d.totalEarned ?? 0;
-        this.power = d.power ?? 10;
-        this.pullUpLevel = d.pullUpLevel ?? 1;
-        this.pullUpCost = d.pullUpCost ?? D.pullUpCostStart;
-        this.maxBaseSlots = d.maxBaseSlots ?? 4;
-        this.baseSlotCost = d.baseSlotCost ?? D.slotCostStart;
-        this.storage = d.storage ?? [];
-        this.storage.forEach(it => { const a = ZONES.flatMap(z => z.animals).find(x => x.id === it.id); if (a) { it.name = a.name; it.baseCps = a.baseCps; } });
-        this.storageSlots = d.storageSlots ?? 5;
-        this.incomePending = d.incomePending ?? 0; this.incomeTick = d.incomeTick ?? 0;
-        this.throwPower = d.throwPower ?? null;
-        this.powerPending = d.powerPending ?? 0; this.powerTick = d.powerTick ?? 0;
-        this.selectedFoodIndex = d.selectedFoodIndex ?? 0;
-        this.unlockedFoods = d.unlockedFoods ?? [0];
-        this.inventory = d.inventory ?? [];
-        // Nama tampilan selalu ikut gameData (id tetap), supaya save lama ikut nama baru (mis. "Pastel Chick" → "Farm Chick").
-        // baseCps juga ikut gameData, karena mode hard memadatkan penghasilan per zona.
-        const byId = {};
-        ZONES.forEach(z => z.animals.forEach(a => { byId[a.id] = a; }));
-        this.inventory.forEach(it => { const a = byId[it.id]; if (a) { it.name = a.name; it.baseCps = a.baseCps; } });
-        if (d.luckiestCatch && byId[d.luckiestCatch.id]) d.luckiestCatch.name = byId[d.luckiestCatch.id].name;
-        this.indexProgress = d.indexProgress ?? {};
-        this.totalCatches = d.totalCatches ?? 0;
-        this.luckiestCatch = d.luckiestCatch ?? null;
-        this.autoThrow = d.autoThrow ?? false;
-        this.rebirthCount = d.rebirthCount ?? 0;
-        this.rebirthCost = d.rebirthCost ?? D.rebirthCostStart;
-        this.legendaryBaits = d.legendaryBaits ?? 0;
-        this.magicFoodBuff = d.magicFoodBuff ?? 0;
-        this.maxReachedZoneIndex = d.maxReachedZoneIndex ?? 0;
-        // Progres quest dari save, teks (judul/deskripsi) tetap dari definisi terbaru
-        if (d.quests) this.quests = this.quests.map(q => {
-          const sq = d.quests.find(x => x.id === q.id);
-          return sq ? { ...q, current: sq.current, completed: sq.completed, claimed: sq.claimed } : q;
-        });
-        if (d.equippedPets) this.equippedPets = d.equippedPets.filter(uid => this.inventory.some(a => a.uid === uid));
-        if (d.autoSellRarity) this.autoSellRarity = d.autoSellRarity;
-      }
+      if (saved) this.loadData(JSON.parse(saved));
     } catch (e) {
       console.warn('LocalStorage load failed:', e);
     }
   }
 
+  /**
+   * Pakai save dari cloud di tempat (tanpa reload): isi state, lalu tulis ke localStorage dengan savedAt aslinya.
+   * Tidak memanggil onSaved, jadi tidak memicu upload balik.
+   */
+  applySaveData(d) {
+    this.loadData(d);
+    try {
+      localStorage.setItem(SAVE_KEY, JSON.stringify(this.toSaveData()));
+    } catch (e) {
+      console.warn('LocalStorage save failed:', e);
+    }
+  }
+
+  /** Isi state dari objek save (localStorage atau cloud). */
+  loadData(d) {
+    this.savedAt = d.savedAt ?? 0;
+    this.money = d.money ?? 0;
+    this.totalEarned = d.totalEarned ?? 0;
+    this.power = d.power ?? 10;
+    this.pullUpLevel = d.pullUpLevel ?? 1;
+    this.pullUpCost = d.pullUpCost ?? D.pullUpCostStart;
+    this.maxBaseSlots = d.maxBaseSlots ?? 4;
+    this.baseSlotCost = d.baseSlotCost ?? D.slotCostStart;
+    this.storage = d.storage ?? [];
+    this.storage.forEach(it => { const a = ZONES.flatMap(z => z.animals).find(x => x.id === it.id); if (a) { it.name = a.name; it.baseCps = a.baseCps; } });
+    this.storageSlots = d.storageSlots ?? 5;
+    this.incomePending = d.incomePending ?? 0; this.incomeTick = d.incomeTick ?? 0;
+    this.throwPower = d.throwPower ?? null;
+    this.powerPending = d.powerPending ?? 0; this.powerTick = d.powerTick ?? 0;
+    this.selectedFoodIndex = d.selectedFoodIndex ?? 0;
+    this.unlockedFoods = d.unlockedFoods ?? [0];
+    this.inventory = d.inventory ?? [];
+    // Nama tampilan selalu ikut gameData (id tetap), supaya save lama ikut nama baru (mis. "Pastel Chick" → "Farm Chick").
+    // baseCps juga ikut gameData, karena mode hard memadatkan penghasilan per zona.
+    const byId = {};
+    ZONES.forEach(z => z.animals.forEach(a => { byId[a.id] = a; }));
+    this.inventory.forEach(it => { const a = byId[it.id]; if (a) { it.name = a.name; it.baseCps = a.baseCps; } });
+    if (d.luckiestCatch && byId[d.luckiestCatch.id]) d.luckiestCatch.name = byId[d.luckiestCatch.id].name;
+    this.indexProgress = d.indexProgress ?? {};
+    this.totalCatches = d.totalCatches ?? 0;
+    this.luckiestCatch = d.luckiestCatch ?? null;
+    this.autoThrow = d.autoThrow ?? false;
+    this.rebirthCount = d.rebirthCount ?? 0;
+    this.rebirthCost = d.rebirthCost ?? D.rebirthCostStart;
+    this.legendaryBaits = d.legendaryBaits ?? 0;
+    this.magicFoodBuff = d.magicFoodBuff ?? 0;
+    this.maxReachedZoneIndex = d.maxReachedZoneIndex ?? 0;
+    // Save sebelum 0.19.0 belum mencatat jarak terbaik: pakai awal zona terjauh yang pernah dicapai
+    this.bestDistance = d.bestDistance ?? (ZONES[this.maxReachedZoneIndex]?.minDist || 0);
+    this.achievements = Array.isArray(d.achievements) ? d.achievements.filter(id => ACHIEVEMENTS.some(a => a.id === id)) : [];
+    // Progres quest dari save, teks (judul/deskripsi) tetap dari definisi terbaru
+    if (d.quests) this.quests = this.quests.map(q => {
+      const sq = d.quests.find(x => x.id === q.id);
+      return sq ? { ...q, current: sq.current, completed: sq.completed, claimed: sq.claimed } : q;
+    });
+    if (d.equippedPets) this.equippedPets = d.equippedPets.filter(uid => this.inventory.some(a => a.uid === uid));
+    if (d.autoSellRarity) this.autoSellRarity = d.autoSellRarity;
+    this.daily = d.daily ?? null;
+    this.indexClaimed = d.indexClaimed ?? [];
+    this.web3Synced = d.web3Synced ?? {};
+    // Save tanpa web3Synced = dibuat sebelum 0.16.0: pembelian lama sudah dikreditkan (applyWeb3Inventory)
+    this.web3Legacy = d.web3Legacy ?? (d.web3Synced === undefined);
+    // Save dari sebelum 0.18.3 belum mencatat jumlah Power Boost: hitung dari pembelian yang sudah dikreditkan
+    // di toko yang live (100 unit per pembelian; alamat toko lama tidak dihitung).
+    this.web3PowerBuys = d.web3PowerBuys ?? Object.entries(this.web3Synced)
+      .filter(([key]) => !isLegacyShopKey(key))
+      .reduce((n, [, rec]) => n + Math.floor((rec?.power || 0) / 100), 0);
+    this._lastContentKey = this._contentKey(); // isi yang baru dimuat = belum ada perubahan
+  }
+
   reset() {
+    this.save = () => {}; // pagehide saat reload tidak boleh menulis ulang save yang baru dihapus
     localStorage.removeItem(SAVE_KEY);
     window.location.reload();
   }
@@ -549,8 +916,13 @@ export function formatNum(n) {
   if (n === undefined || n === null || isNaN(n)) return '0';
   if (n < 1000) return Math.floor(n).toString();
   const suffixes = ['', 'K', 'M', 'B', 'T', 'Qa', 'Qi', 'Sx'];
-  const exp = Math.min(Math.floor(Math.log10(n) / 3), suffixes.length - 1);
-  const shortVal = (n / Math.pow(10, exp * 3)).toFixed(1);
+  let exp = Math.min(Math.floor(Math.log10(n) / 3), suffixes.length - 1);
+  let shortVal = (n / Math.pow(10, exp * 3)).toFixed(1);
+  // 999 950 → "1000.0K" dulu: kalau pembulatan mencapai 1000, naik satu satuan ("1.0M")
+  if (Number(shortVal) >= 1000 && exp < suffixes.length - 1) {
+    exp += 1;
+    shortVal = (n / Math.pow(10, exp * 3)).toFixed(1);
+  }
   return `${shortVal}${suffixes[exp]}`;
 }
 
