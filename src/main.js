@@ -990,7 +990,7 @@ const AREAS = {
 // Titik keluar: di luar jangkauan area supaya tidak langsung masuk lagi
 function areaExitPoint(id) {
   const st = world.worldStations.find(s => s.id === id);
-  if (id === 'throw') return [0, 2, Math.PI];
+  if (id === 'throw') return [0, -9, Math.PI]; // mundur ke courtyard, di belakang Zona Throwing
   if (id === 'plot') return [0, st.pos.z + st.radius + 1.5, 0];
   return [st.pos.x, st.pos.z + st.radius + 1.5, 0];
 }

@@ -16,6 +16,16 @@ Format (newest on top):
 
 Use only the sections you need: `Added`, `Changed`, `Fixed`, `Removed`. Bump the version in `package.json` to match the top entry.
 
+## 0.12.0 — 2026-12-05
+### Added
+- Throwing Zone: a pink strip between the courtyard and the Lobby. Throws start here, and food never lands in it.
+### Changed
+- The courtyard is much bigger (110 × 90 m) with a fence all around; Gym, Shop and Pen moved to fit. There is room for a forest around it.
+- You can only walk in the courtyard and the Throwing Zone. The track and animal zones are for your food.
+- The Lobby is shorter: 0–12 m. Farm now starts at 13 m.
+### Fixed
+- Food used to land 10 m past the distance shown. It now lands exactly where the meter says.
+
 ## 0.11.0 — 2026-11-25
 ### Changed
 - Income is now paid once a minute instead of every second. A bar under Income fills up, and the cash pops in when the minute is done.

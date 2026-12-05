@@ -9,7 +9,7 @@ export const ZONES = [
     id: 'lobby',
     name: 'Lobby',
     minDist: 0,
-    maxDist: 25,
+    maxDist: 12,
     stripes: [0x8ee06a, 0x7ad15a], // palette.json -> biome ground1/ground2
     accent: 0xff3d7f, // palette.json -> core.accent (Pop Pink)
     gimmick: 'Safe zone and training grounds. Calm winds, perfect for beginners.',
@@ -24,7 +24,7 @@ export const ZONES = [
   {
     id: 'farm',
     name: 'Farm',
-    minDist: 26,
+    minDist: 13,
     maxDist: 85,
     stripes: [0xb8efa0, 0xa3e38a], // palette.json -> biome ground1/ground2
     accent: 0xffe29a, // palette.json -> Farm.hay

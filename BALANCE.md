@@ -92,7 +92,7 @@ Distance = Power × `distPerPower` × meter (GOOD ≈ ×1.35 middle of the band,
 
 | Zone (start) | Easy · GOOD | Easy · MAX | Hard · GOOD | Hard · MAX |
 |---|---|---|---|---|
-| Farm (26 m) | 24 | 16 | 155 | 104 |
+| Farm (13 m) | 12 | 8 | 78 | 52 |
 | Jungle (86 m) | 77 | 52 | 510 | 344 |
 | Toxic (211 m) | 188 | 127 | 1,251 | 844 |
 | Lava (421 m) | 375 | 253 | 2,495 | 1,684 |
@@ -125,8 +125,8 @@ Hard milestones (GOOD, typical run): Farm 5 min, Jungle 15 min, Toxic 26 min, La
 
 | Zone | Distance | Easy: base $/s (Common → Legendary/Mythic) | Hard: base $/s (`zoneIncomeGrowth` 4) |
 |---|---|---|---|
-| Lobby | 0–25 m | 3 · 6 · 15 · 35 | 3 · 6 · 15 · 35 |
-| Farm | 26–85 | 50 · 120 · 260 · 800 | 12 · 29 · 62 · 192 |
+| Lobby | 0–12 m | 3 · 6 · 15 · 35 | 3 · 6 · 15 · 35 |
+| Farm | 13–85 | 50 · 120 · 260 · 800 | 12 · 29 · 62 · 192 |
 | Jungle | 86–210 | 1.2K · 2.8K · 6.5K · 18K | 48 · 112 · 260 · 720 |
 | Toxic | 211–420 | 35K · 80K · 200K · 600K | 192 · 439 · 1.1K · 3.3K |
 | Lava | 421–750 | 1.2M · 3M · 8M · 25M | 768 · 1.9K · 5.1K · 16K |
@@ -184,3 +184,7 @@ Hard price = income of the cheapest animal that food can catch (after `incomeMul
 - **Now:** 1 world unit = 1 m, so the number on screen matches what you see. Zone limits were divided by 12 (Galaxy now starts at 2,831 m) and `distPerPower` too, so the Power needed per zone stays the same. Long throws get a speed effect: the camera widens (FOV up to +16°) and wind lines rush past the food.
 - **Before:** 1 unit = 12 m. An 800 m throw only flew about 67 units, which felt close.
 - **Backup plan (b), not built:** keep the old meter numbers and stretch the world 12× instead (track about 60 km long). Rejected for now: much longer flights, a much longer track to build and render, and far-clip/fog would need rework.
+
+## Map layout (0.12.0)
+
+Lobby is 0–12 m and Farm starts at 13 m. Food is thrown from the new Throwing Zone (z −5..0) and the player can only walk in the courtyard and the Throwing Zone. Coordinates: [docs/map-layout.md](docs/map-layout.md).

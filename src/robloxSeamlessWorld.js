@@ -8,6 +8,16 @@ import { buildZoneCliffs } from './zoneCliffs.js';
 import { ChunkBatcher } from './chunkBatcher.js';
 import { buildGym, buildShop, buildPen, PULLUP } from './courtyardProps.js';
 
+// Layout dunia (1 unit = 1 m, +z = arah lintasan). Pemain hanya bisa berjalan di courtyard + Zona Throwing;
+// lintasan & zona hewan (z ≥ 0) hanya untuk makanan dan kamera.
+export const LAYOUT = {
+  throwZone: { x0: -12, x1: 12, z0: -5, z1: 0, spotZ: -2.5 },   // Zona Throwing (zona 0), lebar = lintasan
+  courtyard: { x0: -55, x1: 55, z0: -95, z1: -5 },             // lantai courtyard (dulu 84 × 65)
+  walk: { x: 53, zBack: -93, zFront: -5, throwX: 11 },          // batas jalan pemain
+  treeRing: 12,                                                // ruang cincin pohon di luar pagar (m)
+  gym: [-32, -28], shop: [32, -28], penGateZ: -45, start: [0, -14],
+};
+
 export class RobloxSeamlessWorld {
   constructor(container) {
     this.container = container;
@@ -69,10 +79,10 @@ export class RobloxSeamlessWorld {
 
     // Dedicated Village/Courtyard Behind the Throw Line (-Z Area)
     this.worldStations = [
-      { id: 'throw', name: 'Throw Line', pos: new THREE.Vector3(0, 0, 10), radius: 7, actionKey: 'SPACE', actionLabel: 'THROW FOOD', desc: 'Press Space or tap to throw' },
+      { id: 'throw', name: 'Throw Line', pos: new THREE.Vector3(0, 0, LAYOUT.throwZone.spotZ), radius: 7, actionKey: 'SPACE', actionLabel: 'THROW FOOD', desc: 'Press Space or tap to throw' },
       { id: 'plot', name: 'Animal Pen', pos: new THREE.Vector3(0, 0, -42), radius: 18, actionKey: 'P', actionLabel: 'MANAGE PEN', desc: 'Equip and view your animals' },
-      { id: 'gym', name: 'Training Grounds', pos: new THREE.Vector3(-24, 0, -22), radius: 8, actionKey: 'E', actionLabel: 'TRAIN PULL-UPS', desc: 'Auto-train your Power' },
-      { id: 'shop', name: 'Shop Booth', pos: new THREE.Vector3(24, 0, -22), radius: 8, actionKey: 'T', actionLabel: 'OPEN SHOP', desc: 'Upgrades, pen slots and selling' },
+      { id: 'gym', name: 'Training Grounds', pos: new THREE.Vector3(LAYOUT.gym[0], 0, LAYOUT.gym[1]), radius: 8, actionKey: 'E', actionLabel: 'TRAIN PULL-UPS', desc: 'Auto-train your Power' },
+      { id: 'shop', name: 'Shop Booth', pos: new THREE.Vector3(LAYOUT.shop[0], 0, LAYOUT.shop[1]), radius: 8, actionKey: 'T', actionLabel: 'OPEN SHOP', desc: 'Upgrades, pen slots and selling' },
     ];
 
     this.throwPoseTimer = 0;
@@ -233,29 +243,34 @@ export class RobloxSeamlessWorld {
   buildCourtyardHub() {
     this.hubGroup = new THREE.Group();
 
+    const C = LAYOUT.courtyard, R = LAYOUT.treeRing;
+    const cw = C.x1 - C.x0, cd = C.z1 - C.z0, cz = (C.z0 + C.z1) / 2;
     const plazaMat = new THREE.MeshLambertMaterial({ color: 0xF2D9A6 });
-    const plazaFloor = new THREE.Mesh(new THREE.BoxGeometry(84, 0.4, 65), plazaMat);
-    plazaFloor.position.set(0, -0.05, -42.5);
+    const plazaFloor = new THREE.Mesh(new THREE.BoxGeometry(cw, 0.4, cd), plazaMat);
+    plazaFloor.position.set(0, -0.05, cz);
     plazaFloor.receiveShadow = true;
 
+    // Rumput di luar pagar = ruang untuk cincin pohon (desain hutan menyusul dari art direction)
     const grassBorderMat = new THREE.MeshLambertMaterial({ color: 0x7AD15A });
-    const grassBorder = new THREE.Mesh(new THREE.BoxGeometry(94, 0.3, 75), grassBorderMat);
-    grassBorder.position.set(0, -0.15, -42.5);
+    const grassBorder = new THREE.Mesh(new THREE.BoxGeometry(cw + R * 2, 0.3, cd + R), grassBorderMat);
+    grassBorder.position.set(0, -0.15, cz - R / 2);
     grassBorder.receiveShadow = true;
 
+    // Latar sementara di belakang cincin pohon (akan diganti latar hutan/siluet)
     const cliffMat = new THREE.MeshLambertMaterial({ color: 0x9C8F84 });
-    const backCliff = new THREE.Mesh(new THREE.BoxGeometry(100, 16, 12), cliffMat);
-    backCliff.position.set(0, 8, -78);
+    const backCliff = new THREE.Mesh(new THREE.BoxGeometry(cw + R * 2 + 20, 16, 12), cliffMat);
+    backCliff.position.set(0, 8, C.z0 - R - 6);
     backCliff.castShadow = true;
     backCliff.receiveShadow = true;
 
+    // Pagar keliling courtyard; sisi depan terbuka hanya selebar Zona Throwing
     const fenceMat = new THREE.MeshLambertMaterial({ color: 0x8B5A2B });
-    const fenceL = new THREE.Mesh(new THREE.BoxGeometry(1.5, 3, 65), fenceMat);
-    fenceL.position.set(-42, 1.5, -42.5);
-    const fenceR = fenceL.clone();
-    fenceR.position.x = 42;
-
-    this.hubGroup.add(plazaFloor, grassBorder, backCliff, fenceL, fenceR);
+    const fence = (w, d, x, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, 3, d), fenceMat); m.position.set(x, 1.5, z); m.castShadow = true; return m; };
+    const T = LAYOUT.throwZone;
+    const sideW = (C.x1 - T.x1);
+    this.hubGroup.add(plazaFloor, grassBorder, backCliff,
+      fence(1.5, cd, C.x0, cz), fence(1.5, cd, C.x1, cz), fence(cw, 1.5, 0, C.z0),
+      fence(sideW, 1.5, C.x0 + sideW / 2, C.z1), fence(sideW, 1.5, C.x1 - sideW / 2, C.z1));
     this.scene.add(this.hubGroup);
   }
 
@@ -336,7 +351,8 @@ export class RobloxSeamlessWorld {
 
   buildCharacter() {
     this.avatar = new THREE.Group();
-    this.avatar.position.copy(this.playerPos);
+    this.avatar.position.set(LAYOUT.start[0], 0, LAYOUT.start[1]); // mulai di courtyard, menghadap Zona Throwing
+    // (dulu: copy dari playerPos = 0,0,0 yang kini ada di tepi Zona Throwing)
 
     this.zookeeper = buildPlayerZookeeper();
     this.avatar.add(this.zookeeper.group);
@@ -349,10 +365,11 @@ export class RobloxSeamlessWorld {
   }
 
   buildInWorldStations() {
-    // 1. Throw Pad (Z = 10)
-    // Garis lempar: Pop Pink (palette core.accent), sedikit bercahaya
-    const pad = new THREE.Mesh(new THREE.BoxGeometry(12, 0.35, 8), new THREE.MeshLambertMaterial({ color: 0xFF3D7F, emissive: 0xFF3D7F, emissiveIntensity: 0.5 }));
-    pad.position.set(0, 0.18, 10);
+    // 1. Zona Throwing (zona 0): di antara courtyard & Lobby, z −5..0, selebar lintasan.
+    // Makanan dilempar dari sini dan tidak pernah mendarat di zona ini. Pop Pink (palette core.accent).
+    const T = LAYOUT.throwZone;
+    const pad = new THREE.Mesh(new THREE.BoxGeometry(T.x1 - T.x0, 0.35, T.z1 - T.z0), new THREE.MeshLambertMaterial({ color: 0xFF3D7F, emissive: 0xFF3D7F, emissiveIntensity: 0.5 }));
+    pad.position.set((T.x0 + T.x1) / 2, 0.18, (T.z0 + T.z1) / 2);
     pad.receiveShadow = true;
     this.scene.add(pad);
 
@@ -370,27 +387,27 @@ export class RobloxSeamlessWorld {
     const cap = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.3, 1.2), outline);
     cap.position.y = 2.9;
     this.padMarker.add(stem, cap);
-    this.padMarker.position.set(0, 7, 10);
+    this.padMarker.position.set(0, 7, LAYOUT.throwZone.spotZ);
     this.padMarker.visible = false;
     this.scene.add(this.padMarker);
 
     // 2. Area latihan pull-up (-24, 0, -22) — courtyardProps.js
     const gym = buildGym();
     this.gymGroup = gym.group;
-    this.gymGroup.position.set(-24, 0, -22);
+    this.gymGroup.position.set(LAYOUT.gym[0], 0, LAYOUT.gym[1]);
     this.gymSweatParticles = gym.sweat;
     this.scene.add(this.gymGroup);
 
     // 3. Toko (24, 0, -22), menghadap +Z
     const shop = buildShop();
     this.shopGroup = shop.group;
-    this.shopGroup.position.set(24, 0, -22);
+    this.shopGroup.position.set(LAYOUT.shop[0], 0, LAYOUT.shop[1]);
     this.shopCoin = shop.coin;
     this.scene.add(this.shopGroup);
 
     // 4. Kandang: gerbang di z = -29, memanjang ke belakang; ukuran ikut slot (setPenSize)
     this.plotGroup = new THREE.Group();
-    this.plotGroup.position.set(0, 0, -29);
+    this.plotGroup.position.set(0, 0, LAYOUT.penGateZ);
     this.plotAnimals = new THREE.Group();
     this.plotGroup.add(this.plotAnimals);
     this.penAnimals = new Map(); // uid -> { mesh, target, wait }
@@ -494,7 +511,7 @@ export class RobloxSeamlessWorld {
       return fit(new THREE.Vector3(0, 0, st.pos.z), w + 4, d + 4, 58);
     }
     // Toko dibidik serong dari arah halaman (bukan dari +Z, di sana tertutup tebing pinggir lintasan)
-    if (id === 'shop') return fit(new THREE.Vector3(24, 4, -22), 16, 12, 38, -38);
+    if (id === 'shop') return fit(new THREE.Vector3(LAYOUT.shop[0], 4, LAYOUT.shop[1]), 16, 12, 38, -38);
     return null;
   }
 
@@ -560,9 +577,9 @@ export class RobloxSeamlessWorld {
     this.caughtAnimal = this.determineCatch(targetZone, foodItem);
 
     const targetZ = Math.min(5000, this.maxDistance); // 1 unit = 1 m
-    this.landingPos.set(0, 0.5, 10 + targetZ);
+    this.landingPos.set(0, 0.5, targetZ); // 1 m = 1 unit: jarak 40 m mendarat di z = 40
 
-    this.avatar.position.set(0, 0, 10);
+    this.avatar.position.set(0, 0, LAYOUT.throwZone.spotZ);
     this.avatar.rotation.y = 0;
     this.throwPoseTimer = 0.45; // pose melempar Zookeeper
 
@@ -782,12 +799,12 @@ export class RobloxSeamlessWorld {
     this.trainTime = 0;
     if (active) {
       // Berdiri di bawah palang, menghadap +Z (arah kamera sinematik mulai)
-      this.avatar.position.set(-24, PULLUP.hangY, -22);
+      this.avatar.position.set(LAYOUT.gym[0], PULLUP.hangY, LAYOUT.gym[1]);
       this.avatar.rotation.y = 0;
       this.releaseKeys();
     } else {
       this.avatar.position.y = 0;
-      this.avatar.position.z = -22 + 2.5; // turun & mundur sedikit dari palang
+      this.avatar.position.z = LAYOUT.gym[1] + 2.5; // turun & mundur sedikit dari palang
       if (this.parts.armR) { this.parts.armR.rotation.set(0, 0, 0); this.parts.armL.rotation.set(0, 0, 0); }
       if (this.parts.legR) { this.parts.legR.rotation.set(0, 0, 0); this.parts.legL.rotation.set(0, 0, 0); }
     }
@@ -870,8 +887,7 @@ export class RobloxSeamlessWorld {
         }
       }
 
-      this.avatar.position.x = Math.max(-50, Math.min(50, this.avatar.position.x));
-      this.avatar.position.z = Math.max(-70, Math.min(5000, this.avatar.position.z));
+      this.clampToWalkArea(this.avatar.position);
     }
 
     // Pose melempar Zookeeper: lengan kanan diayun ke atas sebentar
@@ -886,7 +902,7 @@ export class RobloxSeamlessWorld {
       const p = (this.trainTime % 2.6) / 2.6;
       const ease = (x) => x * x * (3 - 2 * x);
       const lift = p < 0.38 ? ease(p / 0.38) : p < 0.5 ? 1 : p < 0.88 ? 1 - ease((p - 0.5) / 0.38) : 0;
-      this.avatar.position.set(-24, PULLUP.hangY + (PULLUP.topY - PULLUP.hangY) * lift, -22 - 0.12 * (1 - lift));
+      this.avatar.position.set(LAYOUT.gym[0], PULLUP.hangY + (PULLUP.topY - PULLUP.hangY) * lift, LAYOUT.gym[1] - 0.12 * (1 - lift));
       this.avatar.rotation.y = 0;
       // Lengan: lurus ke atas saat menggantung, ditekuk ke depan saat naik (tangan tetap di palang)
       const arm = (0.3 + lift * 0.85) - Math.PI;
@@ -956,11 +972,12 @@ export class RobloxSeamlessWorld {
         this.currentDistance = Math.floor(this.maxDistance * Math.min(1, this.throwProgress));
 
         const targetZ = this.landingPos.z;
-        const currZ = 10 + (targetZ - 10) * this.throwProgress;
+        const z0 = LAYOUT.throwZone.spotZ;
+        const currZ = z0 + (targetZ - z0) * this.throwProgress;
         // tinggi lengkung ikut jarak (lemparan pendek tidak melambung setinggi lemparan jauh)
-        const arcH = Math.max(6, Math.min(45, (targetZ - 10) * 0.3));
+        const arcH = Math.max(6, Math.min(45, (targetZ - z0) * 0.3));
         const arcY = 2 + Math.sin(Math.min(1, this.throwProgress) * Math.PI) * arcH;
-        this.tickSpeedFx(dt, (targetZ - 10) / this.flightDuration, this.throwProgress, currZ, arcY);
+        this.tickSpeedFx(dt, (targetZ - z0) / this.flightDuration, this.throwProgress, currZ, arcY);
 
         this.foodGroup.position.set(0, arcY, currZ);
         this.foodGroup.rotation.x += dt * 8;
@@ -1136,7 +1153,7 @@ export class RobloxSeamlessWorld {
       const t = this.trainTime;
       const ang = Math.sin(t * 0.22) * 1.1;          // menyapu ±63° di depan pemain
       const r = 11 - Math.min(1, t / 6) * 2.5;        // perlahan mendekat (11 → 8.5)
-      const ax = this.avatar.position.x, az = -22;
+      const ax = this.avatar.position.x, az = LAYOUT.gym[1];
       const camPos = new THREE.Vector3(ax + Math.sin(ang) * r, 2.6 + Math.sin(t * 0.3) * 0.6, az + Math.cos(ang) * r);
       this.camera.position.lerp(camPos, dt * (t < 1.5 ? 5 : 2.5)); // cepat turun di awal, lalu pelan
       this.camera.lookAt(ax, 3.2, az);
@@ -1168,15 +1185,24 @@ export class RobloxSeamlessWorld {
     this.detectProximityStation();
   }
 
+  /** Pemain hanya boleh di courtyard + Zona Throwing (tidak bisa masuk lintasan / zona hewan). */
+  clampToWalkArea(p) {
+    const W = LAYOUT.walk;
+    p.z = Math.max(W.zBack, Math.min(LAYOUT.throwZone.z1 - 0.5, p.z));
+    const halfX = p.z > W.zFront ? W.throwX : W.x;   // di depan pagar courtyard hanya selebar Zona Throwing
+    p.x = Math.max(-halfX, Math.min(halfX, p.x));
+  }
+
   detectProximityStation() {
     let closest = null;
     let minDist = Infinity;
     const ap = this.avatar.position;
     for (const st of this.worldStations) {
       const d = ap.distanceTo(st.pos);
-      // Pad lempar: hanya di atas area pink (12 × 8), bukan lingkaran di sekitarnya
+      // Zona Throwing: hanya di atas area pink, bukan lingkaran di sekitarnya
+      const T = LAYOUT.throwZone;
       const inside = st.id === 'throw'
-        ? Math.abs(ap.x - st.pos.x) <= 6.3 && Math.abs(ap.z - st.pos.z) <= 4.3
+        ? ap.x >= T.x0 && ap.x <= T.x1 && ap.z >= T.z0 - 0.3 && ap.z <= T.z1
         : d < st.radius;
       if (inside && d < minDist) {
         minDist = d;
