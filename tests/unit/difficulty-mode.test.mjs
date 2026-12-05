@@ -78,6 +78,7 @@ test('both presets define the same settings, all numbers valid', async () => {
     for (const [k, v] of Object.entries(p)) {
       if (v === null || typeof v === 'string') continue;
       if (Array.isArray(v)) { v.forEach(x => assert.ok(Number.isFinite(x), `${mode}.${k}`)); continue; }
+      if (typeof v === 'object') { Object.values(v).forEach(x => assert.ok(Number.isFinite(x) && x >= 0, `${mode}.${k}`)); continue; }
       assert.equal(typeof v, 'number', `${mode}.${k}`);
       assert.ok(!Number.isNaN(v) && v >= 0, `${mode}.${k} = ${v}`);
     }

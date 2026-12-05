@@ -16,6 +16,14 @@ Format (newest on top):
 
 Use only the sections you need: `Added`, `Changed`, `Fixed`, `Removed`. Bump the version in `package.json` to match the top entry.
 
+## 0.23.0 — 2026-12-05
+### Added
+- Zookeeper skins in the new Skins tab of the Shop: buy Farm Overalls and Jungle Ranger with cash and wear them right away. Six more zone skins (USDC) can be tried on with Preview and open with the next USDC Shop update.
+### Changed
+- The Shop has three tabs: Upgrades, Items and Skins. USDC items sit with the rest, the wallet status shows on every tab, and the Shop remembers your last tab.
+- Softer glow in Toxic, Glow Sea and Galaxy: glowing rocks, track edges and Galaxy stars no longer dazzle.
+- The Mystery Egg is labelled "Mystery" in the Shop.
+
 ## 0.22.0 — 2026-12-05
 ### Added
 - Battle Arena (Battle button, V, or Menu → Battle): pick up to 3 animals from your Pen and fight another player's team. The server finds an opponent with a similar trophy count and the fight plays out by itself.

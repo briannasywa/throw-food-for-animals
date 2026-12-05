@@ -12,6 +12,7 @@ test('buying Magic Food spends cash and shows a notice', async ({ page }) => {
 
   const cost = await page.evaluate(() => window.__zt.state.magicFoodCost(1));
   expect(cost).toBeGreaterThan(0);
+  await page.locator('#shop-tab-items').click();
   await page.locator('#btn-buy-magic-1').click();
 
   const notice = page.locator('#zt-notice');
@@ -33,6 +34,7 @@ test('not enough cash: the notice says so and nothing is bought', async ({ page 
   await teleportTo(page, SHOP, 'shop');
   await page.keyboard.press('t');
   await expect(page.locator('#modal-shop')).toBeVisible();
+  await page.locator('#shop-tab-items').click();
   await page.locator('#btn-buy-magic-5').click();
   await expect(page.locator('#zt-notice')).toContainText('NOT ENOUGH CASH');
   expect(await page.evaluate(() => window.__zt.state.magicFoodBuff)).toBe(0);

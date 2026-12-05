@@ -179,3 +179,40 @@ describe('sanitizeSaveData (old browser-written saves)', () => {
     assert.ok(FOOD_TIERS.length > 1);
   });
 });
+
+describe('skins', () => {
+  test('buySkin: cash skins only, price from the game, owned and worn afterwards', () => {
+    const s = newState();
+    const cost = s.skinCost('farm_overalls');
+    s.money = cost - 1;
+    rejects(() => runAction(s, 'buySkin', { id: 'farm_overalls' }, ctx()), 'no_cash');
+    s.money = cost + 3;
+    const r = runAction(s, 'buySkin', { id: 'farm_overalls', cost: 1 }, ctx());
+    assert.equal(r.cost, cost);
+    assert.equal(s.money, 3);
+    assert.equal(s.equippedSkin, 'farm_overalls');
+    rejects(() => runAction(s, 'buySkin', { id: 'farm_overalls' }, ctx()), 'max');
+    s.money = 1e15;
+    rejects(() => runAction(s, 'buySkin', { id: 'galaxy_astronaut' }, ctx()), 'skin_locked');
+    rejects(() => runAction(s, 'buySkin', { id: 'dragon_suit' }, ctx()), 'bad_params');
+    rejects(() => runAction(s, 'buySkin', { id: { toString: () => 'farm_overalls' } }, ctx()), 'bad_params');
+  });
+
+  test('equipSkin: only owned skins', () => {
+    const s = newState();
+    rejects(() => runAction(s, 'equipSkin', { id: 'jungle_ranger' }, ctx()), 'skin_locked');
+    rejects(() => runAction(s, 'equipSkin', { id: 'nope' }, ctx()), 'bad_params');
+    s.ownedSkins.push('jungle_ranger');
+    runAction(s, 'equipSkin', { id: 'jungle_ranger' }, ctx());
+    assert.equal(s.equippedSkin, 'jungle_ranger');
+  });
+
+  test('old saves keep free and cash skins; USDC skins (not sold yet) and junk are dropped', () => {
+    const out = sanitizeSaveData({ ownedSkins: ['farm_overalls', 'galaxy_astronaut', 'nope'], equippedSkin: 'galaxy_astronaut' }, T0);
+    assert.deepEqual(out.ownedSkins, ['classic', 'farm_overalls']);
+    assert.equal(out.equippedSkin, 'classic');
+    const bad = sanitizeSaveData({ ownedSkins: 'farm_overalls', equippedSkin: 5 }, T0);
+    assert.deepEqual(bad.ownedSkins, ['classic']);
+    assert.equal(bad.equippedSkin, 'classic');
+  });
+});

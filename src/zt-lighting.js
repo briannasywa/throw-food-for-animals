@@ -87,7 +87,7 @@ function createSkyDome() {
           vec3 cell = floor(d * 160.0);                    // bintang kotak kecil (voxel)
           float s = step(0.9965, hash(cell));
           float tw = 0.6 + 0.4 * hash(cell + 7.0);
-          c = mix(c, vec3(2.2, 2.1, 1.6) * tw, s * stars * smoothstep(0.06, 0.25, d.y)); // > 1: ikut bloom di PC
+          c = mix(c, vec3(1.45, 1.4, 1.1) * tw, s * stars * smoothstep(0.06, 0.25, d.y)); // > 1: ikut bloom di PC
         }
         gl_FragColor = vec4(c, 1.0);
         #include <colorspace_fragment>
@@ -299,13 +299,14 @@ export function setupLighting({ renderer, scene, preset = 'sunnyDay', quality = 
    * Kabut & langit per zona (zoneAtmosphere.js): warna kabut = kaki langit, langit atas, bintang, dan jarak kabut
    * (desktop; dikali view scale di sini). Mengubah kabut di tempat, far clip ikut kalau jaraknya berubah.
    */
-  function setAtmosphere({ fog, sky: top, stars = 0, near, far }) {
+  function setAtmosphere({ fog, sky: top, stars = 0, near, far, bloom = 1 }) {
     scene.fog.color.copy(fog);
     baseBackground.copy(fog); // cadangan di balik kubah langit (di-grade seperti langit tim)
     applyBackground();
     sky.uniforms.horizonColor.value.copy(fog);
     sky.uniforms.topColor.value.copy(top);
     sky.uniforms.stars.value = stars;
+    if (api.bloomPass && current) api.bloomPass.strength = PRESETS[current].bloom.strength * bloom; // per zona (zoneAtmosphere)
     if (near != null) scene.fog.near = near * viewScale;
     if (far != null) {
       scene.fog.far = far * viewScale;

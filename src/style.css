@@ -170,7 +170,7 @@ body { font-family: var(--zt-font-ui, 'Fredoka', sans-serif); font-weight: 600; 
 .zt-confirm { width: min(420px, 92vw); text-align: center; }
 .zt-confirm__text { font-size: 15px; margin: 6px 0 14px; }
 
-/* ---------- Gacha CS2 Style Spinner ---------- */
+/* ---------- Mystery Egg roulette ---------- */
 .zt-gacha-overlay {
   position: fixed; inset: 0; background: rgba(15, 23, 42, 0.92); z-index: 80;
   display: flex; flex-direction: column; align-items: center; justify-content: center;
@@ -591,6 +591,36 @@ html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
 /* Index: bonus halaman lengkap */
 .zt-indexbonus { display: flex; justify-content: center; text-align: center; }
 .zt-indexbonus__done { font-family: var(--zt-font-title); font-size: 13px; color: var(--zt-good-d); }
+
+/* ---------- Shop: 3 tab (Upgrades / Items / Skins) ---------- */
+.zt-shop__top { position: sticky; top: 0; z-index: 2; display: flex; flex-direction: column; gap: 6px; padding-bottom: 6px; background: var(--zt-panel); }
+.zt-shop__tabs { display: flex; width: 100%; }
+.zt-shop__tabs .zt-seg__btn { flex: 1 1 0; min-width: 0; padding: 8px 6px 10px; }
+.zt-shop__wallet { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 0 2px; }
+.zt-shop__wallet .zt-row__desc { font-size: 12px; }
+.zt-shop__panel { display: flex; flex-direction: column; gap: 10px; }
+.zt-shop__panel .flex { flex-wrap: wrap; } /* tombol Magic Food turun baris di HP, tidak terpotong */
+.zt-shop__foot { display: flex; flex-direction: column; gap: 2px; padding: 0 4px; }
+.zt-shop__foot .zt-web3__note { font-size: 11px; }
+.zt-shop__foot a { color: var(--zt-primary-d); font-weight: 700; text-decoration: underline; }
+.zt-root.is-touch .zt-shop__tabs .zt-seg__btn { font-size: 14px; min-height: 44px; }
+
+/* Kartu skin: thumbnail voxel, nama, zona, harga + Buy / Equip */
+.zt-skins { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.zt-skin { display: flex; flex-direction: column; align-items: stretch; gap: 6px; padding: 8px; background: var(--zt-white);
+  border: var(--zt-border) solid var(--zt-ink); border-radius: var(--zt-radius-lg); box-shadow: 0 3px 0 var(--zt-ink); }
+.zt-skin.is-on { background: #FFE3EE; border-color: var(--zt-accent-d); box-shadow: 0 3px 0 var(--zt-accent-d); }
+.zt-skin__img { width: 100%; aspect-ratio: 1; border: 2px solid var(--zt-ink); border-radius: var(--zt-radius);
+  background: linear-gradient(180deg, #CFEAFF, #EAF6FF); object-fit: contain; image-rendering: auto; }
+.zt-skin__name { font-size: 14px; line-height: 1.1; color: var(--zt-ink); }
+.zt-skin__zone { display: flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 700; color: #5E6B78; }
+.zt-skin__zone i { width: 9px; height: 9px; border: 1px solid var(--zt-ink); border-radius: 2px; }
+.zt-skin__actions { display: flex; gap: 6px; margin-top: auto; }
+.zt-skin__actions .zt-btn { flex: 1 1 0; min-width: 0; font-size: 13px; padding-left: 4px; padding-right: 4px; }
+.zt-skin__actions { flex-wrap: wrap; }
+.zt-skin__soon { flex-basis: 100% !important; font-size: 12px !important; line-height: 1.1; display: flex; flex-direction: column; align-items: center; }
+.zt-skin__price { font-size: 11px; opacity: .85; }
+.zt-root.is-touch .zt-skins { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
 /* ---------- Battle Arena (0.22.0) ---------- */
 .zt-battle { display: flex; flex-direction: column; gap: 12px; }

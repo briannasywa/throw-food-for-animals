@@ -7,7 +7,7 @@
 // Aturan validasi: parameter dari browser TIDAK dipercaya. Hewan, harga, peluang, dan waktu selalu dihitung di sini.
 
 import { D } from './difficulty.js';
-import { ZONES, FOOD_TIERS, MUTATION_DATA } from './gameData.js';
+import { ZONES, FOOD_TIERS, MUTATION_DATA, SKINS } from './gameData.js';
 import { GameState, ACHIEVEMENTS, todayKey } from './gameState.js';
 import {
   TEAM_SIZE, ENERGY_PER_DAY, CHAMPION_WINS, RECENT_OPPONENTS, fighterOf, fighterScore, simulateBattle, trophyChange,
@@ -215,6 +215,27 @@ const ACTIONS = {
     s.money -= cost;
     s.addMagicFood(qty);
     return { qty, cost };
+  },
+
+  // Skin Zookeeper: hanya skin cash yang bisa dibeli (harga dari gameState.skinCost). Skin USDC belum dijual:
+  // kontrak ZooTossShop sekarang belum bisa menambah item.
+  buySkin(s, p) {
+    const id = typeof p.id === 'string' ? p.id : '';
+    const skin = SKINS.find(k => k.id === id);
+    if (!skin) throw new ActionError('bad_params');
+    if (s.ownedSkins.includes(id)) throw new ActionError('max');
+    const cost = s.skinCost(id);
+    if (cost === null) throw new ActionError('skin_locked');
+    if (s.money < cost) throw new ActionError('no_cash', String(cost));
+    s.buySkin(id);
+    return { id, cost };
+  },
+
+  equipSkin(s, p) {
+    const id = typeof p.id === 'string' ? p.id : '';
+    if (!SKINS.some(k => k.id === id)) throw new ActionError('bad_params');
+    if (!s.equipSkin(id)) throw new ActionError('skin_locked');
+    return { id };
   },
 
   buyPower(s, p) {
@@ -512,6 +533,10 @@ export function sanitizeSaveData(raw, now = Date.now()) {
   s.achievements = s.achievements.filter(id => reached.has(id) && ACHIEVEMENTS.some(a => a.id === id));
 
   s.nickname = typeof s.nickname === 'string' && NICK_RE.test(s.nickname.trim()) ? s.nickname.trim() : '';
+
+  // Skin: belum ada skin USDC yang bisa dibeli, jadi save lama hanya boleh punya skin gratis & cash
+  s.ownedSkins = s.ownedSkins.filter(id => SKINS.find(k => k.id === id)?.unlock !== 'usdc');
+  if (!s.ownedSkins.includes(s.equippedSkin)) s.equippedSkin = 'classic';
 
   // Battle: angka dalam batas, tim & kemenangan hanya untuk hewan yang ada, NFT hanya untuk hewan yang ada
   const b = d.battle && typeof d.battle === 'object' ? d.battle : {};

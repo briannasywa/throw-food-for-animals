@@ -3,17 +3,19 @@
 // ChunkBatcher (chunkBatcher.js) yang menggabungkannya per potongan 100 unit supaya bisa di-cull oleh far clip.
 
 // rock = badan tebing, dark = teras paling belakang, cap = lapisan atas, band = garis lapisan batu,
-// deco = jenis hiasan di atas teras, glow = warna hiasan yang berpendar (bloom)
+// deco = jenis hiasan di atas teras, glow = warna hiasan yang berpendar (bloom), glowStrength = kekuatan pendar
+// hiasan (glowPower = 1 + ini, default 0.7), trackGlow = kekuatan pendar curb lintasan (default 1.6).
+// Toxic, Glow Sea & Galaxy diredupkan ±35% (revisi AD 0.20.0: terlalu silau)
 const THEMES = {
   lobby:     { rock: '#9C8F84', dark: '#7A6F66', cap: '#7AD15A', band: '#B3A699', deco: 'tree', leaf: '#3CCB5A', trunk: '#8B5A2B', heightMul: 0.85 },
   farm:      { rock: '#B3A08A', dark: '#93806C', cap: '#A3E38A', band: '#FFE29A', deco: 'hay', leaf: '#8EE06A', trunk: '#8B5A2B', heightMul: 0.7 },
   jungle:    { rock: '#7A6F66', dark: '#5E5650', cap: '#13703A', band: '#2FA84F', deco: 'jungle', leaf: '#13703A', trunk: '#6B4423', flower: '#FF9A3D', heightMul: 1.15 },
-  toxic:     { rock: '#5B4A6B', dark: '#3A2F4F', cap: '#2C2340', band: '#4A3B5C', deco: 'slime', glow: '#8CFF3A', glowStrength: 0.35, trunk: '#5B4A6B', heightMul: 1.0 },
+  toxic:     { rock: '#5B4A6B', dark: '#3A2F4F', cap: '#2C2340', band: '#4A3B5C', deco: 'slime', glow: '#8CFF3A', glowStrength: 0.35, trackGlow: 1.4, trunk: '#5B4A6B', heightMul: 1.0 },
   lava:      { rock: '#3B2A2A', dark: '#2A1D1D', cap: '#4A3434', band: '#2A1D1D', deco: 'lava', glow: '#FF5A1F', ember: '#FFB33A', heightMul: 1.35 },
-  glow_sea:  { rock: '#1F3A6B', dark: '#17305A', cap: '#2A4A80', band: '#17305A', deco: 'coral', glow: '#3FF0FF', coral: '#FF5FD2', heightMul: 1.0 },
+  glow_sea:  { rock: '#1F3A6B', dark: '#17305A', cap: '#2A4A80', band: '#17305A', deco: 'coral', glow: '#3FF0FF', glowStrength: 0.55, trackGlow: 1.55, coral: '#FF5FD2', heightMul: 1.0 },
   christmas: { rock: '#9C8F84', dark: '#7A6F66', cap: '#F2E6D8', band: '#E3D2C0', deco: 'pine', leaf: '#1E8C4E', trunk: '#8B5A2B', candy: '#E8384F', heightMul: 0.95 },
   frost:     { rock: '#7FD3FF', dark: '#5FB5E6', cap: '#F2F7FF', band: '#A9DDF7', deco: 'ice', ice: '#CFEFFF', heightMul: 1.25 },
-  galaxy:    { rock: '#2A1B4F', dark: '#1E1440', cap: '#3A2A66', band: '#B57BFF', deco: 'crystal', glow: '#FFF27A', nebula: '#B57BFF', heightMul: 1.5 },
+  galaxy:    { rock: '#2A1B4F', dark: '#1E1440', cap: '#3A2A66', band: '#B57BFF', deco: 'crystal', glow: '#FFF27A', glowStrength: 0.3, trackGlow: 1.3, nebula: '#B57BFF', heightMul: 1.5 },
 };
 
 // Teras: jarak dari tengah lintasan, lebar, langkah blok sepanjang Z, tinggi min–maks.
