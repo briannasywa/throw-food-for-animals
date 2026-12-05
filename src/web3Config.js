@@ -21,8 +21,9 @@ export const BASE_SEPOLIA_CONFIG = {
 // Official Circle USDC Contract on Base Sepolia
 export const USDC_CONTRACT_ADDRESS = '0x036CbD53842c5426634e7929541eC2318f3dCF7e';
 
-// Deployed ZooTossShop Contract on Base Sepolia (Valid Checksum)
-export const SHOP_CONTRACT_ADDRESS = '0x4f8bE5164D2Fe26a9Bf71d53f66d467d3e236f6D';
+// ZooTossShop di Base Sepolia (di-deploy 2026-12-05 dari contracts commit f968c06; owner 0x7373…33B3).
+// Alamat lama 0x4f8b…6f6D tidak pernah berisi kontrak, karena itu semua pembelian dulu gagal.
+export const SHOP_CONTRACT_ADDRESS = '0xC534030255AD3EB0b57f4c3A8894721248b7dd89';
 
 // Label harga sebelum wallet terhubung. Harga yang dipakai saat membeli selalu dibaca dari kontrak (items(id)),
 // jadi tetap benar kalau owner mengubahnya lewat setItemPrice.
