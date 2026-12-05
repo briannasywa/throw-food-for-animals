@@ -37,9 +37,10 @@ const rnd = (n) => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return 
  * @param batcher ChunkBatcher bersama untuk seluruh lintasan
  * @param lite  mode ringan (HP / perangkat lemah): tanpa teras ke-3 dan tanpa detail kecil.
  *              Teras 4 tetap dibuat: kotak besar yang murah, dan dialah yang menutup void.
- * @param innerAt (opsional) z → geser x teras (negatif = lebih dekat ke tengah), untuk Lobby yang lintasannya masih menyempit
+ * @param wallSteps zona pertama (Lobby): blok pertama teras 3 & 4 turun bertangga ke arah courtyard,
+ *              supaya ujung tembok tidak berupa bidang rata yang menghadap courtyard (revisi AD 0.16.0)
  */
-export function buildZoneCliffs(batcher, zone, startZ, endZ, { lite = false, innerAt = null } = {}) {
+export function buildZoneCliffs(batcher, zone, startZ, endZ, { lite = false, wallSteps = false } = {}) {
   const t = THEMES[zone.id] || THEMES.lobby;
   const COLORS = {
     rock: t.rock, dark: t.dark, cap: t.cap, band: t.band,
@@ -69,11 +70,22 @@ export function buildZoneCliffs(batcher, zone, startZ, endZ, { lite = false, inn
         if (tier.wall) h = Math.min(WALL_MAX_H, h);
         const jx = (rnd(k + 0.5) - 0.5) * 2;           // tepi teras sedikit maju-mundur, tidak lurus
         const w = tier.width + Math.abs(jx);
-        const inner = tier.inner + (innerAt ? innerAt(zc) : 0);
+        const inner = tier.inner;
         const xc = side * (inner + jx + w / 2);
         const rock = ti >= 2 ? 'dark' : 'rock';
 
         const layer = tier.wall ? 'wall' : 'solid';
+        if (wallSteps && ti >= 2 && i === 0) {
+          // anak tangga: makin dekat ke courtyard makin rendah (tinggi relatif terhadap blok ini)
+          const fr = tier.wall ? [0.3, 0.5, 0.7, 0.88] : [0.5, 0.8];
+          const sd = d / fr.length;
+          fr.forEach((f, j) => {
+            const hh = h * f, zz = z0 + sd * (j + 0.5);
+            box(rock, w, hh, sd, xc, hh / 2, zz, layer);
+            box('cap', w + 0.6, 1.2, sd + 0.2, xc, hh + 0.6, zz, layer);
+          });
+          continue;
+        }
         box(rock, w, h, d, xc, h / 2, zc, layer);
         // lapisan atas (rumput/salju/kerak) sedikit lebih lebar → terlihat seperti tepi voxel
         box('cap', w + 0.6, 1.2, d + 0.2, xc, h + 0.6, zc, layer);

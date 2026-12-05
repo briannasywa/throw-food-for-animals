@@ -123,9 +123,11 @@ function silhouettePlane(length, step, tops, color, toWorld) {
  * @param opts.ring      lebar strip rumput di luar pagar (12 m)
  * @param opts.opening   lebar bukaan depan ke Zona Throwing (24 m)
  * @param opts.lite      mode HP: lapis tengah dikurangi setengah, siluet tetap
+ * @param opts.trackForestZ     hutan di luar tembok tebing diteruskan sampai z ini
+ * @param opts.silhouetteFrontZ siluet kiri-kanan memanjang sampai z ini
  * @returns {{ group: THREE.Group, counts: { near: number, mid: number } }}
  */
-export function buildCourtyardForest(scene, { courtyard: C, ring = 12, opening = 24, lite = false }) {
+export function buildCourtyardForest(scene, { courtyard: C, ring = 12, opening = 24, lite = false, trackForestZ = 200, silhouetteFrontZ = 420 }) {
   const group = new THREE.Group();
   group.name = 'courtyard-forest';
   const cx = 0, cz = (C.z0 + C.z1) / 2;
@@ -209,6 +211,42 @@ export function buildCourtyardForest(scene, { courtyard: C, ring = 12, opening =
       tryMid(x, z);
     }
   }
+  // ---- Revisi AD 0.16.0: hutan diteruskan di luar tembok tebing sepanjang lintasan (Lobby–awal Jungle) ----
+  // Tembok teras 4 berakhir di x ±91; di luarnya dulu hanya tanah zona polos seperti lorong sampai kaki langit.
+  const WALL_OUT = 91;
+  const SIDE_X0 = WALL_OUT + 5, SIDE_X1 = WALL_OUT + 60, SIDE_Z1 = trackForestZ, SIDE_SP = 21;
+  for (const side of [-1, 1]) {
+    for (let gz = front + 3; gz <= SIDE_Z1; gz += SIDE_SP) {
+      for (let gx = SIDE_X0; gx <= SIDE_X1; gx += SIDE_SP) {
+        const k = gx * 3.1 + gz * 5.3 + side * 77;
+        tryMid(side * (gx + rnd(k) * SIDE_SP * 0.5), gz + (rnd(k + 0.7) - 0.5) * SIDE_SP * 0.6);
+      }
+    }
+  }
+  // rumpun pohon tinggi di sudut depan, di depan ujung tembok yang bertangga (hutan menyambung ke tebing)
+  for (const side of [-1, 1]) {
+    for (const [x, z] of along([side * (C.x1 + 15), front + 2.5], [side * (WALL_OUT + 6), front + 2.5], 8.5, 700 + side, 1.5)) {
+      const k = midSeed++;
+      const h = 19 + rnd(k * 2.9) * 5;
+      const lw = 9 + rnd(k * 3.7) * 2.5;
+      const trunkH = h * 0.36;
+      midGeos.push(coloredBox(COL.trunk, 2, trunkH, 2, x, trunkH / 2, z));
+      midGeos.push(coloredBox(COL.midLeaf[k % 2], lw, h - trunkH + 1, lw, x, trunkH + (h - trunkH + 1) / 2 - 1, z));
+    }
+  }
+  // lantai hutan di luar tembok, sedikit di atas tanah zona (yang tetap 900 m untuk kamera terbang)
+  const sideFloors = [-1, 1].map(side => {
+    const w = 450 - (WALL_OUT - 2);
+    const g = new THREE.PlaneGeometry(w, SIDE_Z1 + 60 - front);
+    g.rotateX(-Math.PI / 2);
+    g.translate(side * (WALL_OUT - 2 + w / 2), -0.02, (front + SIDE_Z1 + 60) / 2);
+    return g;
+  });
+  const sideFloor = new THREE.Mesh(mergeGeometries(sideFloors), floor.material);
+  sideFloors.forEach(g => g.dispose());
+  sideFloor.receiveShadow = true;
+  group.add(sideFloor);
+
   const midMesh = new THREE.Mesh(mergeGeometries(midGeos), new THREE.MeshLambertMaterial({ vertexColors: true }));
   midGeos.forEach(g => g.dispose());
   midMesh.name = 'forest-mid';
@@ -226,7 +264,7 @@ export function buildCourtyardForest(scene, { courtyard: C, ring = 12, opening =
   LAYERS.forEach((L, li) => {
     const color = COL.silhouette[li];
     const zBack = cz - L.r;
-    const zFront = cz + L.r * 1.2;      // sisi kiri-kanan memanjang ke depan, ikut membingkai lintasan
+    const zFront = silhouetteFrontZ;    // sisi kiri-kanan memanjang jauh ke depan, ikut membingkai lintasan (tidak ada ujung yang terlihat)
     const back = silhouetteProfile(2 * L.r, L.step, L.hMin, L.hMax, 11 + li * 5);
     silGeos.push(silhouettePlane(2 * L.r, L.step, back, color, (u, y) => [cx - L.r + u, y, zBack]));
     for (const side of [-1, 1]) {

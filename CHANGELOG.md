@@ -21,7 +21,10 @@ Use only the sections you need: `Added`, `Changed`, `Fixed`, `Removed`. Bump the
 - The courtyard now sits in a forest: dense voxel trees right outside the fence, taller trees behind them and soft forest hills in the distance. The forest opens up in front, where the track leads out.
 - Each zone has its own sky and mist while your food flies through it (green mist in the Jungle, red haze over Lava, a starry purple sky in Galaxy). Back in the courtyard it is a sunny day again.
 ### Changed
-- The track is wider (36 m) after the Lobby, and tall cliff walls line every zone, so there is no empty sky beside the track on long throws.
+- The track is wider (36 m) from the Lobby on, and tall cliff walls line every zone, so there is no empty sky beside the track on long throws. Where the walls meet the courtyard they step down into the forest.
+- The Lobby is longer: 0–30 m. Farm now starts at 31 m and every zone after it moved 18 m further out (Galaxy 2,849–5,018 m). Reaching the Farm takes more Power than before.
+### Fixed
+- A thin see-through line between the Lobby and the Farm track.
 ### Removed
 - The temporary rock wall behind the courtyard.
 

@@ -90,16 +90,18 @@ Every zone has two foods. Food is bought once and used forever.
 
 Distance = Power × `distPerPower` × meter (GOOD ≈ ×1.35 middle of the band, MAX = ×2.0), with no wind.
 
+**0.16.0:** Lobby became 0–30 m and every later zone moved +18 m (Art Director). The Power numbers below were scaled by the new start distance (not re-simulated). Farm now needs about 2.4× the Power it needed before; far zones barely change (Galaxy +0.6%).
+
 | Zone (start) | Easy · GOOD | Easy · MAX | Hard · GOOD | Hard · MAX |
 |---|---|---|---|---|
-| Farm (13 m) | 12 | 8 | 78 | 52 |
-| Jungle (86 m) | 77 | 52 | 510 | 344 |
-| Toxic (211 m) | 188 | 127 | 1,251 | 844 |
-| Lava (421 m) | 375 | 253 | 2,495 | 1,684 |
-| Glow Sea (751 m) | 668 | 451 | 4,451 | 3,004 |
-| Christmas (1,251 m) | 1,112 | 751 | 7,414 | 5,004 |
-| Frost (1,921 m) | 1,708 | 1,153 | 11,384 | 7,684 |
-| Galaxy (2,831 m) | 2,517 | 1,699 | 16,777 | 11,324 |
+| Farm (31 m) | 29 | 19 | 186 | 124 |
+| Jungle (104 m) | 93 | 63 | 617 | 416 |
+| Toxic (229 m) | 204 | 138 | 1,358 | 916 |
+| Lava (439 m) | 391 | 264 | 2,602 | 1,756 |
+| Glow Sea (769 m) | 684 | 462 | 4,558 | 3,076 |
+| Christmas (1,269 m) | 1,128 | 762 | 7,521 | 5,076 |
+| Frost (1,939 m) | 1,724 | 1,164 | 11,491 | 7,756 |
+| Galaxy (2,849 m) | 2,533 | 1,710 | 16,884 | 11,396 |
 
 Pull-up Power per second by level (before rebirth and pet bonus):
 
@@ -125,15 +127,15 @@ Hard milestones (GOOD, typical run): Farm 5 min, Jungle 15 min, Toxic 26 min, La
 
 | Zone | Distance | Easy: base $/s (Common → Legendary/Mythic) | Hard: base $/s (`zoneIncomeGrowth` 4) |
 |---|---|---|---|
-| Lobby | 0–12 m | 3 · 6 · 15 · 35 | 3 · 6 · 15 · 35 |
-| Farm | 13–85 | 50 · 120 · 260 · 800 | 12 · 29 · 62 · 192 |
-| Jungle | 86–210 | 1.2K · 2.8K · 6.5K · 18K | 48 · 112 · 260 · 720 |
-| Toxic | 211–420 | 35K · 80K · 200K · 600K | 192 · 439 · 1.1K · 3.3K |
-| Lava | 421–750 | 1.2M · 3M · 8M · 25M | 768 · 1.9K · 5.1K · 16K |
-| Glow Sea | 751–1,250 | 45M · 120M · 300M · 900M | 3.1K · 8.2K · 20K · 61K |
-| Christmas | 1,251–1,920 | 1.5B · 4B · 10B · 30B | 12K · 33K · 82K · 246K |
-| Frost | 1,921–2,830 | 50B · 140B · 400B · 1.2T | 49K · 138K · 393K · 1.2M |
-| Galaxy | 2,831–5,000 | 5T · 15T · 50T · 200T (Mythic) | 197K · 590K · 2M · 7.9M (Mythic) |
+| Lobby | 0–30 m | 3 · 6 · 15 · 35 | 3 · 6 · 15 · 35 |
+| Farm | 31–103 | 50 · 120 · 260 · 800 | 12 · 29 · 62 · 192 |
+| Jungle | 104–228 | 1.2K · 2.8K · 6.5K · 18K | 48 · 112 · 260 · 720 |
+| Toxic | 229–438 | 35K · 80K · 200K · 600K | 192 · 439 · 1.1K · 3.3K |
+| Lava | 439–768 | 1.2M · 3M · 8M · 25M | 768 · 1.9K · 5.1K · 16K |
+| Glow Sea | 769–1,268 | 45M · 120M · 300M · 900M | 3.1K · 8.2K · 20K · 61K |
+| Christmas | 1,269–1,938 | 1.5B · 4B · 10B · 30B | 12K · 33K · 82K · 246K |
+| Frost | 1,939–2,848 | 50B · 140B · 400B · 1.2T | 49K · 138K · 393K · 1.2M |
+| Galaxy | 2,849–5,018 | 5T · 15T · 50T · 200T (Mythic) | 197K · 590K · 2M · 7.9M (Mythic) |
 
 Catch weights per rarity: 45/30/18/7 in most zones (Lobby 50/35/12/3, Galaxy 40/35/18/7).
 
@@ -185,6 +187,6 @@ Hard price = income of the cheapest animal that food can catch (after `incomeMul
 - **Before:** 1 unit = 12 m. An 800 m throw only flew about 67 units, which felt close.
 - **Backup plan (b), not built:** keep the old meter numbers and stretch the world 12× instead (track about 60 km long). Rejected for now: much longer flights, a much longer track to build and render, and far-clip/fog would need rework.
 
-## Map layout (0.12.0)
+## Map layout (0.12.0, updated 0.16.0)
 
-Lobby is 0–12 m and Farm starts at 13 m. Food is thrown from the new Throwing Zone (z −5..0) and the player can only walk in the courtyard and the Throwing Zone. Coordinates: [docs/map-layout.md](docs/map-layout.md).
+Lobby is 0–30 m and Farm starts at 31 m (0.12.0: 0–12 / 13 m). Food is thrown from the new Throwing Zone (z −5..0) and the player can only walk in the courtyard and the Throwing Zone. Coordinates: [docs/map-layout.md](docs/map-layout.md).

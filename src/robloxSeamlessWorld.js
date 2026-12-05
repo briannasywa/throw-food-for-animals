@@ -17,10 +17,10 @@ export const LAYOUT = {
   courtyard: { x0: -55, x1: 55, z0: -95, z1: -5 },             // lantai courtyard (dulu 84 × 65)
   walk: { x: 53, zBack: -93, zFront: -5, throwX: 11 },          // batas jalan pemain
   treeRing: 12,                                                // ruang cincin pohon di luar pagar (m)
-  nearThrow: 85,                                               // ≤ 85 m (Lobby & Farm) = lemparan dekat: kamera tetap di belakang pemain
-  // environment-spec v1 §2.2: lintasan 36 m setelah Lobby. Zona Throwing & bukaan pagar tetap 24 m,
-  // jadi lintasan melebar miring sepanjang Lobby (z 0..12).
-  track: { width: 36, startWidth: 24, taperZ0: 0, taperZ1: 12, groundWidth: 900 },
+  nearThrow: 103,                                              // ≤ 103 m (Lobby & Farm, 0.16.0) = lemparan dekat: kamera tetap di belakang pemain
+  // environment-spec v1 §2.2 + revisi AD: lintasan 36 m mulai dari Lobby (persegi panjang, 0–30 m).
+  // Zona Throwing & bukaan pagar tetap 24 m, jadi di z = 0 ada anak tangga 6 m kiri-kanan.
+  track: { width: 36, groundWidth: 900 },
   gym: [-32, -28], shop: [32, -28], penGateZ: -45, start: [0, -14],
 };
 
@@ -285,18 +285,13 @@ export class RobloxSeamlessWorld {
     // supaya hanya potongan di dalam far clip yang digambar.
     const batcher = new ChunkBatcher(100);
     const lite = this.lighting.quality === 'low';
-    // Transisi Lobby: t = 0 di z 0 (lebar 24, menyambung Zona Throwing) → 1 di z 12 (lebar 36)
-    const taperT = (z) => THREE.MathUtils.clamp((z - TR.taperZ0) / (TR.taperZ1 - TR.taperZ0), 0, 1);
-    const shrink = (TR.width - TR.startWidth) / 2;                       // 6 m per sisi
-    const scaleWarp = (x, z) => x * THREE.MathUtils.lerp(TR.startWidth / TR.width, 1, taperT(z)); // garis lintasan
-    const shiftWarp = (x, z) => x - Math.sign(x) * shrink * (1 - taperT(z));                       // curb & tebing
 
-    ZONES.forEach((zone) => {
+    ZONES.forEach((zone, zi) => {
       const startZ = Math.max(0, zone.minDist);
-      const endZ = zone.maxDist;
+      // sampai awal zona berikutnya (data zona punya celah 1 m, mis. Lobby 30 / Farm 31) supaya tidak ada garis tembus
+      const endZ = ZONES[zi + 1] ? ZONES[zi + 1].minDist : zone.maxDist;
       const lengthZ = endZ - startZ;
       const centerZ = startZ + lengthZ / 2;
-      const tapered = startZ < TR.taperZ1;
 
       // 1. Tanah dasar 900 m, warna dark tebing zona (spec §2.3); satu bidang per zona, zona jauh di-cull far clip
       const ground = new THREE.Mesh(new THREE.PlaneGeometry(TR.groundWidth, lengthZ), new THREE.MeshLambertMaterial({ color: cliffTheme(zone.id).dark }));
@@ -309,17 +304,17 @@ export class RobloxSeamlessWorld {
       const numStripes = Math.round(trackWidth / stripeWidth);
       for (let s = 0; s < numStripes; s++) {
         batcher.longBox('track', zone.stripes[s % 2], stripeWidth, 0.35,
-          -trackWidth / 2 + stripeWidth / 2 + s * stripeWidth, 0.15, startZ, endZ, 1, tapered ? scaleWarp : null);
+          -trackWidth / 2 + stripeWidth / 2 + s * stripeWidth, 0.15, startZ, endZ);
       }
 
       // 3. Curb aksen (palette.json); aksen bercahaya (Toxic, Lava, Glow Sea, Galaxy) masuk lapisan glow
       for (const side of [-1, 1]) {
         batcher.longBox(zone.accentGlow ? 'glow' : 'track', zone.accent, 1.2, 0.7,
-          side * (trackWidth / 2 + 0.6), 0.35, startZ, endZ, zone.accentGlow ? 1.6 : 1, tapered ? shiftWarp : null);
+          side * (trackWidth / 2 + 0.6), 0.35, startZ, endZ, zone.accentGlow ? 1.6 : 1);
       }
 
-      // 4. Tebing voxel bertingkat bertema zona (zoneCliffs.js); di Lobby ikut menyempit bersama lintasan
-      buildZoneCliffs(batcher, zone, startZ, endZ, { lite, innerAt: tapered ? (z) => -shrink * (1 - taperT(z)) : null });
+      // 4. Tebing voxel bertingkat bertema zona (zoneCliffs.js). Tembok teras 4 di Lobby turun bertangga ke arah courtyard.
+      buildZoneCliffs(batcher, zone, startZ, endZ, { lite, wallSteps: zi === 0 });
     });
 
     this.staticChunks = batcher.build(this.scene, 'track-and-cliffs');
@@ -601,7 +596,7 @@ export class RobloxSeamlessWorld {
 
     this.caughtAnimal = this.determineCatch(targetZone, foodItem);
 
-    const targetZ = Math.min(5000, this.maxDistance); // 1 unit = 1 m
+    const targetZ = Math.min(ZONES[ZONES.length - 1].maxDist, this.maxDistance); // 1 unit = 1 m
     this.landingPos.set(0, 0.5, targetZ); // 1 m = 1 unit: jarak 40 m mendarat di z = 40
 
     this.avatar.position.set(0, 0, LAYOUT.throwZone.spotZ);
