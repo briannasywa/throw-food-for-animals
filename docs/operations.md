@@ -139,16 +139,35 @@ The old CSS color filter on the canvas (saturation and contrast) is now computed
 ## Shop contract v2
 
 The contracts live in the private repo `briannasywa/throw-food-for-animals-contracts`.
-- **v1** is deployed at `0xC534030255AD3EB0b57f4c3A8894721248b7dd89` and is what the game uses today.
-- **v2** adds `addItem`, `setItemActive`, `setItemQuantity` and per-item accounting. It keeps every function the game calls, so the game works with it unchanged. It is **not deployed yet**.
+- **v2 (live since 0.24.0):** [`0x4A5567Bf2F22D606bC319F882549a5F3209D4d16`](https://sepolia.basescan.org/address/0x4A5567Bf2F22D606bC319F882549a5F3209D4d16)
+  - deployed 2026-12-05 from `0x55F0…410b2D` through MetaMask; that wallet is the **owner**. It adds and manages items and calls `withdrawUsdc`.
+  - **Items:**
 
-To switch the game to v2:
-1. Deploy v2 from a wallet with a little Base Sepolia ETH (see the contracts README). If needed, transfer ownership to the shop owner (`0x7373…33B3`).
-2. In [`src/web3Config.js`](../src/web3Config.js):
-   - set `SHOP_CONTRACT_ADDRESS` to the v2 address;
-   - add the v1 address to `PREVIOUS_SHOP_ADDRESSES`.
+    | Id | Item | Price |
+    |---|---|---|
+    | 1 | +100 Power Boost | 0.10 USDC |
+    | 2 | Legendary Bait (5x) | 0.50 USDC |
+    | 3 | Skin: Toxic Hazmat | 0.50 USDC |
+    | 4 | Skin: Lava Firefighter | 0.50 USDC |
+    | 5 | Skin: Glow Sea Diver | 0.75 USDC |
+    | 6 | Skin: Christmas Elf | 0.75 USDC |
+    | 7 | Skin: Frost Explorer | 1.00 USDC |
+    | 8 | Skin: Galaxy Astronaut | 1.00 USDC |
 
-   The game then keeps crediting purchases made on v1. Each contract has its own key in the save, so nothing is credited twice.
-3. Add a CHANGELOG entry and deploy the game.
+    Skins map to items through `usdcItemId` in `src/gameData.js` → `SKINS`.
+- **v1:** `0xC534030255AD3EB0b57f4c3A8894721248b7dd89` (owner `0x7373…33B3`). It is in `PREVIOUS_SHOP_ADDRESSES`, so Power Boosts and Legendary Baits bought there are still credited. Each contract has its own key in the save, so nothing is credited twice.
 
-A new item needs game code for its effect (items 1 and 2 are hard-wired in `gameState.applyWeb3Inventory`). The contract alone only records the purchase.
+### How purchases are credited
+- The game server reads the shop for the account's signed-in Web3 wallet during `web3Sync`:
+  - `getPlayerInventory` for items 1–2 (all shops);
+  - `purchasedUnits(wallet, itemId)` for the skins (v2 only; v1 has no such function and is skipped).
+- Buying always goes to `SHOP_CONTRACT_ADDRESS`. The player approves exactly the item price, then calls `buyItem(id)`.
+
+### Adding an item
+1. The owner calls `addItem(id, name, priceUsdc /* 6 decimals */, quantity)` on v2. Use a new id; ids are never reused.
+2. Add the game effect. Examples:
+   - a skin: add `usdcItemId` to its entry in `SKINS`;
+   - something else: credit it in `server/gameServer.js` → `web3Sync`.
+
+   The contract alone only records the purchase.
+3. Add a CHANGELOG entry and deploy the game.A new item needs game code for its effect (items 1 and 2 are hard-wired in `gameState.applyWeb3Inventory`). The contract alone only records the purchase.

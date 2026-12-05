@@ -10,6 +10,7 @@ export const SELECTORS = {
   getPlayerInventory: '0xe072bd10',
   items: '0xbfb231d2',
   tokenOfAnimal: '0x4029f264', // ZooTossChampions.tokenOfAnimal(bytes32)
+  purchasedUnits: '0x8745f657', // ZooTossShop v2 purchasedUnits(address,uint256)
 };
 
 const ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/;
@@ -64,6 +65,24 @@ export function chainReader({ rpcUrl, fetchImpl = (...a) => fetch(...a), timeout
       const power = word(inv, 0), baits = word(inv, 1), perBuy = word(item, 2);
       if (power === null || baits === null) throw new Error('unexpected getPlayerInventory result');
       return { powerUnits: toNum(power), baitUnits: toNum(baits), powerPerBuy: (perBuy !== null && toNum(perBuy)) || 100 };
+    },
+
+    /**
+     * Unit yang pernah dibeli wallet ini per item (toko v2: purchasedUnits). Toko v1 tidak punya fungsi ini →
+     * error (pemanggil melewati toko itu). @returns {Promise<Record<number, number>>}
+     */
+    async purchasedUnits(shop, wallet, itemIds) {
+      if (!ADDRESS_RE.test(shop) || !ADDRESS_RE.test(wallet)) throw new Error('bad address');
+      const walletArg = wallet.toLowerCase().slice(2).padStart(64, '0');
+      const out = {};
+      await Promise.all(itemIds.map(async (id) => {
+        if (!Number.isInteger(id) || id <= 0) throw new Error('bad item id');
+        const res = await rpc('eth_call', [{ to: shop, data: SELECTORS.purchasedUnits + walletArg + id.toString(16).padStart(64, '0') }, 'latest']);
+        const units = word(res, 0);
+        if (units === null) throw new Error('unexpected purchasedUnits result');
+        out[id] = toNum(units);
+      }));
+      return out;
     },
 
     /** Token NFT Champion untuk animalKey ini (0 = belum di-mint). */

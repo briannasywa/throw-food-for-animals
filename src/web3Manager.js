@@ -9,6 +9,7 @@ import {
   SHOP_ABI,
   NFT_ABI
 } from './web3Config.js';
+import { USDC_SKINS } from './gameData.js';
 
 // ethers dimuat hanya saat wallet dipakai (sejak 0.14.0), supaya bundle awal kecil.
 let _ethersMod = null;
@@ -299,10 +300,16 @@ class Web3Manager {
     if (!this.account) return null;
     const shop = await this._shopReader(address);
     const [inv, powerItem] = await Promise.all([shop.getPlayerInventory(this.account), shop.items(1)]);
+    // Skin USDC (toko v2: purchasedUnits per item); toko v1 tidak punya fungsi ini → tanpa skin
+    const skinUnits = {};
+    await Promise.all(USDC_SKINS.map(async (k) => {
+      try { skinUnits[k.usdcItemId] = (await shop.purchasedUnits(this.account, k.usdcItemId)).toNumber(); } catch { /* toko lama */ }
+    }));
     return {
       powerUnits: inv.powerBuff.toNumber(),
       baitUnits: inv.legendaryBaits.toNumber(),
       powerPerBuy: powerItem.quantity.toNumber() || 100,
+      skinUnits,
     };
   }
 

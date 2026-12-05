@@ -467,6 +467,13 @@ export class GameState {
     return true;
   }
 
+  /** Buka skin USDC yang pembeliannya terbaca di kontrak (server: web3Sync). true kalau baru dibuka. */
+  unlockSkin(id) {
+    if (this.ownedSkins.includes(id) || !SKINS.some(k => k.id === id)) return false;
+    this.ownedSkins.push(id);
+    return true;
+  }
+
   equipSkin(id) {
     if (!this.ownedSkins.includes(id)) return false;
     this.equippedSkin = id;
