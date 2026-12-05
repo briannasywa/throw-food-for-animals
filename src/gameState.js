@@ -23,6 +23,36 @@ const DAILY_POOL = [
   { kind: 'rarity', title: 'Rare Find', make: () => ({ target: 1, minRarity: 'Rare', desc: 'Catch a Rare or better animal' }) },
 ];
 const DAILY_COUNT = 3;
+
+// ---------- Achievement (sejak 0.19.0) ----------
+// Tujuan jangka panjang. Tiap achievement terbuka memberi +ACHIEVEMENT_BONUS penghasilan permanen (tidak hilang
+// saat Rebirth). stat(s) = progres sekarang, dibandingkan dengan target.
+const zoneIdx = (id) => Math.max(0, ZONES.findIndex(z => z.id === id));
+const caughtWhere = (s, pred) => ZONES.some(z => z.animals.some(a => pred(a) && (s.indexProgress[a.id] || []).length));
+const indexPagesDone = (s) => ZONES.filter(z => s.zonePageComplete(z)).length;
+export const ACHIEVEMENT_BONUS = 0.01;
+export const ACHIEVEMENTS = [
+  { id: 'catch_10', title: 'First Steps', desc: 'Catch 10 animals', target: 10, stat: s => s.totalCatches },
+  { id: 'catch_100', title: 'Zookeeper', desc: 'Catch 100 animals', target: 100, stat: s => s.totalCatches },
+  { id: 'catch_1000', title: 'Animal Magnet', desc: 'Catch 1,000 animals', target: 1000, stat: s => s.totalCatches },
+  { id: 'catch_10000', title: 'Living Legend', desc: 'Catch 10,000 animals', target: 10000, stat: s => s.totalCatches },
+  { id: 'zone_jungle', title: 'Into the Wild', desc: 'Throw into the Jungle', target: zoneIdx('jungle'), stat: s => s.maxReachedZoneIndex, step: true },
+  { id: 'zone_lava', title: 'Hot Stuff', desc: 'Throw into the Lava zone', target: zoneIdx('lava'), stat: s => s.maxReachedZoneIndex, step: true },
+  { id: 'zone_christmas', title: 'Winter Wonder', desc: 'Throw into Christmas', target: zoneIdx('christmas'), stat: s => s.maxReachedZoneIndex, step: true },
+  { id: 'zone_galaxy', title: 'To the Stars', desc: 'Throw into the Galaxy', target: zoneIdx('galaxy'), stat: s => s.maxReachedZoneIndex, step: true },
+  { id: 'throw_5000', title: 'Edge of the World', desc: 'Throw 5,000 m', target: 5000, stat: s => s.bestDistance },
+  { id: 'rebirth_1', title: 'Born Again', desc: 'Rebirth once', target: 1, stat: s => s.rebirthCount },
+  { id: 'rebirth_5', title: 'Phoenix', desc: 'Rebirth 5 times', target: 5, stat: s => s.rebirthCount },
+  { id: 'rebirth_10', title: 'Eternal', desc: 'Rebirth 10 times', target: 10, stat: s => s.rebirthCount },
+  { id: 'earn_1m', title: 'Millionaire', desc: 'Earn $1M in total', target: 1e6, stat: s => s.totalEarned },
+  { id: 'earn_1b', title: 'Billionaire', desc: 'Earn $1B in total', target: 1e9, stat: s => s.totalEarned },
+  { id: 'earn_1t', title: 'Tycoon', desc: 'Earn $1T in total', target: 1e12, stat: s => s.totalEarned },
+  { id: 'index_3', title: 'Collector', desc: 'Complete 3 Index pages', target: 3, stat: indexPagesDone },
+  { id: 'index_all', title: 'Completionist', desc: 'Complete every Index page', target: ZONES.length, stat: indexPagesDone },
+  { id: 'rainbow', title: 'Over the Rainbow', desc: 'Catch a Rainbow animal', target: 1,
+    stat: s => (Object.values(s.indexProgress).some(m => (m || []).includes('Rainbow')) ? 1 : 0) },
+  { id: 'mythic', title: 'Myth Hunter', desc: 'Catch a Mythic animal', target: 1, stat: s => (caughtWhere(s, a => a.rarity === 'Mythic') ? 1 : 0) },
+];
 // Quest awal (sekali seumur save) memakai id lama; jenis progresnya:
 const STARTER_KIND = { q_pullup: 'pullup', q_catches: 'catch', q_distance: 'distance', q_mutation: 'mutation' };
 
@@ -112,6 +142,8 @@ export class GameState {
     this.legendaryBaits = 0; // Count of Legendary Guaranteed Baits available
     this.magicFoodBuff = 0; // Magic food luck charges (menaikkan max luck tier langka)
     this.maxReachedZoneIndex = 0; // Zone terjauh yang pernah dicapai dari lemparan
+    this.bestDistance = 0;        // lemparan terjauh (meter), untuk achievement & leaderboard (sejak 0.19.0)
+    this.achievements = [];       // id achievement yang sudah terbuka (ACHIEVEMENTS)
     
     // Daily & Dynamic Quests System
     this.quests = [
@@ -345,10 +377,11 @@ export class GameState {
         farthestIdx = i;
       }
     }
-    if (farthestIdx > this.maxReachedZoneIndex) {
-      this.maxReachedZoneIndex = farthestIdx;
-      this.save();
-    }
+    const best = Math.min(5000, Math.floor(distance || 0));
+    const changed = farthestIdx > this.maxReachedZoneIndex || best > this.bestDistance;
+    if (farthestIdx > this.maxReachedZoneIndex) this.maxReachedZoneIndex = farthestIdx;
+    if (best > this.bestDistance) this.bestDistance = best;
+    if (changed) this.save();
     return this.maxReachedZoneIndex;
   }
 
@@ -524,7 +557,31 @@ export class GameState {
       const mutMul = MUTATION_DATA[item.mutation]?.multiplier || 1.0;
       return sum + Math.floor(item.baseCps * mutMul);
     }, 0);
-    return rawCps * D.incomeMul * this.getRebirthMultiplier() * this.getEquippedBonusMultiplier() * this.getIndexBonusMultiplier();
+    return rawCps * D.incomeMul * this.getRebirthMultiplier() * this.getEquippedBonusMultiplier() * this.getIndexBonusMultiplier()
+      * this.getAchievementMultiplier();
+  }
+
+  // ---------- Achievement ----------
+  /** +1% penghasilan per achievement terbuka (permanen). */
+  getAchievementMultiplier() {
+    return 1 + this.achievements.length * ACHIEVEMENT_BONUS;
+  }
+
+  /** Progres semua achievement: { ...definisi, current, done }. */
+  achievementList() {
+    return ACHIEVEMENTS.map(a => {
+      const current = Math.max(0, a.stat(this) || 0);
+      return { ...a, current, done: this.achievements.includes(a.id) };
+    });
+  }
+
+  /** Buka achievement yang targetnya sudah tercapai. @returns {object[]} achievement yang baru terbuka */
+  checkAchievements() {
+    const fresh = this.achievementList().filter(a => !a.done && a.current >= a.target);
+    if (!fresh.length) return [];
+    fresh.forEach(a => this.achievements.push(a.id));
+    this.save();
+    return fresh;
   }
 
   buyFood(index) {
@@ -727,6 +784,8 @@ export class GameState {
       legendaryBaits: this.legendaryBaits,
       magicFoodBuff: this.magicFoodBuff,
       maxReachedZoneIndex: this.maxReachedZoneIndex,
+      bestDistance: this.bestDistance,
+      achievements: this.achievements,
       quests: this.quests,
       daily: this.daily,
       indexClaimed: this.indexClaimed,
@@ -816,6 +875,9 @@ export class GameState {
     this.legendaryBaits = d.legendaryBaits ?? 0;
     this.magicFoodBuff = d.magicFoodBuff ?? 0;
     this.maxReachedZoneIndex = d.maxReachedZoneIndex ?? 0;
+    // Save sebelum 0.19.0 belum mencatat jarak terbaik: pakai awal zona terjauh yang pernah dicapai
+    this.bestDistance = d.bestDistance ?? (ZONES[this.maxReachedZoneIndex]?.minDist || 0);
+    this.achievements = Array.isArray(d.achievements) ? d.achievements.filter(id => ACHIEVEMENTS.some(a => a.id === id)) : [];
     // Progres quest dari save, teks (judul/deskripsi) tetap dari definisi terbaru
     if (d.quests) this.quests = this.quests.map(q => {
       const sq = d.quests.find(x => x.id === q.id);

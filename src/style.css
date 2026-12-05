@@ -126,6 +126,10 @@ body { font-family: var(--zt-font-ui, 'Fredoka', sans-serif); font-weight: 600; 
 .zt-row__desc { font-size: 13px; color: #5E6B78; }
 .zt-row .zt-btn { flex: none; }
 .zt-row.is-done { opacity: .6; }
+/* Achievement terbuka: kartu keemasan (Quests → Achievements) */
+.zt-ach.is-unlocked { background: #FFF1BF; }
+.zt-ach.is-unlocked .zt-row__title { color: #B7791F; }
+.zt-ach.is-unlocked .zt-bar > i { background: #FFC21A; }
 .zt-reward { font-family: var(--zt-font-title); color: var(--zt-good-d); font-size: 14px; }
 .zt-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; padding: 4px 4px 8px; }
 .zt-card__img { width: 100%; aspect-ratio: 1; object-fit: contain; }
@@ -147,6 +151,23 @@ body { font-family: var(--zt-font-ui, 'Fredoka', sans-serif); font-weight: 600; 
 .zt-zoneinfo__dist { font-family: var(--zt-font-title); font-size: 14px; color: #5E6B78; }
 .zt-zoneinfo__fx { font-size: 13px; color: #5E6B78; margin-top: 2px; }
 .zt-stat-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+/* Leaderboard global di Records (sejak 0.19.0) */
+.zt-lb { margin-top: 16px; display: flex; flex-direction: column; gap: 10px; }
+.zt-lb__tabs { align-self: flex-start; max-width: 100%; }
+.zt-lb__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.zt-lb__row { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 8px 12px;
+  background: var(--zt-white); border: 2px solid var(--zt-ink); border-radius: 10px; }
+.zt-lb__row.is-me { background: #FFF1BF; }
+.zt-lb__rank { font-family: var(--zt-font-title); color: #5E6B78; }
+.zt-lb__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; color: var(--zt-ink); }
+.zt-lb__value { font-family: var(--zt-font-title); color: var(--zt-ink); }
+.zt-lb__namebar { display: flex; gap: 8px; }
+.zt-lb__input { flex: 1; min-width: 0; font: inherit; padding: 8px 10px; border: 2px solid var(--zt-ink); border-radius: 10px; background: var(--zt-white); color: var(--zt-ink); }
+.zt-lb__empty { padding: 8px 2px; }
+@media (max-width: 640px) {
+  .zt-stat-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .zt-lb__tabs .zt-seg__btn { font-size: 13px; padding: 6px 10px 8px; }
+}
 .zt-stat-card { text-align: center; padding: 14px 8px 16px; display: flex; flex-direction: column; gap: 6px; align-items: center; }
 .zt-stat-card__label { font-family: var(--zt-font-ui); font-size: 12px; color: #5E6B78; letter-spacing: .04em; text-transform: uppercase; }
 .zt-stat-card__value { font-family: var(--zt-font-title); font-size: 24px; color: var(--zt-ink); line-height: 1.1; }

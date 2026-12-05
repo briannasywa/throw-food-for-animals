@@ -1,7 +1,7 @@
 // Zoo Toss — jembatan antara data voxel art-direction dan game.
 // Semua hewan & karakter dibangun dari src/voxel/*.json lewat voxel-builder.js.
 import * as THREE from 'three';
-import { buildAnimal, animateAnimal } from './voxel/voxel-builder.js';
+import { buildAnimal, animateAnimal as animateAnimalBuilder } from './voxel/voxel-builder.js';
 import lobby from './voxel/animals/lobby.json';
 import farm from './voxel/animals/farm.json';
 import jungle from './voxel/animals/jungle.json';
@@ -14,7 +14,77 @@ import galaxy from './voxel/animals/galaxy.json';
 import zookeeperSpec from './voxel/characters/zookeeper.json';
 import foods from './voxel/foods.json';
 
-export { animateAnimal, zookeeperSpec };
+export { zookeeperSpec };
+
+// Gerakan idle per part — SALINAN tabel ANIM di voxel/voxel-builder.js (tidak diekspor dari sana). Kalau di sana
+// ditambah gerakan baru yang belum disalin ke sini, animateAnimal otomatis memakai versi builder untuk hewan itu.
+const ANIM = {
+  legFL: (m, t) => { m.rotation.x = Math.sin(t * 6) * 0.35; },
+  legBR: (m, t) => { m.rotation.x = Math.sin(t * 6) * 0.35; },
+  legFR: (m, t) => { m.rotation.x = -Math.sin(t * 6) * 0.35; },
+  legBL: (m, t) => { m.rotation.x = -Math.sin(t * 6) * 0.35; },
+  legL: (m, t) => { m.rotation.x = Math.sin(t * 8) * 0.4; },
+  legR: (m, t) => { m.rotation.x = -Math.sin(t * 8) * 0.4; },
+  armL: (m, t) => { m.rotation.x = -Math.sin(t * 8) * 0.5; },
+  armR: (m, t) => { m.rotation.x = Math.sin(t * 8) * 0.5; },
+  tentacleA: (m, t) => { m.rotation.x = Math.sin(t * 5) * 0.18; m.rotation.z = Math.cos(t * 5) * 0.12; },
+  tentacleB: (m, t) => { m.rotation.x = -Math.sin(t * 5) * 0.18; m.rotation.z = -Math.cos(t * 5) * 0.12; },
+  finL: (m, t) => { m.rotation.z = Math.sin(t * 3) * 0.35; },
+  finR: (m, t) => { m.rotation.z = -Math.sin(t * 3) * 0.35; },
+  squish: (m, t) => { const s = Math.sin(t * 5) * 0.07; m.scale.set(1 - s * 0.5, 1 + s, 1 - s * 0.5); },
+  wave0: (m, t) => { m.rotation.y = Math.sin(t * 4) * 0.08; },
+  wave1: (m, t) => { m.rotation.y = Math.sin(t * 4 - 0.9) * 0.22; },
+  wave2: (m, t) => { m.rotation.y = Math.sin(t * 4 - 1.8) * 0.3; },
+  swayA: (m, t) => { m.rotation.z = Math.sin(t * 2.5) * 0.06; },
+  swayB: (m, t) => { m.rotation.z = Math.sin(t * 2.5 - 0.9) * 0.1; },
+  swayC: (m, t) => { m.rotation.z = Math.sin(t * 2.5 - 1.8) * 0.12; },
+  jaw: (m, t) => { m.rotation.x = (Math.sin(t * 3) * 0.5 + 0.5) * 0.3; },
+  puff: (m, t) => { m.scale.setScalar(1 + (Math.sin(t * 2.5) * 0.5 + 0.5) * 0.08); },
+  wingL: (m, t) => { m.rotation.z = -Math.abs(Math.sin(t * 9)) * 0.6; },
+  wingR: (m, t) => { m.rotation.z = Math.abs(Math.sin(t * 9)) * 0.6; },
+  tail: (m, t) => { m.rotation.y = Math.sin(t * 7) * 0.45; },
+  head: (m, t) => { m.rotation.x = Math.sin(t * 2.5) * 0.08; },
+};
+const LIMB = /^(leg|arm)/;
+
+/**
+ * Daftar part yang bergerak, dihitung SEKALI per hewan lalu disimpan di animal.animParts.
+ * Dulu tiap frame per hewan: Object.values(parts) (array baru) + regex per part. null = pakai versi builder.
+ */
+function animParts(animal) {
+  if (animal.animParts !== undefined) return animal.animParts;
+  const list = [];
+  for (const name in animal.parts) {
+    const mesh = animal.parts[name];
+    const key = mesh.userData.anim;
+    if (!key) continue;
+    const fn = ANIM[key];
+    if (!fn) return (animal.animParts = null); // gerakan baru yang belum disalin ke ANIM di atas
+    list.push({ mesh, fn, limb: LIMB.test(key) });
+  }
+  // fase per salinan supaya tidak bergerak serempak (sama dengan voxel-builder: id group % 7)
+  list.phase = (animal.group.id % 7) * 0.9;
+  return (animal.animParts = list);
+}
+
+/**
+ * Sama dengan animateAnimal di voxel-builder.js, tanpa alokasi per frame.
+ * opts: { walking } — pakai objek konstan (mis. WALK / IDLE di robloxSeamlessWorld.js), default walking = true.
+ */
+export function animateAnimal(animal, t, opts) {
+  const list = animParts(animal);
+  if (!list) { animateAnimalBuilder(animal, t, opts); return; }
+  const walking = opts && opts.walking !== undefined ? opts.walking : true;
+  const tt = t + list.phase;
+  for (let i = 0; i < list.length; i++) {
+    const p = list[i];
+    if (!walking && p.limb) { p.mesh.rotation.x = 0; continue; }
+    p.fn(p.mesh, tt);
+  }
+  // seluruh badan sedikit memantul saat berjalan (kaki tetap menyentuh tanah secara visual)
+  animal.rig.position.y = walking ? Math.abs(Math.sin(tt * 6)) * 0.2 : 0;
+}
+const IDLE = { walking: false };
 
 export const ANIMAL_SPECS = {};
 for (const zone of [lobby, farm, jungle, toxic, lava, glowSea, christmas, frost, galaxy]) {
@@ -133,11 +203,14 @@ export function eatingGeometry(spec) {
  * t = waktu makan (detik), mulai 0. geo = eatingGeometry(spec).
  */
 export function poseEating(animal, t, geo) {
-  animateAnimal(animal, t, { walking: false }); // ekor, sayap, rahang tetap bergerak; kaki & pantulan berhenti
+  animateAnimal(animal, t, IDLE);               // ekor, sayap, rahang tetap bergerak; kaki & pantulan berhenti
   const down = Math.min(1, t / 0.35);           // menunduk perlahan di awal
   const chew = Math.max(0, Math.sin(t * 11));   // gigitan cepat
   if (geo.headPart) {
-    HEAD_PARTS.forEach((n, i) => { const h = animal.parts[n]; if (h) h.rotation.x = down * geo.dip - chew * 0.12 + i * 0.03; });
+    for (let i = 0; i < HEAD_PARTS.length; i++) {
+      const h = animal.parts[HEAD_PARTS[i]];
+      if (h) h.rotation.x = down * geo.dip - chew * 0.12 + i * 0.03;
+    }
     animal.rig.rotation.x = down * geo.lean;
   } else {
     animal.rig.rotation.x = down * geo.dip + chew * 0.05;

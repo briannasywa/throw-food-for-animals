@@ -1,13 +1,17 @@
 // ZOO TOSS — zt-lighting.js  (lighting-spec.md v2, Preset A "Sunny Day" dipilih Art Director)
-// Modul Three.js untuk prototype (Vite). Mengatur renderer, langit, kabut, cahaya, bayangan, dan bloom opsional.
+// Modul Three.js untuk prototype (Vite). Mengatur renderer, langit, kabut, cahaya, bayangan, grade warna, bloom opsional,
+// dan kualitas adaptif (turun bertahap kalau FPS rendah).
 //
 // Cara pakai (engineer):
-//   import { setupLighting, createBloom } from './zt-lighting.js';
+//   import { setupLighting, createBloom, createAdaptiveQuality } from './zt-lighting.js';
 //   const lighting = setupLighting({ renderer, scene, preset: 'sunnyDay' });   // quality: 'auto' | 'high' | 'low'
-//   const bloom = lighting.quality === 'high' ? createBloom(renderer, scene, camera) : null;
-//   // di loop render:
+//   const bloom = lighting.quality === 'high' ? createBloom(renderer, scene, camera, lighting) : null;
+//   lighting.onQualityChange = () => onResize();                 // level kualitas berubah → pasang ulang rasio piksel
+//   const adaptive = createAdaptiveQuality(lighting);
+//   // di loop render (time = timestamp requestAnimationFrame):
+//   adaptive.frame(time - lastTime, time);
 //   lighting.update(player.position);            // bayangan & matahari ikut pemain/kamera
-//   bloom ? bloom.render() : renderer.render(scene, camera);
+//   bloom && lighting.bloomOn ? bloom.render() : renderer.render(scene, camera);
 //   // saat ukuran layar berubah: lighting.applyPixelRatio(); renderer.setSize(w, h); bloom?.setSize(w, h)
 //   // ganti preset (misalnya untuk screenshot thumbnail): lighting.setPreset('goldenHour')
 
@@ -16,6 +20,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { OutputShader } from 'three/addons/shaders/OutputShader.js';
 
 export const PRESETS = {
   // Preset A — siang cerah, warna setia ke palet (DIPAKAI)
@@ -33,7 +38,9 @@ export const PRESETS = {
     // sedikit ke +X (yaw 0.25) = azimut ±166°. Matahari 30° dari kamera = 135°, supaya sisi yang
     // menghadap kamera tetap terang. (aslinya 30°)
     sun: { color: '#FFF7E6', intensity: 2.3, elevationDeg: 45, azimuthDeg: 135 },
-    canvasFilter: 'saturate(1.1) contrast(1.03)',      // pengganti ColorCorrection (+saturasi), murah
+    // Grade warna akhir = CSS filter `saturate(1.1) contrast(1.03)` yang dulu dipasang di canvas. Sekarang dihitung di
+    // GPU (lihat GRADE_GLSL), karena filter CSS di canvas WebGL memakan satu pass compositor tambahan tiap frame.
+    grade: { saturation: 1.1, contrast: 1.03 },
     bloom: { strength: 0.55, radius: 0.35, threshold: 1.05 }, // > 1: hanya bahan emissive yang berpendar, bukan benda putih yang terang
   },
   // Preset B — senja hangat (cadangan untuk screenshot/thumbnail)
@@ -42,15 +49,39 @@ export const PRESETS = {
     fog: { color: '#FFD6B2', near: 140, far: 480 },
     hemi: { sky: '#FFD6B2', ground: '#8F7A6A', intensity: 1.0 },
     sun: { color: '#FFC48C', intensity: 2.1, elevationDeg: 18, azimuthDeg: 70 },
-    canvasFilter: 'saturate(1.05) contrast(1.06)',
+    grade: { saturation: 1.05, contrast: 1.06 },
     bloom: { strength: 0.8, radius: 0.45, threshold: 1.0 },
   },
 };
 
+// Kualitas awal per tier (detectQuality). Selama main, kualitas bisa turun bertahap (lihat QUALITY_STEPS).
 const QUALITY = {
   high: { pixelRatio: 2, shadowMap: 2048, shadowArea: 70, bloom: true },
   low: { pixelRatio: 1.5, shadowMap: 1024, shadowArea: 50, bloom: false },
 };
+
+// Anak tangga penurunan kualitas, urut dari yang paling tidak terasa: resolusi dulu, lalu bloom, lalu bayangan,
+// terakhir resolusi di bawah 1× (agak buram, hanya untuk GPU yang sangat lemah). Tiap tier mulai dari QUALITY-nya
+// sendiri; anak tangga yang tidak mengubah apa pun (mis. bloom di tier low) dilewati.
+const QUALITY_STEPS = [
+  { pixelRatio: 1.5 },
+  { pixelRatio: 1.25 },
+  { pixelRatio: 1 },
+  { bloom: false },
+  { shadowMap: 1024, shadowArea: 50 },
+  { pixelRatio: 0.75 },
+];
+
+function buildLevels(start) {
+  const levels = [{ ...start }];
+  for (const step of QUALITY_STEPS) {
+    const prev = levels[levels.length - 1];
+    const next = { ...prev };
+    for (const k in step) next[k] = typeof step[k] === 'number' ? Math.min(prev[k], step[k]) : prev[k] && step[k];
+    if (Object.keys(next).some((k) => next[k] !== prev[k])) levels.push(next);
+  }
+  return levels;
+}
 
 // Layar kecil / sentuh (HP): pandangan dipendekkan. Kabut dan far clip dikali VIEW_SCALE,
 // jadi tebing & lintasan yang jauh tidak digambar sama sekali (lebih ringan, layar kecil tidak butuh jarak pandang jauh).
@@ -65,17 +96,69 @@ function detectQuality() {
   return touch || weakCpu ? 'low' : 'high';
 }
 
+/* ------------------------------------------------------------------ */
+/* Grade warna di GPU (pengganti CSS filter di canvas).
+ * Rumus sama dengan filter CSS (Filter Effects spec): saturate = matriks luma 0.213/0.715/0.072, contrast = (c − 0.5)·k + 0.5,
+ * dihitung di ruang sRGB pada warna akhir yang sudah di-clamp ke 0..1 (seperti filter CSS yang bekerja pada piksel 8-bit).
+ *  - Dengan bloom (composer): langkah terakhir OutputPass (createGradeOutputPass), tanpa pass tambahan.
+ *  - Tanpa bloom (render langsung ke layar): ditempel di akhir shader bahan bawaan Three (setelah kabut). Saturasi &
+ *    kontras keduanya affine, jadi hasil per-fragmen sama dengan grade di akhir frame, termasuk bahan transparan
+ *    (blending = rata-rata berbobot). Hanya aktif di renderer yang memakai CustomToneMapping (renderer game); tone
+ *    mapping Three hanya jalan saat menggambar ke layar, jadi render target (shadow map, composer) tidak ikut di-grade.
+ *    Langit (warna clear, bukan shader) di-grade di CPU (gradeColor).
+ */
+const GRADE_MARK = '\n// zt-grade\n'; // penanda tambahan kita di ShaderChunk (modul dimuat ulang → tidak ditempel dua kali)
+const GRADE_GLSL = /* glsl */`${GRADE_MARK}
+vec3 ztGrade( vec3 c, float saturation, float contrast ) {
+	c = clamp( c, 0.0, 1.0 );
+	c = clamp( mix( vec3( dot( c, vec3( 0.213, 0.715, 0.072 ) ) ), c, saturation ), 0.0, 1.0 );
+	return ( c - 0.5 ) * contrast + 0.5;
+}
+`;
+const baseChunk = (name) => THREE.ShaderChunk[name].split(GRADE_MARK)[0];
+const glslFloat = (v) => (Number.isInteger(v) ? v.toFixed(1) : String(v));
+let chunkGrade = null; // grade yang sedang tertanam di ShaderChunk (konstanta → shader yang sudah dikompilasi tidak ikut berubah)
+
+function patchGradeChunks(g) {
+  THREE.ShaderChunk.tonemapping_pars_fragment = baseChunk('tonemapping_pars_fragment') + GRADE_GLSL;
+  THREE.ShaderChunk.fog_fragment = baseChunk('fog_fragment') + `${GRADE_MARK}
+#ifdef TONE_MAPPING
+	gl_FragColor.rgb = ztGrade( gl_FragColor.rgb, ${glslFloat(g.saturation)}, ${glslFloat(g.contrast)} );
+#endif
+`;
+  chunkGrade = { ...g };
+}
+
+/** Versi CPU dari ztGrade untuk warna langit (warna linear Three → grade di sRGB → linear lagi). */
+const _srgb = { r: 0, g: 0, b: 0 };
+function gradeColor(color, g, out) {
+  color.getRGB(_srgb, THREE.SRGBColorSpace);
+  const clamp01 = (v) => Math.min(1, Math.max(0, v));
+  let r = clamp01(_srgb.r), gg = clamp01(_srgb.g), b = clamp01(_srgb.b);
+  const luma = 0.213 * r + 0.715 * gg + 0.072 * b;
+  r = clamp01(luma + (r - luma) * g.saturation);
+  gg = clamp01(luma + (gg - luma) * g.saturation);
+  b = clamp01(luma + (b - luma) * g.saturation);
+  const k = (v) => clamp01((v - 0.5) * g.contrast + 0.5);
+  return out.setRGB(k(r), k(gg), k(b), THREE.SRGBColorSpace);
+}
+
 export function setupLighting({ renderer, scene, preset = 'sunnyDay', quality = 'auto', compact = 'auto' }) {
   const q = quality === 'auto' ? detectQuality() : quality;
   const isCompact = compact === 'auto' ? detectCompact() : compact;
   const viewScale = isCompact ? COMPACT_VIEW_SCALE : 1;
-  const Q = QUALITY[q];
+  const levels = buildLevels(QUALITY[q]);
+  let level = 0;
+  let L = levels[0];
 
   renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.NoToneMapping;        // warna tetap sama dengan palet
-  // Rasio piksel dibatasi per kualitas. Dipanggil ulang saat ukuran layar / devicePixelRatio berubah
-  // (pindah monitor, zoom browser), lihat robloxSeamlessWorld.js → onResize.
-  const pixelRatio = () => Math.min(window.devicePixelRatio || 1, Q.pixelRatio);
+  // CustomToneMapping Three = identitas (warna tetap sama dengan palet); dipakai sebagai penanda supaya grade warna
+  // di shader hanya aktif di renderer ini saat menggambar langsung ke layar (lihat GRADE_GLSL).
+  renderer.toneMapping = THREE.CustomToneMapping;
+  renderer.domElement.style.filter = '';
+  // Rasio piksel dibatasi per level kualitas. Dipanggil ulang saat ukuran layar / devicePixelRatio / level kualitas
+  // berubah (pindah monitor, zoom browser, kualitas adaptif), lihat robloxSeamlessWorld.js → onResize.
+  const pixelRatio = () => Math.min(window.devicePixelRatio || 1, L.pixelRatio);
   const applyPixelRatio = () => renderer.setPixelRatio(pixelRatio());
   applyPixelRatio();
   renderer.shadowMap.enabled = true;
@@ -84,21 +167,58 @@ export function setupLighting({ renderer, scene, preset = 'sunnyDay', quality = 
   const hemi = new THREE.HemisphereLight();
   const sun = new THREE.DirectionalLight();
   sun.castShadow = true;
-  sun.shadow.mapSize.set(Q.shadowMap, Q.shadowMap);
-  const s = Q.shadowArea;
-  Object.assign(sun.shadow.camera, { left: -s, right: s, top: s, bottom: -s, near: 1, far: 300 });
   sun.shadow.bias = -0.0005;
   sun.shadow.normalBias = 0.02;
   scene.add(hemi, sun, sun.target);
 
   const sunOffset = new THREE.Vector3();
+  const baseBackground = new THREE.Color();
+  // Grade aktif (dibagi dengan OutputPass bloom sebagai uniform: x = saturasi, y = kontras)
+  const gradeUniform = { value: new THREE.Vector2(1, 1) };
+  let grade = { saturation: 1, contrast: 1 };
   let current = null;
+
+  // Ukuran & luas shadow map dari level kualitas. Ganti ukuran saat jalan: map lama di-dispose, Three membuat ulang.
+  function applyShadow() {
+    const sh = sun.shadow;
+    if (sh.mapSize.x !== L.shadowMap) {
+      sh.mapSize.set(L.shadowMap, L.shadowMap);
+      if (sh.map) {
+        sh.map.depthTexture?.dispose();
+        sh.map.dispose();
+        sh.map = null;
+      }
+    }
+    const s = L.shadowArea;
+    Object.assign(sh.camera, { left: -s, right: s, top: s, bottom: -s, near: 1, far: 300 });
+    sh.camera.updateProjectionMatrix();
+  }
+
+  // Langit: warna clear tidak melewati shader. Jalur composer di-grade OutputPass (warna asli); jalur langsung di-grade CPU.
+  function applyBackground() {
+    if (!(scene.background instanceof THREE.Color)) scene.background = new THREE.Color();
+    if (api.bloomOn) scene.background.copy(baseBackground);
+    else gradeColor(baseBackground, grade, scene.background);
+  }
+
+  function setGrade(g) {
+    grade = { ...g };
+    gradeUniform.value.set(g.saturation, g.contrast);
+    if (!chunkGrade) {
+      patchGradeChunks(g);
+    } else if (chunkGrade.saturation !== g.saturation || chunkGrade.contrast !== g.contrast) {
+      // Grade jalur langsung berupa konstanta di shader: bahan yang sudah dikompilasi perlu dikompilasi ulang
+      // (dispose hanya melepas program GPU; bahan dikompilasi lagi dengan chunk baru saat digambar berikutnya).
+      patchGradeChunks(g);
+      scene.traverse((o) => { if (o.material) [].concat(o.material).forEach((m) => m.dispose()); });
+    }
+  }
 
   function setPreset(name) {
     const p = PRESETS[name];
     if (!p) { console.warn('[zt-lighting] Preset tidak dikenal:', name); return; }
     current = name;
-    scene.background = new THREE.Color(p.background);
+    baseBackground.set(p.background);
     scene.fog = new THREE.Fog(p.fog.color, p.fog.near * viewScale, p.fog.far * viewScale);
     // Far clip kamera = sedikit di belakang titik kabut penuh: di baliknya semua sudah berwarna kabut, jadi tidak perlu digambar
     api.viewFar = p.fog.far * viewScale + 30;
@@ -111,8 +231,32 @@ export function setupLighting({ renderer, scene, preset = 'sunnyDay', quality = 
     const el = THREE.MathUtils.degToRad(p.sun.elevationDeg);
     const az = THREE.MathUtils.degToRad(p.sun.azimuthDeg);
     sunOffset.set(Math.cos(el) * Math.sin(az), Math.sin(el), Math.cos(el) * Math.cos(az)).multiplyScalar(120);
-    renderer.domElement.style.filter = p.canvasFilter;
+    setGrade(p.grade);
+    applyBackground();
     if (api.bloomPass) Object.assign(api.bloomPass, p.bloom);
+  }
+
+  /** Pasang level kualitas i (0 = kualitas awal tier). Rasio piksel dipasang lewat onQualityChange (resize). */
+  function setLevel(i) {
+    const next = Math.max(0, Math.min(levels.length - 1, i));
+    if (next === level) return;
+    level = next;
+    L = levels[next];
+    applyShadow();
+    applyBackground();
+    api.onQualityChange?.(level, L);
+  }
+
+  /** Nilai efektif level i di perangkat ini (rasio piksel dibatasi devicePixelRatio, bloom hanya kalau ada composer). */
+  function effective(i) {
+    const v = levels[i];
+    return `${Math.min(window.devicePixelRatio || 1, v.pixelRatio)}|${v.bloom && !!api.bloomPass}|${v.shadowMap}|${v.shadowArea}`;
+  }
+  /** Level berikutnya (arah dir = +1 turun, −1 naik) yang benar-benar mengubah sesuatu; -1 kalau tidak ada. */
+  function stepFrom(i, dir) {
+    const now = effective(i);
+    for (let j = i + dir; j >= 0 && j < levels.length; j += dir) if (effective(j) !== now) return j;
+    return -1;
   }
 
   // Matahari dan kotak bayangan mengikuti titik fokus (pemain/kamera), karena lintasan lempar sangat panjang.
@@ -122,14 +266,37 @@ export function setupLighting({ renderer, scene, preset = 'sunnyDay', quality = 
     sun.position.copy(focus).add(sunOffset);
   }
 
-  const api = { quality: q, compact: isCompact, viewFar: 0, onViewChange: null, hemi, sun, setPreset, update, pixelRatio, applyPixelRatio, get preset() { return current; }, bloomPass: null };
+  const api = {
+    quality: q, compact: isCompact, viewFar: 0, onViewChange: null, onQualityChange: null,
+    hemi, sun, setPreset, update, pixelRatio, applyPixelRatio, setLevel, stepFrom, levels, gradeUniform,
+    get preset() { return current; },
+    get level() { return level; },
+    get settings() { return L; },
+    /** true = render lewat composer bloom (diset createBloom), false = render langsung ke layar */
+    get bloomOn() { return !!api.bloomPass && L.bloom; },
+    bloomPass: null,
+    /** Dipanggil createBloom: grade langit pindah ke OutputPass. */
+    attachBloom(pass) { api.bloomPass = pass; if (current) Object.assign(pass, PRESETS[current].bloom); applyBackground(); },
+  };
+  applyShadow();
   setPreset(preset);
   update(new THREE.Vector3());
   return api;
 }
 
+/** OutputPass + grade warna (saturasi/kontras) di langkah terakhir, setelah konversi ke sRGB. */
+function createGradeOutputPass(gradeUniform) {
+  const pass = new OutputPass();
+  pass.uniforms.ztGradeParams = gradeUniform; // uniform yang sama dengan lighting → ganti preset langsung terlihat
+  pass.material.fragmentShader = OutputShader.fragmentShader
+    .replace('varying vec2 vUv;', 'varying vec2 vUv;\n\t\tuniform vec2 ztGradeParams;')
+    .replace(/}\s*$/, '\tgl_FragColor.rgb = ztGrade( gl_FragColor.rgb, ztGradeParams.x, ztGradeParams.y );\n\t\t}');
+  return pass;
+}
+
 // Bloom: membuat bagian bercahaya (lava, karang glow, lendir Toxic, garis lempar) berpendar.
 // Hanya untuk kualitas 'high' (PC). Di HP dimatikan supaya ringan; bahan emissive tetap terlihat terang.
+// Kualitas adaptif bisa mematikannya saat jalan (lighting.bloomOn = false → render langsung ke layar).
 export function createBloom(renderer, scene, camera, lighting) {
   const size = renderer.getSize(new THREE.Vector2());
   const composer = new EffectComposer(renderer);
@@ -137,8 +304,8 @@ export function createBloom(renderer, scene, camera, lighting) {
   const p = PRESETS[lighting?.preset || 'sunnyDay'].bloom;
   const bloomPass = new UnrealBloomPass(size, p.strength, p.radius, p.threshold);
   composer.addPass(bloomPass);
-  composer.addPass(new OutputPass());
-  if (lighting) lighting.bloomPass = bloomPass;
+  composer.addPass(createGradeOutputPass(lighting?.gradeUniform ?? { value: new THREE.Vector2(1, 1) }));
+  lighting?.attachBloom(bloomPass);
   let pixelRatio = renderer.getPixelRatio();
   return {
     composer,
@@ -153,4 +320,120 @@ export function createBloom(renderer, scene, camera, lighting) {
       composer.setSize(w, h);
     },
   };
+}
+
+/* ------------------------------------------------------------------ */
+/* Kualitas adaptif.
+ * Deteksi awal (detectQuality) hanya menebak dari jumlah core CPU, jadi laptop dengan GPU terintegrasi biasanya
+ * mendapat 'high' (rasio piksel 2, shadow map 2048, bloom HalfFloat). Di sini frame time diukur di loop render:
+ * kalau FPS dalam satu jendela ±3 dtk di bawah 45, kualitas turun satu anak tangga (QUALITY_STEPS).
+ *  - FPS jendela dihitung dari MEDIAN frame time, jadi lonjakan sesekali (GC, kompilasi shader setelah ganti level)
+ *    tidak ikut, tapi perangkat yang memang selalu lambat (mis. < 4 FPS) tetap terdeteksi.
+ *  - Diabaikan: detik-detik pertama setelah dimuat (kompilasi shader, aset), tab tersembunyi, jeda > 1 dtk
+ *    (debugger, tab kembali aktif), dan jeda singkat setelah ganti level.
+ *  - Kalau turun level tidak menaikkan FPS (dibatasi vsync 30 Hz / mode hemat baterai, atau CPU yang jadi batas),
+ *    dua kali berturut-turut → level dikembalikan ke sebelum percobaan itu dan penurunan berhenti.
+ *  - Naik level hanya kalau FPS sangat tinggi (≥ 58) terus-menerus lama (30 dtk), dan level yang sudah dua kali
+ *    terbukti terlalu berat tidak dicoba lagi (anti naik-turun).
+ */
+const ADAPT = {
+  warmupMs: 5000,     // setelah dimuat / tab kembali terlihat
+  settleMs: 1500,     // setelah ganti level
+  windowMs: 3000,     // panjang jendela ukur (jumlah frame time yang dihitung)
+  minFrames: 4,       // jendela minimal sekian frame
+  lowFps: 45,
+  highFps: 58,
+  upAfterMs: 30000,   // FPS tinggi terus selama ini sebelum mencoba naik
+  maxFrameMs: 1000,   // frame lebih panjang dari ini = jeda (debugger, tab kembali), bukan frame rate
+  minGain: 1.08,      // turun level harus menaikkan FPS ≥ 8%, kalau tidak dianggap tidak membantu
+  maxFails: 2,        // berapa kali level boleh terbukti terlalu berat sebelum diblokir
+};
+
+export function createAdaptiveQuality(lighting, opts = {}) {
+  const cfg = { ...ADAPT, ...opts };
+  const fails = new Map();            // level → berapa kali turun dari level itu karena FPS rendah
+  let ignoreUntil = performance.now() + cfg.warmupMs;
+  const buf = new Float32Array(1024); // frame time jendela ini (dialokasikan sekali)
+  let count = 0, sum = 0;
+  let highSince = -1;
+  let probe = null;                   // { from, fps, noGain } — percobaan turun level yang sedang dinilai
+  let frozen = false;                 // penurunan berhenti (turun level terbukti tidak membantu)
+
+  const state = {
+    enabled: true,
+    lastFps: 0,
+    /** Riwayat perubahan level, untuk debug: [{ t, from, to, fps, why }] */
+    history: [],
+    get level() { return lighting.level; },
+    get frozen() { return frozen; },
+    /** Panggil tiap frame dengan selang waktu dari frame sebelumnya (ms) dan timestamp rAF. */
+    frame(dtMs, now) {
+      if (!state.enabled || document.hidden || !(dtMs > 0)) return;
+      if (now < ignoreUntil) { count = 0; sum = 0; return; }
+      if (dtMs > cfg.maxFrameMs) return;
+      if (count < buf.length) buf[count++] = dtMs;
+      sum += dtMs;
+      if (sum < cfg.windowMs || count < cfg.minFrames) return;
+      const win = buf.subarray(0, count).sort();
+      const median = count % 2 ? win[count >> 1] : (win[count / 2 - 1] + win[count / 2]) / 2;
+      count = 0;
+      sum = 0;
+      const fps = 1000 / median;
+      state.lastFps = fps;
+      evaluate(fps, now);
+    },
+    /** Paksa level (debug). */
+    setLevel(i) { change(i, 'manual', state.lastFps, performance.now()); },
+  };
+
+  function change(to, why, fps, now) {
+    const from = lighting.level;
+    if (to < 0 || to === from) return;
+    lighting.setLevel(to);
+    state.history.push({ t: Math.round(now), from, to, fps: Math.round(fps * 10) / 10, why });
+    ignoreUntil = now + cfg.settleMs;
+    count = 0;
+    sum = 0;
+    highSince = -1;
+  }
+
+  function evaluate(fps, now) {
+    const lvl = lighting.level;
+    // Nilai percobaan turun sebelumnya: apakah FPS benar-benar naik?
+    if (probe) {
+      const gained = fps >= probe.fps * cfg.minGain || fps >= cfg.lowFps;
+      if (gained) probe = null;
+      else if (++probe.noGain >= 2) {
+        const back = probe.from;
+        probe = null;
+        frozen = true;
+        change(back, 'no-gain', fps, now);
+        return;
+      } else probe.fps = Math.max(probe.fps, fps);
+    }
+    if (fps < cfg.lowFps) {
+      highSince = -1;
+      if (frozen) return;
+      const next = lighting.stepFrom(lvl, +1);
+      if (next < 0) return;
+      fails.set(lvl, (fails.get(lvl) || 0) + 1);
+      if (!probe) probe = { from: lvl, fps, noGain: 0 };
+      change(next, 'low-fps', fps, now);
+      return;
+    }
+    if (fps >= cfg.highFps) {
+      if (highSince < 0) highSince = now;
+      const up = lighting.stepFrom(lvl, -1);
+      if (up < 0 || (fails.get(up) || 0) >= cfg.maxFails) return;
+      if (now - highSince >= cfg.upAfterMs) change(up, 'high-fps', fps, now);
+    } else {
+      highSince = -1;
+    }
+  }
+
+  // Tab kembali terlihat: beri jeda seperti saat dimuat (frame pertama biasanya tersendat)
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) { ignoreUntil = performance.now() + cfg.settleMs; count = 0; sum = 0; highSince = -1; }
+  });
+  return state;
 }

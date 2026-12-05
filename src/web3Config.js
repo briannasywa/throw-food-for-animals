@@ -32,6 +32,11 @@ export const LEGACY_SHOP_ADDRESSES = [
   '0xa87E23938fe797495B4Eb6475752e5055b871c56',
 ];
 
+// Toko yang pernah live sebelum SHOP_CONTRACT_ADDRESS (mis. v1 setelah v2 di-deploy). Pembelian di sana tetap
+// dibaca & dikreditkan (per kontrak, jadi tidak dobel); membeli selalu ke SHOP_CONTRACT_ADDRESS.
+// Saat v2 live: SHOP_CONTRACT_ADDRESS = alamat v2, dan tambahkan '0xC534030255AD3EB0b57f4c3A8894721248b7dd89' di sini.
+export const PREVIOUS_SHOP_ADDRESSES = [];
+
 // Label harga sebelum wallet terhubung. Harga yang dipakai saat membeli selalu dibaca dari kontrak (items(id)),
 // jadi tetap benar kalau owner mengubahnya lewat setItemPrice.
 export const SHOP_ITEM_DEFAULT_PRICES = { 1: '0.10', 2: '0.50' };

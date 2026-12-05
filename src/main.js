@@ -2,7 +2,7 @@
 import './ui-kit.css';
 import './style.css';
 import confetti from 'canvas-confetti';
-import { GameState, formatNum, foodCost, saveKeyOf, saveSummary } from './gameState.js';
+import { GameState, formatNum, foodCost, saveKeyOf, saveSummary, ACHIEVEMENT_BONUS } from './gameState.js';
 import { D, MODE, PRESETS } from './difficulty.js';
 import { cloud, CLOUD_CONFIGURED, decideSync } from './cloudSave.js';
 import { FOOD_TIERS, ZONES, MUTATION_DATA, foodZoneOf, foodsOfZone, foodRarityLabel } from './gameData.js';
@@ -12,6 +12,34 @@ import { getAnimalThumb } from './animalThumbs.js';
 import { web3Manager } from './web3Manager.js';
 import { SHOP_ITEM_DEFAULT_PRICES, FAUCETS, BASE_SEPOLIA_CONFIG } from './web3Config.js';
 import { CHANGELOG, LATEST_VERSION } from './changelog.js';
+
+// ---------- Laporan error ke Supabase (tabel client_errors, sejak 0.19.0) ----------
+// Error yang tidak tertangkap dikirim (maks. 5 per sesi, tanpa duplikat) setelah login guest siap. Hanya kalau
+// cloud save aktif; server menolak lebih dari 30 laporan per pemain per hari. Lihat docs/operations.md.
+const errorQueue = [];
+const errorSeen = new Set();
+let errorsSent = 0;
+function queueErrorReport(message, stack) {
+  if (!CLOUD_CONFIGURED || errorsSent + errorQueue.length >= 5) return;
+  const msg = String(message || '').trim().slice(0, 500);
+  const where = `${msg} ${stack || ''}`;
+  // Bukan error game: ekstensi browser, error lintas origin tanpa isi, peringatan ResizeObserver
+  if (!msg || errorSeen.has(msg) || /chrome-extension:|moz-extension:|safari-extension:|ResizeObserver loop|^Script error\.?$/i.test(where)) return;
+  errorSeen.add(msg);
+  errorQueue.push({ version: LATEST_VERSION, message: msg, stack: String(stack || '').slice(0, 4000),
+    url: `${location.pathname}${location.search}`, userAgent: navigator.userAgent });
+  flushErrorReports();
+}
+async function flushErrorReports() {
+  if (!cloud.user) return; // dikirim lagi setelah cloud.start()
+  while (errorQueue.length) {
+    const entry = errorQueue.shift();
+    errorsSent++;
+    await cloud.reportError(entry).catch(() => false);
+  }
+}
+window.addEventListener('error', (e) => queueErrorReport(e.message, e.error?.stack));
+window.addEventListener('unhandledrejection', (e) => queueErrorReport(e.reason?.message || String(e.reason), e.reason?.stack));
 
 const state = new GameState();
 // Save dengan Legendary Bait terpilih tapi sudah habis: kembali ke Carrot (dulu Food Bag menampilkan Carrot
@@ -376,8 +404,25 @@ app.innerHTML = `
       <div class="zt-row zt-stat-card"><div class="zt-stat-card__label">Most Catches</div><div id="lb-catches" class="zt-stat-card__value">0</div></div>
       <div class="zt-row zt-stat-card"><div class="zt-stat-card__label">Total Cash</div><div id="lb-money" class="zt-stat-card__value" style="color:var(--zt-good-d)">$0</div></div>
       <div class="zt-row zt-stat-card" id="lb-luck"><div class="zt-stat-card__label">Luckiest Catch</div><div class="zt-stat-card__value">—</div></div>
+      <div class="zt-row zt-stat-card"><div class="zt-stat-card__label">Best Throw</div><div id="lb-best" class="zt-stat-card__value">0 m</div></div>
+      <div class="zt-row zt-stat-card"><div class="zt-stat-card__label">Achievements</div><div id="lb-ach" class="zt-stat-card__value">0</div></div>
+      <div class="zt-row zt-stat-card"><div class="zt-stat-card__label">Rebirths</div><div id="lb-reb" class="zt-stat-card__value">0</div></div>
     </div>
-  `, `<div class="zt-modal__sub">Your best runs on this device</div>`)}
+    <!-- Leaderboard global (Supabase, dicek server; disembunyikan tanpa cloud save) -->
+    <div id="lb-global" class="zt-lb hidden">
+      <div class="zt-questhead"><span class="zt-title">Global Leaderboard</span><span id="lb-global-note" class="zt-row__desc"></span></div>
+      <div class="zt-seg zt-lb__tabs" id="lb-tabs">
+        <button class="zt-seg__btn is-on" data-board="catches">Catches</button>
+        <button class="zt-seg__btn" data-board="rebirths">Rebirths</button>
+        <button class="zt-seg__btn" data-board="achievements">Achievements</button>
+      </div>
+      <ol id="lb-list" class="zt-lb__list"></ol>
+      <div class="zt-lb__namebar">
+        <input id="lb-name" class="zt-lb__input" maxlength="16" placeholder="Your name (3–16: letters, numbers, space _ . -)" autocomplete="off">
+        <button id="lb-name-save" class="zt-btn zt-btn--sm zt-btn--primary">Save name</button>
+      </div>
+    </div>
+  `, `<div class="zt-modal__sub">Your records and the global leaderboard (Hard mode)</div>`)}
 
   <!-- R1–R3 popup konfirmasi -->
   <div id="modal-confirm" class="zt-modal-shade hidden" style="z-index:70">
@@ -792,6 +837,7 @@ function updateUI() {
   renderPlotAnimals();
   updateGoalChip();
   updateDots();
+  checkAchievements();
   // Modal yang sedang terbuka ikut diperbarui (dulu Quests/Index/Rank tetap menampilkan angka lama)
   const open = (id) => !document.querySelector(`#modal-${id}`).classList.contains('hidden');
   if (open('quests')) renderQuestsModal();
@@ -1528,7 +1574,7 @@ const MENU_KEYS = {
   KeyF: () => toggleModal('food'),
   KeyQ: () => toggleModal('quests', renderQuestsModal),
   KeyI: () => toggleModal('index', () => { indexHasNew = false; updateDots(); renderIndexModal(); }),
-  KeyR: () => toggleModal('rank', updateRankModal),
+  KeyR: () => toggleModal('rank', () => openRecords()),
   KeyC: () => toggleModal('changelog', renderChangelogModal),
   Tab: () => toggleModal('menu', renderMobileMenu),
   KeyB: () => toggleModal('storage', () => { storagePickMode = false; renderStorageModal(); }),
@@ -1536,7 +1582,11 @@ const MENU_KEYS = {
   KeyL: () => { sfx.playPop(); setCamLock(!camLock); },
 };
 window.addEventListener('keydown', (e) => {
-  if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName || '')) return;
+  // Mengetik di kolom input (mis. nama leaderboard) tidak memicu shortcut; Esc tetap menutup menu
+  if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName || '')) {
+    if (e.key !== 'Escape') return;
+    e.target.blur();
+  }
   if (isShown('#modal-tab-blocked')) return; // tab dijeda: hanya tombol "Play here"
   if (e.key === 'Escape') {
     if (confirmResolve) { if (confirmEscapable) confirmResolve(false); return; }
@@ -1568,7 +1618,7 @@ window.addEventListener('keydown', (e) => {
 
 document.querySelector('#btn-open-quests').onclick = () => { renderQuestsModal(); openModal('quests'); };
 document.querySelector('#btn-open-index').onclick = () => { indexHasNew = false; updateDots(); renderIndexModal(); openModal('index'); };
-document.querySelector('#btn-open-rank').onclick = () => { updateRankModal(); openModal('rank'); };
+document.querySelector('#btn-open-rank').onclick = () => { openRecords(); openModal('rank'); };
 document.querySelector('#btn-open-changelog').onclick = () => { renderChangelogModal(); openModal('changelog'); };
 
 // ---------- Ganti difficulty (Easy = testing dev, Hard = demo) ----------
@@ -1707,9 +1757,14 @@ const web3CreditText = (r) => [
 async function syncWeb3Purchases({ notify = true } = {}) {
   if (!web3Manager.account) return null;
   try {
-    const inv = await web3Manager.getInventory();
-    if (!inv) return null;
-    const res = state.applyWeb3Inventory(web3Manager.inventoryKey(), inv.powerUnits, inv.baitUnits, inv.powerPerBuy);
+    // Toko sekarang + toko live sebelumnya (setelah kontrak baru di-deploy, pembelian lama tetap terbaca)
+    const res = { buys: 0, powerGained: 0, baits: 0 };
+    for (const shop of web3Manager.shopAddresses()) {
+      const inv = await web3Manager.getInventory(shop);
+      if (!inv) continue;
+      const r = state.applyWeb3Inventory(web3Manager.inventoryKey(shop), inv.powerUnits, inv.baitUnits, inv.powerPerBuy);
+      res.buys += r.buys; res.powerGained += r.powerGained; res.baits += r.baits;
+    }
     if (res.buys || res.baits) {
       updateUI();
       if (notify) showNotice(`RESTORED FROM CHAIN: ${web3CreditText(res)}`);
@@ -2120,6 +2175,7 @@ document.querySelector('#btn-tab-play-here').onclick = () => {
 
 if (CLOUD_CONFIGURED) {
   cloud.start().then(async () => {
+    flushErrorReports(); // error sebelum login guest siap
     if (!tabActive) return;
     if (!(await handleGoogleRedirectError())) syncCloudSave();
   });
@@ -2438,7 +2494,7 @@ document.querySelector('#btn-shop-rebirth').onclick = async () => {
   if (state.canRebirth()) {
     const ok = await confirmDialog({
       title: 'Rebirth?',
-      html: `You'll lose your cash and Power, but keep your animals, food and Index.<br><b>+${Math.round(D.rebirthBonus * 100)}% income and Power forever.</b>`,
+      html: `You'll lose your cash and Power, but keep your animals, food, Index and achievements.${state.web3PowerBuys ? ' USDC Power Boosts are applied again.' : ''}<br><b>+${Math.round(D.rebirthBonus * 100)}% income and Power forever.</b>`,
       okLabel: 'Rebirth',
       okClass: 'zt-btn--accent',
     });
@@ -2447,6 +2503,7 @@ document.querySelector('#btn-shop-rebirth').onclick = async () => {
       sfx.playLevelUp();
       updateUI();
       renderMobileMenu();
+      submitLeaderboard(true); // rebirth langsung tampil di leaderboard
     }
   } else {
     showNotice(`NEED $${formatNum(state.rebirthCost)} TO REBIRTH`);
@@ -2462,6 +2519,55 @@ function renderQuestsModal() {
   daily.forEach(q => list.appendChild(questCard(q)));
   list.insertAdjacentHTML('beforeend', `<div class="zt-questhead"><span class="zt-title">Starter</span></div>`);
   state.quests.forEach(q => list.appendChild(questCard(q)));
+  // Achievement: tujuan jangka panjang, terbuka otomatis (+1% penghasilan permanen masing-masing)
+  const ach = state.achievementList();
+  const unlocked = ach.filter(a => a.done).length;
+  list.insertAdjacentHTML('beforeend', `<div class="zt-questhead"><span class="zt-title">Achievements</span>
+    <span class="zt-row__desc">${unlocked}/${ach.length} · +${Math.round(unlocked * ACHIEVEMENT_BONUS * 100)}% income forever</span></div>`);
+  [...ach.filter(a => !a.done), ...ach.filter(a => a.done)].forEach(a => list.appendChild(achievementCard(a)));
+}
+
+/** Kartu satu achievement. Achievement zona memakai indeks zona sebagai progres, jadi tampilkan nama zonanya. */
+function achievementCard(a) {
+  const card = document.createElement('div');
+  card.className = `zt-row zt-ach ${a.done ? 'is-unlocked' : ''}`;
+  const pct = a.done ? 100 : Math.min(100, Math.floor((a.current / a.target) * 100));
+  const progress = a.step
+    ? `Farthest: ${esc((ZONES[Math.min(a.current, ZONES.length - 1)] || ZONES[0]).name)}`
+    : `${formatNum(Math.min(a.current, a.target))} / ${formatNum(a.target)}`;
+  card.innerHTML = `
+    <div class="zt-row__main">
+      <div class="zt-title zt-row__title">${a.done ? '★ ' : ''}${esc(a.title)}</div>
+      <div class="zt-row__desc">${esc(a.desc)}</div>
+      <div class="zt-quest__progress">
+        <div class="zt-quest__bar">
+          <div class="zt-bar"><i style="width:${pct}%"></i></div>
+          <div class="flex justify-between mt-1">
+            <span class="zt-row__desc">${a.done ? 'Unlocked' : progress}</span>
+            <span class="zt-reward">+${Math.round(ACHIEVEMENT_BONUS * 100)}% income</span>
+          </div>
+        </div>
+      </div>
+    </div>`;
+  return card;
+}
+
+/** Buka achievement yang tercapai dan umumkan (dipanggil dari updateUI & pembayaran per menit). */
+function checkAchievements() {
+  const fresh = state.checkAchievements();
+  const pct = (n) => Math.round(n * ACHIEVEMENT_BONUS * 100);
+  if (fresh.length > 2) {
+    // Pemain lama yang baru memuat versi ini: satu notice gabungan, bukan belasan berturut-turut
+    sfx.playLevelUp();
+    showNotice(`${fresh.length} ACHIEVEMENTS UNLOCKED · +${pct(fresh.length)}% INCOME · SEE QUESTS`);
+  } else {
+    fresh.forEach((a, i) => setTimeout(() => {
+      sfx.playLevelUp();
+      showNotice(`ACHIEVEMENT: ${a.title.toUpperCase()} · +${pct(1)}% INCOME`);
+    }, i * 2000));
+  }
+  if (fresh.length) setStat('#hud-cps', `+$${perMin(state.getCurrentCps())}`);
+  return fresh;
 }
 
 /** Kartu satu quest (harian atau awal) dengan bar progres dan tombol Claim. */
@@ -2573,6 +2679,9 @@ function renderIndexModal() {
 function updateRankModal() {
   document.querySelector('#lb-catches').textContent = `${formatNum(state.totalCatches)}`;
   document.querySelector('#lb-money').textContent = `$${formatNum(state.totalEarned)}`;
+  document.querySelector('#lb-best').textContent = meters(state.bestDistance);
+  document.querySelector('#lb-ach').textContent = `${state.achievements.length}`;
+  document.querySelector('#lb-reb').textContent = `${state.rebirthCount}`;
   const l = state.luckiestCatch;
   document.querySelector('#lb-luck').innerHTML = `
     <div class="zt-stat-card__label">Luckiest Catch</div>
@@ -2581,6 +2690,78 @@ function updateRankModal() {
       : `<div class="zt-stat-card__value">—</div>`}
   `;
 }
+
+// ---------- Leaderboard global (sejak 0.19.0) ----------
+// Statistik dikirim ke Supabase (submit_score), yang menolak angka tidak wajar. Hanya mode Hard, hanya tab aktif.
+// SQL: supabase/migrations/20261205130000_leaderboard_errors_cleanup.sql. Tanpa SQL itu bagian ini disembunyikan.
+const NICK_KEY = 'zootoss-nickname';
+const NICK_RE = /^[A-Za-z0-9 _.-]{3,16}$/;
+const LB_UNIT = { catches: '', rebirths: '×', achievements: '★' };
+let lbBoard = 'catches';
+let lbLastSent = '';
+let lbSentAt = 0;
+const readNick = () => { try { return localStorage.getItem(NICK_KEY) || ''; } catch { return ''; } };
+const lbStats = () => ({
+  name: readNick(), catches: state.totalCatches, bestDistance: state.bestDistance,
+  rebirths: state.rebirthCount, achievements: state.achievements.length,
+});
+
+/** Kirim statistik kalau berubah (paling sering tiap 2 menit; force = boleh lebih cepat, server tetap 1×/15 dtk). */
+async function submitLeaderboard(force = false) {
+  if (!CLOUD_CONFIGURED || MODE !== 'hard' || !cloud.user || !tabActive || !cloud.leaderboardAvailable) return false;
+  const st = lbStats();
+  const key = JSON.stringify(st);
+  const since = Date.now() - lbSentAt;
+  if (key === lbLastSent || since < 16_000 || (!force && since < 120_000)) return false;
+  lbSentAt = Date.now();
+  const ok = await cloud.submitScore(st);
+  if (ok) lbLastSent = key;
+  return ok;
+}
+setInterval(() => { submitLeaderboard(); }, 60_000);
+
+async function renderLeaderboard() {
+  const box = document.querySelector('#lb-global');
+  if (!CLOUD_CONFIGURED) { box.classList.add('hidden'); return; }
+  box.classList.remove('hidden');
+  const note = document.querySelector('#lb-global-note');
+  const list = document.querySelector('#lb-list');
+  document.querySelectorAll('#lb-tabs [data-board]').forEach(b => b.classList.toggle('is-on', b.dataset.board === lbBoard));
+  const nameInput = document.querySelector('#lb-name');
+  if (document.activeElement !== nameInput) nameInput.value = readNick();
+  if (MODE !== 'hard') { note.textContent = 'Hard mode only'; list.innerHTML = ''; return; }
+  if (!cloud.user) { note.textContent = 'Connecting…'; list.innerHTML = ''; return; }
+  note.textContent = 'Loading…';
+  await submitLeaderboard(true);
+  const board = lbBoard;
+  const rows = await cloud.getLeaderboard(board, 20);
+  if (board !== lbBoard) return; // tab sudah diganti saat menunggu
+  if (rows === null) {
+    note.textContent = cloud.leaderboardAvailable ? 'Leaderboard is offline right now' : 'Leaderboard is not set up yet';
+    list.innerHTML = '';
+    return;
+  }
+  note.textContent = 'Top 20 · checked by the server';
+  list.innerHTML = rows.length
+    ? rows.map(r => `<li class="zt-lb__row ${r.is_me ? 'is-me' : ''}">
+        <span class="zt-lb__rank">#${Number(r.rank)}</span>
+        <span class="zt-lb__name">${esc(r.name)}${r.is_me ? ' <b>(you)</b>' : ''}</span>
+        <span class="zt-lb__value">${formatNum(Number(r.value))}${LB_UNIT[board] || ''}</span></li>`).join('')
+    : '<li class="zt-row__desc zt-lb__empty">No scores yet. Be the first!</li>';
+}
+document.querySelectorAll('#lb-tabs [data-board]').forEach(b => {
+  b.onclick = () => { sfx.playPop(); lbBoard = b.dataset.board; renderLeaderboard(); };
+});
+document.querySelector('#lb-name-save').onclick = () => {
+  const name = document.querySelector('#lb-name').value.trim();
+  if (!NICK_RE.test(name)) { showNotice('NAME: 3–16 LETTERS, NUMBERS, SPACE _ . -'); return; }
+  try { localStorage.setItem(NICK_KEY, name); } catch { /* storage diblokir */ }
+  sfx.playPop();
+  showNotice('NAME SAVED');
+  // Dikirim saat batas 15 dtk server sudah lewat
+  setTimeout(() => renderLeaderboard(), Math.max(0, 16_000 - (Date.now() - lbSentAt)));
+};
+const openRecords = () => { updateRankModal(); renderLeaderboard(); };
 
 // Angka terbang kecil di atas statistik saat pembayaran per menit masuk
 function payoutFly(sel, text) {
@@ -2672,6 +2853,7 @@ setInterval(() => {
       payoutFly('#hud-money', `+$${formatNum(pay)}`);
       sfx.playCoins();
       state.save();
+      checkAchievements(); // total penghasilan bisa membuka achievement
       if (!document.querySelector('#modal-food').classList.contains('hidden')) renderFoodBagModal(); // harga ikut berubah saat uang cukup
     }
   }

@@ -3,7 +3,7 @@ import { ZONES, MUTATION_DATA, SKY_COLOR, foodRarities } from './gameData.js';
 import { D } from './difficulty.js';
 // Hewan & Zookeeper dari voxel art-direction (voxelAnimals.js). tickAnimal juga menganimasikan cincin mutasi.
 import { buildVoxelAnimal, buildPlayerZookeeper, tickAnimal as animateAnimal, ANIMAL_SPECS, eatingGeometry, poseEating, buildFood, specFootprint } from './voxelAnimals.js';
-import { setupLighting, createBloom } from './zt-lighting.js';
+import { setupLighting, createBloom, createAdaptiveQuality } from './zt-lighting.js';
 import { buildZoneCliffs, buildTrackEnd } from './zoneCliffs.js';
 import { ChunkBatcher, disposeChunks } from './chunkBatcher.js';
 import { buildGym, buildShop, buildPen, PULLUP } from './courtyardProps.js';
@@ -41,6 +41,15 @@ export function zoneIndexAtZ(z) {
 // Penghalusan yang tidak bergantung frame rate: faktor lerp untuk laju k per detik.
 // (lerp(x, dt * k) melewati target saat dt dijepit 0,1 dan k > 10)
 const damp = (k, dt) => 1 - Math.exp(-k * dt);
+
+// Opsi animasi voxel yang dipakai ulang tiap frame (dulu objek baru per panggilan per hewan per frame)
+const WALK = { walking: true };
+const IDLE = { walking: false };
+
+// Kandang: hewan dianimasikan penuh kalau kamera dekat; lebih jauh dari ini animasinya dijarangkan (tiap PEN_FAR_EVERY
+// frame, bergiliran). Di luar layar / di luar far clip: hewan kandang tidak digerakkan & tidak digambar sama sekali.
+const PEN_NEAR = 90;
+const PEN_FAR_EVERY = 3;
 
 // Kamera terbang: titik lepas landas (belakang & atas pemain di pad), kamera kejar relatif ke makanan
 const LAUNCH_CAM = new THREE.Vector3(0, 7, 1.5);
@@ -117,6 +126,7 @@ export class RobloxSeamlessWorld {
     this._camPivot = new THREE.Vector3();
     this._camRay = new THREE.Vector3();
     this._camTarget = new THREE.Vector3();
+    this._tmpV = new THREE.Vector3(); // vektor sementara per frame (pet, kamera lemparan) supaya tidak membuat objek baru
     this._orbitReq = { pitch: 0, arm: 0 };
     // Respons tabrakan yang dihaluskan: crane = tambahan pitch, pull = kamera maju (m). Naik/maju cepat supaya
     // pandangan cepat bebas, turun/mundur pelan supaya kamera tidak naik-turun mengikuti tiap blok teras.
@@ -204,8 +214,11 @@ export class RobloxSeamlessWorld {
     this.lastTime = performance.now();
     this.animate = (time) => {
       this.reqId = requestAnimationFrame(this.animate);
-      const dt = Math.min((time - this.lastTime) / 1000, 0.1);
+      const frameMs = time - this.lastTime;
+      const dt = Math.min(frameMs / 1000, 0.1);
       this.lastTime = time;
+      // Kualitas adaptif: frame time asli (sebelum dijepit 0,1 dtk); tab tersembunyi & lonjakan diabaikan di sana
+      this.adaptive?.frame(frameMs, time);
       this.renderer.info.reset();
       this.update(dt, time * 0.001);
       this.render();
@@ -248,6 +261,11 @@ export class RobloxSeamlessWorld {
       ? createBloom(this.renderer, this.scene, this.camera, this.lighting)
       : null;
 
+    // Kualitas adaptif (zt-lighting.js): FPS rendah terus → rasio piksel, lalu bloom, lalu bayangan diturunkan.
+    // Level baru dipasang lewat onResize, jadi rasio piksel renderer & composer bloom tetap sinkron.
+    this.lighting.onQualityChange = () => this.onResize();
+    this.adaptive = createAdaptiveQuality(this.lighting);
+
     const onResize = () => this.onResize();
     window.addEventListener('resize', onResize);
     // Sebagian browser HP mengirim orientationchange sebelum innerWidth/innerHeight diperbarui
@@ -260,12 +278,17 @@ export class RobloxSeamlessWorld {
     watchDpr();
   }
 
+  /** Level kualitas adaptif saat ini (0 = kualitas awal tier; makin besar makin ringan). Untuk debug / overlay dev. */
+  get qualityLevel() {
+    return this.lighting.level;
+  }
+
   onResize() {
     this.width = window.innerWidth;
     this.height = window.innerHeight;
     this.camera.aspect = this.width / this.height;
     this.camera.updateProjectionMatrix();
-    // Rasio piksel dipasang ulang (dengan batas kualitas yang sama) sebelum setSize renderer & composer bloom
+    // Rasio piksel dipasang ulang (batas dari level kualitas saat ini) sebelum setSize renderer & composer bloom
     this.lighting.applyPixelRatio?.();
     this.renderer.setSize(this.width, this.height);
     this.bloom?.setSize(this.width, this.height);
@@ -692,9 +715,48 @@ export class RobloxSeamlessWorld {
     this.plotGroup.position.set(0, 0, -29);
     this.plotAnimals = new THREE.Group();
     this.plotGroup.add(this.plotAnimals);
-    this.penAnimals = new Map(); // uid -> { mesh, target, wait }
+    this.penAnimals = new Map(); // uid -> { mesh, target, wait, phase, blobR }
+    // Hewan kandang tidak memberi bayangan matahari (±6 mesh per hewan di dalam kotak bayangan pad lempar =
+    // ratusan draw call tambahan di shadow pass). Gantinya bayangan bulat lembut di kaki: 1 draw call untuk semua.
+    this.penBlobs = null;
+    this._penFrustum = new THREE.Frustum();
+    this._penMat = new THREE.Matrix4();
+    this._penSphere = new THREE.Sphere();
+    this._blobMat = new THREE.Matrix4();
+    this.penFrame = 0;
     this.scene.add(this.plotGroup);
     this.setPenSize(4);
+  }
+
+  /** Bayangan bulat (InstancedMesh) untuk n hewan kandang; dibuat ulang kalau kapasitasnya kurang. */
+  ensurePenBlobs(n) {
+    if (this.penBlobs && this.penBlobs.instanceMatrix.count >= n) return this.penBlobs;
+    if (this.penBlobs) { this.plotAnimals.remove(this.penBlobs); this.penBlobs.dispose(); }
+    if (!this.blobGeo) {
+      // Lingkaran datar jari-jari 1: inti gelap sampai 0,55 lalu memudar ke tepi (alpha per vertex → gradasi tanpa tekstur)
+      const SEG = 16, CORE = 0.55, ALPHA = 0.42;
+      const pos = [0, 0, 0], col = [1, 1, 1, ALPHA], idx = [];
+      for (let i = 0; i < SEG; i++) {
+        const a = (i / SEG) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
+        pos.push(c * CORE, 0, s * CORE, c, 0, s); // vertex 1 + 2i = inti, 2 + 2i = tepi
+        col.push(1, 1, 1, ALPHA, 1, 1, 1, 0);
+        const ci = 1 + 2 * i, ri = ci + 1, cn = 1 + 2 * ((i + 1) % SEG), rn = cn + 1;
+        idx.push(0, cn, ci, ci, cn, rn, ci, rn, ri); // menghadap ke atas (+Y)
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 4));
+      geo.setIndex(idx);
+      this.blobGeo = geo;
+      this.blobMat = new THREE.MeshBasicMaterial({ color: 0x000000, vertexColors: true, transparent: true, depthWrite: false });
+    }
+    const cap = Math.max(8, Math.ceil(n / 8) * 8);
+    this.penBlobs = new THREE.InstancedMesh(this.blobGeo, this.blobMat, cap);
+    this.penBlobs.name = 'pen-blob-shadows';
+    this.penBlobs.frustumCulled = false; // posisi berubah tiap frame; kandang di-cull utuh di tickPenAnimals
+    this.penBlobs.count = 0;
+    this.plotAnimals.add(this.penBlobs);
+    return this.penBlobs;
   }
 
   buildFoodProjectile() {
@@ -1058,38 +1120,94 @@ export class RobloxSeamlessWorld {
       mesh.scale.set(0.5, 0.5, 0.5);
       mesh.position.copy(this.randomPenPoint());
       mesh.rotation.y = Math.random() * Math.PI * 2;
+      mesh.traverse((o) => { if (o.isMesh) o.castShadow = false; });
       this.plotAnimals.add(mesh);
-      this.penAnimals.set(item.uid, { mesh, target: this.randomPenPoint(), wait: Math.random() * 3, phase: Math.random() * 10 });
+      // jari-jari bayangan bulat = jejak hewan di tanah (satuan spec × skala kandang)
+      const blobR = Math.max(0.6, specFootprint(ANIMAL_SPECS[item.id] || ANIMAL_SPECS.rabbit) * 0.5 * 0.85);
+      this.penAnimals.set(item.uid, { mesh, target: this.randomPenPoint(), wait: Math.random() * 3, phase: Math.random() * 10, blobR });
     });
+    this.ensurePenBlobs(this.penAnimals.size);
   }
 
-  /** Hewan kandang berjalan ke titik acak, berhenti sebentar, lalu lanjut. */
+  /**
+   * Kandang terlihat kamera? Bola pembungkus kandang diuji terhadap frustum kamera (posisi kamera frame ini).
+   * @returns {number} jarak kamera ke tengah kandang, atau -1 kalau kandang di luar layar / di luar far clip.
+   */
+  penViewDistance() {
+    const cam = this.camera;
+    cam.updateMatrixWorld();
+    const s = this._penSphere;
+    const b = this.penBounds;
+    s.center.set((b.minX + b.maxX) / 2, 1.5, (b.minZ + b.maxZ) / 2).add(this.plotGroup.position);
+    s.radius = Math.hypot(b.maxX - b.minX, b.maxZ - b.minZ) / 2 + 4; // + badan hewan yang menonjol dari batas jalan
+    const d = cam.position.distanceTo(s.center);
+    if (d - s.radius > cam.far) return -1;
+    this._penFrustum.setFromProjectionMatrix(this._penMat.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+    return this._penFrustum.intersectsSphere(s) ? d : -1;
+  }
+
+  /**
+   * Hewan kandang berjalan ke titik acak, berhenti sebentar, lalu lanjut. Dipanggil SETELAH kamera frame ini dipasang:
+   * - kandang di luar layar → hewan tidak digerakkan, tidak dianimasikan, dan matriksnya tidak dihitung ulang;
+   * - kandang jauh (> PEN_NEAR) → kaki/ekor dianimasikan tiap PEN_FAR_EVERY frame (bergiliran), jalan tetap halus.
+   */
   tickPenAnimals(dt, secTime) {
+    const pa = this.plotAnimals;
+    const dist = this.penAnimals.size ? this.penViewDistance() : -1;
+    if (dist < 0) {
+      if (pa.visible) { pa.visible = false; pa.matrixWorldAutoUpdate = false; }
+      return;
+    }
+    if (!pa.visible) {
+      pa.visible = true;
+      pa.matrixWorldAutoUpdate = true;
+      dt = 0; // waktu selama tersembunyi tidak dikejar (hewan lanjut dari posisinya)
+    }
+    const every = dist > PEN_NEAR ? PEN_FAR_EVERY : 1;
+    const frame = this.penFrame++;
+    const blobs = this.penBlobs;
+    const bm = this._blobMat;
+    // bayangan bulat sedikit digeser menjauhi matahari (arah bayangan asli), sebanding ukuran hewan
+    const sp = this.lighting.sun.position, tp = this.lighting.sun.target.position;
+    const sy = Math.max(0.3, sp.y - tp.y);
+    const shx = ((tp.x - sp.x) / sy) * 0.3, shz = ((tp.z - sp.z) / sy) * 0.3;
+    let i = 0;
     for (const a of this.penAnimals.values()) {
       const m = a.mesh;
       const inst = m.userData.animalInstance;
+      const animNow = inst && (every === 1 || (frame + i) % every === 0);
       if (a.wait > 0) {
         a.wait -= dt;
-        if (inst) animateAnimal(inst, secTime + a.phase, { walking: false });
-        continue;
+        if (animNow) animateAnimal(inst, secTime + a.phase, IDLE);
+      } else {
+        const dx = a.target.x - m.position.x;
+        const dz = a.target.z - m.position.z;
+        const d = Math.hypot(dx, dz);
+        if (d < 0.3) {
+          a.wait = 1.2 + Math.random() * 3.5;
+          a.target = this.randomPenPoint();
+        } else {
+          const step = Math.min(d, 2.4 * dt);
+          m.position.x += (dx / d) * step;
+          m.position.z += (dz / d) * step;
+          // belok halus ke arah jalan
+          const want = Math.atan2(dx, dz);
+          let diff = want - m.rotation.y;
+          diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+          m.rotation.y += diff * Math.min(1, dt * 6);
+          if (animNow) animateAnimal(inst, (secTime + a.phase) * 1.6, WALK);
+        }
       }
-      const dx = a.target.x - m.position.x;
-      const dz = a.target.z - m.position.z;
-      const dist = Math.hypot(dx, dz);
-      if (dist < 0.3) {
-        a.wait = 1.2 + Math.random() * 3.5;
-        a.target = this.randomPenPoint();
-        continue;
+      if (blobs && i < blobs.instanceMatrix.count) {
+        // y 0.395 = di atas petak rumput (0.37) supaya tidak berkedip (z-fighting)
+        bm.makeScale(a.blobR, 1, a.blobR).setPosition(m.position.x + shx * a.blobR, 0.395, m.position.z + shz * a.blobR);
+        blobs.setMatrixAt(i, bm);
       }
-      const step = Math.min(dist, 2.4 * dt);
-      m.position.x += (dx / dist) * step;
-      m.position.z += (dz / dist) * step;
-      // belok halus ke arah jalan
-      const want = Math.atan2(dx, dz);
-      let diff = want - m.rotation.y;
-      diff = Math.atan2(Math.sin(diff), Math.cos(diff));
-      m.rotation.y += diff * Math.min(1, dt * 6);
-      if (inst) animateAnimal(inst, (secTime + a.phase) * 1.6, { walking: true });
+      i++;
+    }
+    if (blobs) {
+      blobs.count = Math.min(i, blobs.instanceMatrix.count);
+      blobs.instanceMatrix.needsUpdate = true;
     }
   }
 
@@ -1236,11 +1354,11 @@ export class RobloxSeamlessWorld {
         if (!this.cameraLocked) this.avatar.rotation.y = Math.atan2(worldDx, worldDz);
 
         if (this.zookeeper) {
-          animateAnimal(this.zookeeper.instance, secTime * 2.5, { walking: true });
+          animateAnimal(this.zookeeper.instance, secTime * 2.5, WALK);
         }
       } else {
         if (this.zookeeper) {
-          animateAnimal(this.zookeeper.instance, secTime, { walking: false });
+          animateAnimal(this.zookeeper.instance, secTime, IDLE);
         }
       }
 
@@ -1322,19 +1440,15 @@ export class RobloxSeamlessWorld {
         const side = pets.length === 1 ? -(r * 0.6 + GAP) : (i === 0 ? -1 : 1) * (r + GAP * 0.6);
         const tx = this.avatar.position.x - fx * back + rx * side;
         const tz = this.avatar.position.z - fz * back + rz * side;
-        pet.position.lerp(new THREE.Vector3(tx, 0, tz), dt * 6);
+        pet.position.lerp(this._tmpV.set(tx, 0, tz), dt * 6);
         pet.rotation.y = yaw;
 
         if (pet.userData && pet.userData.animalInstance) {
-          animateAnimal(pet.userData.animalInstance, secTime + i, { walking: petWalking });
+          animateAnimal(pet.userData.animalInstance, secTime + i, petWalking ? WALK : IDLE);
         }
       });
     }
 
-    // Patung penjaga zona
-
-    // Hewan kandang berkeliling
-    this.tickPenAnimals(dt, secTime);
     if (this.shopCoin) {
       this.shopCoin.rotation.y = secTime * 1.8;
       this.shopCoin.position.y = 12 + Math.sin(secTime * 2) * 0.25;
@@ -1440,7 +1554,7 @@ export class RobloxSeamlessWorld {
       } else if (this.throwStage === 'failed') {
         // LEMPARAN GAGAL: kamera melihat makanan yang tak tersentuh, lalu kembali
         this.attractTimer += tdt;
-        const camFail = new THREE.Vector3(this.landingPos.x + 6, this.landingPos.y + 5, this.landingPos.z - 8);
+        const camFail = this._camTarget.set(this.landingPos.x + 6, this.landingPos.y + 5, this.landingPos.z - 8);
         this.camera.position.lerp(camFail, damp(5, dt));
         this.camera.lookAt(this.landingPos.x, this.landingPos.y + 0.5, this.landingPos.z);
         if (this.attractTimer >= 1.6) {
@@ -1456,11 +1570,11 @@ export class RobloxSeamlessWorld {
 
         if (this.attractAnimalMesh) {
           this.attractAnimalMesh.position.lerpVectors(this.animalSpawnPos, this.eatPos, progress);
-          const dir = new THREE.Vector3().subVectors(this.landingPos, this.animalSpawnPos).normalize();
+          const dir = this._tmpV.subVectors(this.landingPos, this.animalSpawnPos);
           this.attractAnimalMesh.rotation.y = Math.atan2(dir.x, dir.z);
 
           if (this.attractAnimalMesh.userData?.animalInstance) {
-            animateAnimal(this.attractAnimalMesh.userData.animalInstance, secTime * 3, { walking: true });
+            animateAnimal(this.attractAnimalMesh.userData.animalInstance, secTime * 3, WALK);
           }
           // lompatan kecil saat berlari, mereda menjelang sampai supaya mendarat pelan di depan makanan
           const hop = Math.abs(Math.sin(this.attractTimer * 8)) * 0.6 * (1 - progress * progress);
@@ -1470,7 +1584,7 @@ export class RobloxSeamlessWorld {
         this.lureEmoji.position.y = this.landingPos.y + 4.5 + Math.sin(time * 6) * 0.4;
         this.lureEmoji.rotation.y += dt * 4;
 
-        const camFocusPos = new THREE.Vector3(
+        const camFocusPos = this._camTarget.set(
           this.landingPos.x + 8,
           this.landingPos.y + 6,
           this.landingPos.z - 10
@@ -1511,7 +1625,7 @@ export class RobloxSeamlessWorld {
         });
 
         // Close-up eating camera
-        const camEatPos = new THREE.Vector3(
+        const camEatPos = this._camTarget.set(
           this.landingPos.x + 6,
           this.landingPos.y + 4.5,
           this.landingPos.z - 7
@@ -1561,7 +1675,7 @@ export class RobloxSeamlessWorld {
       const ang = Math.sin(t * 0.22) * 1.1;          // menyapu ±63° di depan pemain
       const r = 11 - Math.min(1, t / 6) * 2.5;        // perlahan mendekat (11 → 8.5)
       const ax = this.avatar.position.x, az = -22;
-      const camPos = new THREE.Vector3(ax + Math.sin(ang) * r, 2.6 + Math.sin(t * 0.3) * 0.6, az + Math.cos(ang) * r);
+      const camPos = this._camTarget.set(ax + Math.sin(ang) * r, 2.6 + Math.sin(t * 0.3) * 0.6, az + Math.cos(ang) * r);
       this.camera.position.lerp(camPos, dt * (t < 1.5 ? 5 : 2.5)); // cepat turun di awal, lalu pelan
       this.camera.lookAt(ax, 3.2, az);
     } else {
@@ -1589,6 +1703,9 @@ export class RobloxSeamlessWorld {
       this.camera.position.lerp(targetCamPos, damp(8 + 16 * avoid, dt));
       this.camera.lookAt(ap.x, ap.y + 2.5, ap.z);
     }
+
+    // Hewan kandang berkeliling (setelah kamera dipasang: kandang di luar layar dilewati)
+    this.tickPenAnimals(dt, secTime);
 
     if (this.trailParticles) {
       for (const p of this.trailParticles) {
@@ -1623,26 +1740,33 @@ export class RobloxSeamlessWorld {
       }
     }
     this.currentStation = closest;
-    const promptModal = document.querySelector('#context-action-bar');
-    const promptKey = document.querySelector('#context-key');
-    const promptAction = document.querySelector('#context-action');
-    const promptDesc = document.querySelector('#context-desc');
 
-    if (promptModal && promptKey && promptAction && promptDesc) {
-      // Pad lempar tidak butuh prompt: panel lempar (meter + Throw) sendiri yang muncul di sana
-      if (closest && closest.id !== 'throw' && !this.isThrowing) {
-        promptModal.classList.remove('hidden');
-        promptKey.textContent = closest.actionKey;
-        promptAction.textContent = closest.actionLabel;
-        promptDesc.textContent = closest.desc;
-      } else {
-        promptModal.classList.add('hidden');
-      }
+    // Pad lempar tidak butuh prompt: panel lempar (meter + Throw) sendiri yang muncul di sana.
+    // DOM hanya disentuh saat prompt berubah (dulu 4× querySelector + 3× textContent tiap frame → style/layout tiap frame).
+    const shown = closest && closest.id !== 'throw' && !this.isThrowing ? closest : null;
+    let ui = this._promptUi;
+    if (!ui || !ui.bar.isConnected) {
+      const q = (s) => document.querySelector(s);
+      ui = { bar: q('#context-action-bar'), key: q('#context-key'), action: q('#context-action'), desc: q('#context-desc') };
+      if (!(ui.bar && ui.key && ui.action && ui.desc)) return;
+      this._promptUi = ui;
+      this._promptShown = undefined; // elemen baru → tulis ulang
+    }
+    if (shown === this._promptShown) return;
+    this._promptShown = shown;
+    if (shown) {
+      ui.bar.classList.remove('hidden');
+      ui.key.textContent = shown.actionKey;
+      ui.action.textContent = shown.actionLabel;
+      ui.desc.textContent = shown.desc;
+    } else {
+      ui.bar.classList.add('hidden');
     }
   }
 
   render() {
-    if (this.bloom) this.bloom.render();
+    // Bloom bisa dimatikan kualitas adaptif (composer tetap ada supaya bisa dinyalakan lagi)
+    if (this.bloom && this.lighting.bloomOn) this.bloom.render();
     else this.renderer.render(this.scene, this.camera);
   }
 }

@@ -311,6 +311,56 @@ class CloudSave {
     return describeUser(res.data.user);
   }
 
+  // ---------- Leaderboard global (sejak 0.19.0; SQL: supabase/migrations/*_leaderboard_errors_cleanup.sql) ----------
+  // Fungsi SQL belum dijalankan di Supabase → PostgREST menjawab "function not found": leaderboard disembunyikan.
+  leaderboardAvailable = true;
+
+  _rpcMissing(error) {
+    return /PGRST202|Could not find the function|does not exist|404/i.test(`${error?.code || ''} ${error?.message || ''}`);
+  }
+
+  /** Kirim statistik pemain (server memeriksa kewajarannya, lihat submit_score). @returns {Promise<boolean>} */
+  async submitScore({ name, catches, bestDistance, rebirths, achievements }) {
+    const client = await this._getClient();
+    if (!client || !this.user || !this.leaderboardAvailable) return false;
+    const { error } = await client.rpc('submit_score', {
+      p_name: name || '', p_catches: Math.floor(catches || 0), p_best_distance: Math.floor(bestDistance || 0),
+      p_rebirths: Math.floor(rebirths || 0), p_achievements: Math.floor(achievements || 0),
+    });
+    if (error) {
+      if (this._rpcMissing(error)) this.leaderboardAvailable = false;
+      else console.warn('[cloud] submit_score failed', error);
+      return false;
+    }
+    return true;
+  }
+
+  /** Papan peringkat: [{ rank, name, value, is_me }] atau null kalau belum tersedia. */
+  async getLeaderboard(board = 'catches', limit = 20) {
+    const client = await this._getClient();
+    if (!client || !this.leaderboardAvailable) return null;
+    const { data, error } = await client.rpc('get_leaderboard', { p_board: board, p_limit: limit });
+    if (error) {
+      if (this._rpcMissing(error)) this.leaderboardAvailable = false;
+      else console.warn('[cloud] get_leaderboard failed', error);
+      return null;
+    }
+    return data || [];
+  }
+
+  // ---------- Laporan error (tabel client_errors, hanya insert) ----------
+  /** Kirim satu laporan error. Gagal diam-diam (tabel belum dibuat / offline). */
+  async reportError({ version, message, stack, url, userAgent }) {
+    const client = await this._getClient();
+    if (!client || !this.user) return false;
+    const cut = (t, n) => (t == null ? null : String(t).slice(0, n));
+    const { error } = await client.from('client_errors').insert({
+      version: cut(version, 20), message: cut(message, 500) || 'unknown', stack: cut(stack, 4000),
+      url: cut(url, 300), user_agent: cut(userAgent, 300),
+    });
+    return !error;
+  }
+
   async signOut() {
     const client = await this._getClient();
     if (!client) return;

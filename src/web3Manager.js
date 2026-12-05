@@ -4,6 +4,7 @@ import {
   BASE_SEPOLIA_CONFIG,
   USDC_CONTRACT_ADDRESS,
   SHOP_CONTRACT_ADDRESS,
+  PREVIOUS_SHOP_ADDRESSES,
   ERC20_ABI,
   SHOP_ABI
 } from './web3Config.js';
@@ -247,9 +248,9 @@ class Web3Manager {
     return this._publicProvider;
   }
 
-  async _shopReader() {
+  async _shopReader(address = this.shopAddress) {
     const ethers = await getEthers();
-    return new ethers.Contract(this.shopAddress, SHOP_ABI, await this._reader());
+    return new ethers.Contract(address, SHOP_ABI, await this._reader());
   }
 
   async getUsdcBalance() {
@@ -280,17 +281,22 @@ class Web3Manager {
   }
 
   /** Kunci save untuk pembelian wallet ini di kontrak ini (lihat gameState.applyWeb3Inventory). */
-  inventoryKey() {
-    return `${this.shopAddress}:${this.account}`.toLowerCase();
+  inventoryKey(address = this.shopAddress) {
+    return `${address}:${this.account}`.toLowerCase();
+  }
+
+  /** Toko yang pembeliannya dikreditkan: toko sekarang + toko live sebelumnya (PREVIOUS_SHOP_ADDRESSES). */
+  shopAddresses() {
+    return [this.shopAddress, ...PREVIOUS_SHOP_ADDRESSES.filter(a => a.toLowerCase() !== this.shopAddress.toLowerCase())];
   }
 
   /**
    * Total item yang pernah dibeli wallet ini (on-chain; tidak pernah berkurang) dan unit Power per pembelian.
    * @returns {Promise<{ powerUnits: number, baitUnits: number, powerPerBuy: number } | null>}
    */
-  async getInventory() {
+  async getInventory(address = this.shopAddress) {
     if (!this.account) return null;
-    const shop = await this._shopReader();
+    const shop = await this._shopReader(address);
     const [inv, powerItem] = await Promise.all([shop.getPlayerInventory(this.account), shop.items(1)]);
     return {
       powerUnits: inv.powerBuff.toNumber(),

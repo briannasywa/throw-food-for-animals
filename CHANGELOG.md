@@ -16,6 +16,18 @@ Format (newest on top):
 
 Use only the sections you need: `Added`, `Changed`, `Fixed`, `Removed`. Bump the version in `package.json` to match the top entry.
 
+## 0.19.0 — 2026-12-05
+### Added
+- Achievements: 19 long-term goals in Quests. Each one you unlock gives +1% income forever, and they stay after Rebirth.
+- Global leaderboard in Records (R): top players by catches, Rebirths and achievements (Hard mode). Pick your name there.
+- Records also shows your best throw, Rebirths and achievements.
+### Changed
+- The game lowers its graphics quality by itself when your device struggles, so it stays smooth on slower laptops and phones.
+- Faster loading after updates: the 3D engine is downloaded once and cached.
+- Rebirth now says that achievements and USDC Power Boosts are kept.
+### Fixed
+- Esc closes menus even while you are typing in a text box.
+
 ## 0.18.3 — 2026-12-05
 ### Fixed
 - USDC Power Boosts are permanent: they are applied again after every Rebirth.
