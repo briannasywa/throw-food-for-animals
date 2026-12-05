@@ -4,9 +4,10 @@
 
 -- =====================================================================================================
 -- 1. Leaderboard
--- Clients never touch the table directly: they call submit_score() / get_leaderboard() (SECURITY DEFINER).
--- submit_score() only accepts plausible progress: values never go down, and growth is capped by the time
--- since the player's previous submission (or since the account was created).
+-- Clients never touch the table directly; they read it with get_leaderboard() (SECURITY DEFINER).
+-- Since 0.21.0 rows are written only by the game server (api/game.js, service role) from progress it computed
+-- itself. submit_score() below was the 0.19–0.20 way for browsers to submit stats; it is kept for reference but
+-- nobody may call it any more (see the grants at the end of this section and 20261206090000_server_authoritative.sql).
 -- =====================================================================================================
 create table if not exists public.leaderboard (
   user_id       uuid        primary key references auth.users (id) on delete cascade,
@@ -19,7 +20,7 @@ create table if not exists public.leaderboard (
   updated_at    timestamptz not null default now()
 );
 
-comment on table public.leaderboard is 'Zoo Toss global leaderboard (hard mode). Written only through submit_score().';
+comment on table public.leaderboard is 'Zoo Toss global leaderboard (hard mode). Written only by the game server (service role).';
 
 alter table public.leaderboard enable row level security;
 revoke all on public.leaderboard from anon, authenticated;
@@ -120,8 +121,9 @@ as $$
   order by 1, 2;
 $$;
 
-revoke all on function public.submit_score(text, bigint, integer, integer, integer) from public, anon;
-grant execute on function public.submit_score(text, bigint, integer, integer, integer) to authenticated;
+-- 0.21.0: players can no longer submit stats themselves (the game server writes the leaderboard)
+revoke all on function public.submit_score(text, bigint, integer, integer, integer) from public, anon, authenticated;
+grant select, insert, update, delete on public.leaderboard to service_role;
 revoke all on function public.get_leaderboard(text, integer) from public;
 grant execute on function public.get_leaderboard(text, integer) to anon, authenticated;
 

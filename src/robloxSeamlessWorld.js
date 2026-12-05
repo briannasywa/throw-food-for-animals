@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ZONES, MUTATION_DATA, SKY_COLOR, foodRarities } from './gameData.js';
+import { ZONES, MUTATION_DATA, SKY_COLOR } from './gameData.js';
 import { D } from './difficulty.js';
 // Hewan & Zookeeper dari voxel art-direction (voxelAnimals.js). tickAnimal juga menganimasikan cincin mutasi.
 import { buildVoxelAnimal, buildPlayerZookeeper, tickAnimal as animateAnimal, ANIMAL_SPECS, eatingGeometry, poseEating, buildFood, specFootprint } from './voxelAnimals.js';
@@ -856,7 +856,8 @@ export class RobloxSeamlessWorld {
     this.foodBaseScale = this.foodMesh === this.foodBox ? 1 : 0.5;
     this.foodMesh.scale.setScalar(this.foodBaseScale);
 
-    this.caughtAnimal = this.determineCatch(targetZone, foodItem);
+    // Hasil tangkapan sudah ditentukan aturan game (server di mode online, src/gameActions.js): world hanya menganimasikan
+    this.caughtAnimal = opts.caught ?? null;
 
     const targetZ = Math.min(ZONES[ZONES.length - 1].maxDist, this.maxDistance); // 1 unit = 1 m
     this.landingPos.set(0, 0.5, targetZ); // 1 m = 1 unit: jarak 40 m mendarat di z = 40
@@ -1010,72 +1011,6 @@ export class RobloxSeamlessWorld {
       m.position.set(u.ox, u.oy, u.oz);
       m.scale.z = 0.5 + k * 2;
     });
-  }
-
-  determineCatch(zone, food) {
-    const animals = zone.animals;
-
-    // Web3 Perk: Legendary Bait guarantees Legendary (or Mythic in Galaxy zone)
-    if (food && food.isLegendaryBait) {
-      // acak di antara hewan rarity teratas zona (sejak v2 ada 2 per rarity)
-      const tops = animals.filter(a => a.rarity === animals[animals.length - 1].rarity);
-      const topAnimal = tops[Math.floor(Math.random() * tops.length)];
-      const mutRoll = Math.random() * 100;
-      let mutation = 'Normal';
-      if (mutRoll < 2.0) mutation = 'Rainbow';
-      else if (mutRoll < 8.0) mutation = 'Emerald';
-      else if (mutRoll < 20.0) mutation = 'Diamond';
-      else if (mutRoll < 45.0) mutation = 'Gold';
-
-      return {
-        id: topAnimal.id,
-        name: topAnimal.name,
-        rarity: topAnimal.rarity,
-        baseCps: topAnimal.baseCps,
-        color: topAnimal.color,
-        zoneName: zone.name,
-        mutation
-      };
-    }
-
-    // Makanan khusus zona (gameData.js): mendarat di zona lain = tidak ada yang makan (null = gagal).
-    if (!food || food.zone !== zone.id) return null;
-    // Basic hanya rarity bawah, enhanced hanya rarity atas; di dalamnya pakai bobot asli hewan.
-    const allowed = foodRarities(food);
-    const top = allowed[allowed.length - 1];
-    // Buff Magic Food (fitur web3): rarity tertinggi yang diizinkan makanan ini ×3.5 lebih mungkin
-    const luck = food.magicFoodMultiplier || 1;
-    const weights = animals.map(a => (allowed.includes(a.rarity) ? a.weight * (a.rarity === top ? luck : 1) : 0));
-
-    const totalWeight = weights.reduce((acc, v) => acc + v, 0);
-    let rand = Math.random() * totalWeight;
-    let chosen = animals.find((a, i) => weights[i] > 0) || animals[0];
-
-    for (let i = 0; i < animals.length; i++) {
-      if (rand < weights[i]) {
-        chosen = animals[i];
-        break;
-      }
-      rand -= weights[i];
-    }
-
-    const mutMul = zone.id === 'toxic' ? 3 : 1; // Gimmick Toxic: peluang mutasi 3×
-    const mutRoll = Math.random() * 100;
-    let mutation = 'Normal';
-    if (mutRoll < 0.3 * mutMul) mutation = 'Rainbow';
-    else if (mutRoll < 1.5 * mutMul) mutation = 'Emerald';
-    else if (mutRoll < 5.0 * mutMul) mutation = 'Diamond';
-    else if (mutRoll < 15.0 * mutMul) mutation = 'Gold';
-
-    return {
-      id: chosen.id,
-      name: chosen.name,
-      rarity: chosen.rarity,
-      baseCps: chosen.baseCps,
-      color: chosen.color,
-      zoneName: zone.name,
-      mutation,
-    };
   }
 
   /** Percepat sisa lemparan (terbang, hewan datang, makan) 3×. Dipanggil saat pemain tap / Space selama lemparan. */
@@ -1298,7 +1233,7 @@ export class RobloxSeamlessWorld {
     this.windChangeTimer += dt;
     if (this.windChangeTimer >= 5.0) {
       this.windChangeTimer = 0;
-      this.windSpeed = Math.floor(Math.random() * 12); // efeknya ke jarak dibatasi ±10% (main.js → windEffect)
+      this.windSpeed = Math.floor(Math.random() * 12); // hanya kecepatan jarum meter; angin lemparan diundi aturan game (gameRules.rollWind)
       this.windDirection = Math.random() > 0.45 ? 1 : -1;
     }
 

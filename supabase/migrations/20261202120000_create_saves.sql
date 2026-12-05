@@ -1,6 +1,9 @@
--- Zoo Toss cloud save (game 0.17.0)
--- One row per player per difficulty mode. `data` is the same JSON object the game keeps in localStorage
--- (GameState.save()). Players only ever see and change their own rows (Row Level Security).
+-- Zoo Toss cloud save (game 0.17.0; since 0.21.0 written only by the game server)
+-- One row per player per difficulty mode. `data` is the save JSON (GameState.toSaveData()).
+--
+-- 0.17.0–0.20.x let players read and write their own rows from the browser. Since 0.21.0 only the game server
+-- (api/game.js, service role) touches this table (see 20261206090000_server_authoritative.sql).
+-- This file now creates the table locked down too, so running it again never reopens browser access.
 --
 -- Run once in Supabase → SQL Editor. Safe to run again.
 
@@ -12,36 +15,22 @@ create table if not exists public.saves (
   primary key (user_id, mode)
 );
 
-comment on table public.saves is 'Zoo Toss save games, one per player per mode. Written by the game client; protected by RLS.';
+comment on table public.saves is
+  'Zoo Toss save games, one per player per mode. Written only by the game server (api/game.js, service role); '
+  'every save is signed by the server. Players have no access.';
 
--- Only signed-in users (guests from anonymous sign-in included) can reach the table, and only their own rows.
+-- RLS on with no policies: players (anon / authenticated) cannot read or write any row. The game server uses the
+-- service-role key, which bypasses RLS.
 alter table public.saves enable row level security;
-
-revoke all on public.saves from anon;
-grant select, insert, update, delete on public.saves to authenticated;
-
-drop policy if exists "saves: read own" on public.saves;
-create policy "saves: read own" on public.saves
-  for select to authenticated
-  using ((select auth.uid()) = user_id);
-
+revoke all on public.saves from public, anon, authenticated;
+grant select, insert, update, delete on public.saves to service_role;
+drop policy if exists "saves: read own"   on public.saves;
 drop policy if exists "saves: insert own" on public.saves;
-create policy "saves: insert own" on public.saves
-  for insert to authenticated
-  with check ((select auth.uid()) = user_id);
-
 drop policy if exists "saves: update own" on public.saves;
-create policy "saves: update own" on public.saves
-  for update to authenticated
-  using ((select auth.uid()) = user_id)
-  with check ((select auth.uid()) = user_id);
-
 drop policy if exists "saves: delete own" on public.saves;
-create policy "saves: delete own" on public.saves
-  for delete to authenticated
-  using ((select auth.uid()) = user_id);
 
--- updated_at is always set by the server, never trusted from the client.
+-- updated_at is always set by the database. The game server also uses it as the row version: a save only goes
+-- through if the row was not written since it was loaded (no lost updates when two requests race).
 create or replace function public.saves_touch_updated_at()
 returns trigger
 language plpgsql

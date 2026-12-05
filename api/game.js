@@ -1,0 +1,113 @@
+// Vercel Function: server game Zoo Toss (POST /api/game). Logikanya di server/gameServer.js.
+//
+// Env (Vercel → Settings → Environment Variables; dipasang integrasi Supabase, semuanya Secret):
+//   SUPABASE_URL                                   URL project
+//   SUPABASE_SECRET_KEY / SUPABASE_SERVICE_ROLE_KEY kunci server (melewati RLS; JANGAN pernah di VITE_)
+//   SUPABASE_JWT_SECRET                            kunci HMAC tiket pemindahan progres (cadangan: kunci server)
+//   BASE_SEPOLIA_RPC_URL                           opsional, default https://sepolia.base.org
+// Uji lokal tanpa Supabase (tidak berlaku di Vercel): GAME_STORE=memory GAME_TEST_AUTH=1.
+
+import { createClient } from '@supabase/supabase-js';
+import { createGameServer, memoryStore } from '../server/gameServer.js';
+import { chainReader } from '../server/chain.js';
+import { BASE_SEPOLIA_CONFIG } from '../src/web3Config.js';
+
+const ON_VERCEL = Boolean(process.env.VERCEL);
+const URL = process.env.SUPABASE_URL || process.env.VITE_PUBLIC_SUPABASE_URL || '';
+const KEY = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+const SECRET = process.env.GAME_TICKET_SECRET || process.env.SUPABASE_JWT_SECRET || KEY;
+
+/** Alamat wallet dari identitas Web3 (seluruh isinya ditulis Supabase Auth saat Sign in with Ethereum: provider_id,
+ * identity_data.sub / custom_claims.address). user_metadata TIDAK dipakai: pemain bisa mengubahnya lewat auth.updateUser. */
+export function web3AddressOf(user) {
+  const ids = (user?.identities || []).filter(i => /web3|ethereum/i.test(i?.provider || ''));
+  for (const i of ids) {
+    const m = JSON.stringify(i).match(/0x[a-fA-F0-9]{40}/);
+    if (m) return m[0].toLowerCase();
+  }
+  return null;
+}
+
+function supabaseStore(admin) {
+  return {
+    async load(uid, mode) {
+      const { data, error } = await admin.from('saves').select('data, updated_at').eq('user_id', uid).eq('mode', mode).maybeSingle();
+      if (error) throw error;
+      return data ? { data: data.data, version: data.updated_at } : null;
+    },
+    async save(uid, mode, d, prevVersion) {
+      if (prevVersion === null) {
+        const { error } = await admin.from('saves').insert({ user_id: uid, mode, data: d });
+        if (error?.code === '23505') return 'conflict';
+        if (error) throw error;
+        return 'ok';
+      }
+      // Hanya menimpa kalau baris belum ditulis lagi sejak dimuat: updated_at diisi trigger di tiap penulisan
+      const { data: rows, error } = await admin.from('saves').update({ data: d })
+        .eq('user_id', uid).eq('mode', mode).eq('updated_at', prevVersion).select('mode');
+      if (error) throw error;
+      return rows?.length ? 'ok' : 'conflict';
+    },
+    async upsertLeaderboard(uid, row) {
+      const { error } = await admin.from('leaderboard').upsert({ user_id: uid, ...row, updated_at: new Date().toISOString() });
+      if (error) throw error;
+    },
+  };
+}
+
+const chain = () => chainReader({ rpcUrl: process.env.BASE_SEPOLIA_RPC_URL || BASE_SEPOLIA_CONFIG.rpcUrls[0] });
+
+let server = null;
+function getServer() {
+  if (server) return server;
+  if (!ON_VERCEL && process.env.GAME_STORE === 'memory') {
+    // Dev / tes lokal saja: token tidak diverifikasi (isi JWT dibaca apa adanya)
+    const decode = (t) => { try { return JSON.parse(Buffer.from(t.split('.')[1], 'base64url').toString('utf8')); } catch { return null; } };
+    server = createGameServer({
+      store: memoryStore(),
+      verifyUser: async (token) => {
+        if (process.env.GAME_TEST_AUTH !== '1') return null;
+        const p = decode(token);
+        return p?.sub ? { id: p.sub, loadWeb3Address: async () => (p.test_web3 ? String(p.test_web3).toLowerCase() : null) } : null;
+      },
+      chain: process.env.GAME_TEST_CHAIN === '1' ? chain() : null,
+      secret: process.env.GAME_TICKET_SECRET || 'local-dev-secret',
+    });
+    return server;
+  }
+  if (!URL || !KEY || !SECRET) return null;
+  const admin = createClient(URL, KEY, { auth: { persistSession: false, autoRefreshToken: false } });
+  server = createGameServer({
+    store: supabaseStore(admin),
+    // Token diverifikasi lokal dengan kunci publik project (JWKS, ES256; di-cache), tanpa panggilan ke Auth per aksi.
+    // Alamat wallet hanya perlu untuk kredit USDC: identitas Web3 dibaca dari Auth saat itu saja.
+    verifyUser: async (token) => {
+      const { data, error } = await admin.auth.getClaims(token);
+      const c = data?.claims;
+      if (error || !c?.sub || c.role !== 'authenticated') return null;
+      return {
+        id: c.sub,
+        anonymous: Boolean(c.is_anonymous),
+        loadWeb3Address: async () => {
+          const { data: u, error: e } = await admin.auth.getUser(token);
+          return e || u?.user?.id !== c.sub ? null : web3AddressOf(u.user);
+        },
+      };
+    },
+    chain: chain(),
+    secret: SECRET,
+  });
+  return server;
+}
+
+const notConfigured = () => new Response(JSON.stringify({ error: 'not_configured' }), { status: 503, headers: { 'content-type': 'application/json' } });
+
+export async function GET(request) {
+  const s = getServer();
+  return s ? s.handle(request) : notConfigured();
+}
+
+export async function POST(request) {
+  const s = getServer();
+  return s ? s.handle(request) : notConfigured();
+}
