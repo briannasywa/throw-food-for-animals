@@ -1,40 +1,54 @@
-# Operations: leaderboard, error log, cleanup, analytics, shop contract
+# Operations: game server, leaderboard, error log, cleanup, analytics, CAPTCHA, shop contract
 
-These are the server-side pieces added in 0.19.0. They all live in the Supabase project that is connected to Vercel (see [cloud-save.md](cloud-save.md)). Without them the game still works: the global leaderboard says it is not set up, and errors are not reported.
+The game server (0.21.0) and the server-side pieces added in 0.19.0. They all use the Supabase project that is connected to Vercel (see [cloud-save.md](cloud-save.md) and [security.md](security.md)).
+- **Without the 0.19.0 SQL:** the game still works; the global leaderboard says it is not set up, and errors are not reported.
+- **Without the 0.21.0 SQL:** saves can still be edited directly.
 
 ## One-time setup
 
-In Supabase → SQL Editor, paste and run [`supabase/migrations/20261205130000_leaderboard_errors_cleanup.sql`](../supabase/migrations/20261205130000_leaderboard_errors_cleanup.sql).
-- **Order:** run it after `20261202120000_create_saves.sql`.
-- **Re-running:** safe, and updates the functions and the cron job in place.
-- **pg_cron:** the file enables it with `create extension if not exists pg_cron`. If the project refuses, enable **pg_cron** in Database → Extensions and run the file again.
+In Supabase → SQL Editor, paste and run these files, in this order:
+1. [`supabase/migrations/20261205130000_leaderboard_errors_cleanup.sql`](../supabase/migrations/20261205130000_leaderboard_errors_cleanup.sql): leaderboard, error log, nightly cleanup.
+2. [`supabase/migrations/20261206090000_server_authoritative.sql`](../supabase/migrations/20261206090000_server_authoritative.sql): only the game server can touch saves and the leaderboard.
+3. [`supabase/migrations/20261207090000_battles.sql`](../supabase/migrations/20261207090000_battles.sql): battle defense teams and the Trophies board (0.22.0, see [battle.md](battle.md)).
+
+Notes:
+- **Order:** both go after `20261202120000_create_saves.sql`.
+- **Re-running:** safe, and updates the functions and the cron job in place. Re-running an older file never gives players access again.
+- **pg_cron:** the first file enables it with `create extension if not exists pg_cron`. If the project refuses, enable **pg_cron** in Database → Extensions and run the file again.
 
 Check it worked:
 
 ```sql
 select * from public.get_leaderboard('catches', 5);        -- empty at first, no error
 select jobname, schedule from cron.job;                    -- zootoss-cleanup | 17 3 * * *
+select has_table_privilege('authenticated', 'public.saves', 'update');  -- false
 ```
+
+## Game server
+
+`POST /api/game` (Vercel Function [`api/game.js`](../api/game.js), logic in [`server/gameServer.js`](../server/gameServer.js)) runs every action that changes progress. `GET /api/game` is a health check: it lists the actions, or answers `503 not_configured` when the server env vars are missing.
+
+- **Logs:** Vercel → Project → Logs, filter `api/game`.
+  - `[game] save changed outside the server, cleaned`: a row was edited directly in the database.
+  - `[game] chain read failed`: the Base Sepolia RPC did not answer.
+  - `[game] leaderboard update skipped`: usually the 0.19.0 SQL is missing.
+- **Resetting a player:** `delete from public.saves where user_id = '<uuid>';` (the next request starts a fresh game). To fix a value instead, edit the row in the Table Editor: the server sees the broken signature and cleans the save on the next request.
+- **Region:** the function runs in Vercel's default region. If Supabase is far from it, set the function region next to the database (Vercel → Settings → Functions) to cut the time of every action.
 
 ## Global leaderboard
 
 Menu → Records (R) shows the player's own records and the top 20 players for **Catches**, **Rebirths** and **Achievements** (hard mode only).
 
 ### How scores get in
-- **Submitting:** the game calls `submit_score()` when Records opens, after a Rebirth, and at most every 2 minutes when the stats changed. Players never write to the table directly.
-- **Server checks:** the server accepts only plausible progress.
-  - Values never go down.
-  - Catches grow by at most about 2 per second, and Rebirths by at most 1 per minute, since the player's previous submission. For a first submission, the limit counts from when the account was created.
-  - Best throw is capped at 5,000 m and achievements at 100.
-  - One update per player every 15 s.
+- **Written by the game server** (since 0.21.0) from the progress it computed itself. It writes on load, after a Rebirth, a name change, a new achievement, and every 10th catch. Players cannot write to the table or call `submit_score()` any more; that function is left over from 0.19–0.20.
 - **Names:**
   - Allowed: 3–16 characters, letters, digits, space, `_ . -`.
   - Anything else becomes `Player-XXXX`, from the user id.
-  - Players set their name in Records; it is kept in the browser (`zootoss-nickname`).
-- **Accounts:** a guest and the same player's wallet or Google account are different accounts, so they are separate rows.
+  - Players set their name in Records. It is saved on the server (`setName`); names kept in the browser by 0.19–0.20 are moved over on the next visit.
+- **Accounts:** a guest and the same player's wallet or Google account are different accounts, so they are separate rows. When guest progress moves to a wallet account, the guest row stops updating.
 
 ### Limits
-The game runs in the browser, so a determined player can still send fake numbers within those limits. The limits stop impossible jumps (for example a new account claiming a million catches), not slow, steady cheating. To remove a cheater:
+Numbers can no longer be faked, but a script can still play perfectly (always a MAX throw, see [security.md](security.md#known-limits)). To remove a cheater:
 
 ```sql
 delete from public.leaderboard where name = 'TheirName';   -- or by user_id
@@ -52,7 +66,7 @@ Players can insert but never read. Read them in the dashboard (Table Editor → 
 ## Nightly cleanup
 
 Every visitor gets an anonymous guest account, so `auth.users` grows with one-time visitors. The `zootoss-cleanup` job runs `public.zootoss_cleanup()` every day at 03:17 UTC. It removes:
-- **old guests:** created more than 30 days ago, with no save change in the last 30 days. Their save and leaderboard row are deleted with them.
+- **old guests:** created more than 30 days ago, with no save change in the last 30 days. Their save and leaderboard row are deleted with them. A guest who keeps playing is never removed: the game server updates the save on every visit.
 - **old error reports:** older than 30 days.
 
 Accounts signed in with a wallet or Google are never deleted.
@@ -81,17 +95,34 @@ Run them in the SQL Editor, one at a time.
 ## Automated tests and CI
 
 `.github/workflows/test.yml` runs these on every pull request to `main` and every push to `main`:
-- **Unit tests:** `npm test`, with Node's built-in runner, in `tests/unit/`. They cover the economy and save logic: save/load, purchases, Rebirth, USDC crediting, daily quests, Index pages, `formatNum`, and the `?mode` guard.
+- **Unit tests:** `npm test`, with Node's built-in runner, in `tests/unit/`. They cover:
+  - the economy and save logic: save/load, purchases, Rebirth, USDC crediting, daily quests, Index pages, `formatNum`, and the `?mode` guard;
+  - the game server: every action's checks, server time and dice, rate limits, cleaning old or edited saves, signatures, revision clashes, transfer tickets, chain reads, and wallet identity.
 - **Production build:** `npm run build`.
-- **End-to-end smoke tests:** `npm run test:e2e`, with Playwright on the Vite dev server, in `tests/e2e/`. They cover:
-  - onboarding through the first catch;
-  - every menu hotkey;
-  - a shop purchase;
-  - reload persistence;
-  - phone vs desktop layout;
-  - the second-tab pause.
+- **End-to-end smoke tests:** `npm run test:e2e`, with Playwright on two Vite dev servers, in `tests/e2e/`.
+  - **`chromium` project (local mode):**
+    - onboarding through the first catch;
+    - every menu hotkey;
+    - a shop purchase;
+    - reload persistence;
+    - phone vs desktop layout;
+    - the second-tab pause.
+  - **`server` project (online mode, in-memory game server):**
+    - progress survives a reload, and edits made in the browser are ignored;
+    - made-up actions are refused;
+    - the "Connection Lost" overlay appears and the game reconnects;
+    - a battle: automatic team, fight playback, result, one battle used.
 
 Locally the e2e tests use the installed Chrome; CI downloads Chromium. Make **Tests** a required check in GitHub → Settings → Branches → `main`, so a red build can't be merged. Merging to `main` deploys to production.
+
+## CAPTCHA
+
+Cloudflare Turnstile protects guest and wallet sign-in from bots that create accounts in bulk ([`src/captcha.js`](../src/captcha.js)). It is **off** until a site key is set. To turn it on:
+1. **Cloudflare:** Turnstile → Add widget, for the domains `web-game-drab.vercel.app` (and `localhost` for testing). Copy the **site key** and the **secret key**.
+2. **Supabase** → Authentication → Attack Protection → **Enable CAPTCHA protection** → provider Turnstile → paste the **secret key**.
+3. **Vercel** → Settings → Environment Variables → `VITE_PUBLIC_TURNSTILE_SITE_KEY` = the **site key** (public), for Production and Preview. Redeploy.
+
+Do steps 2 and 3 together: once CAPTCHA is on, Supabase refuses sign-ins without a token. The widget is invisible for most players and shows a check only when Cloudflare is unsure. The CSP in `vercel.json` already allows `challenges.cloudflare.com`.
 
 ## Adaptive graphics quality
 

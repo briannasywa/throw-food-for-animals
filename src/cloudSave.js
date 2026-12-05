@@ -1,21 +1,28 @@
-// Zoo Toss — cloud save di Supabase (sejak 0.17.0).
+// Zoo Toss — akun pemain di Supabase (sejak 0.17.0; sejak 0.21.0 save hanya ditulis server game).
 //
-// - Pemain otomatis jadi guest (akun anonim Supabase): save langsung tersimpan di cloud tanpa form login.
-// - Login Google (akun guest ditautkan, jadi id & save tetap sama) atau wallet (Sign in with Ethereum)
-//   supaya save bisa dibuka di perangkat lain.
-// - Tabel & aturan aksesnya (Row Level Security): supabase/migrations/*_create_saves.sql, setup: docs/cloud-save.md.
+// - Pemain otomatis jadi guest (akun anonim Supabase) tanpa form login.
+// - Login Google (akun guest ditautkan, jadi id & progres tetap sama) atau wallet (Sign in with Ethereum)
+//   supaya progres bisa dibuka di perangkat lain, dan supaya item toko USDC bisa dikreditkan ke wallet itu.
+// - Progres TIDAK lagi dibaca / ditulis dari sini: browser mengirim aksi ke server game (src/gameClient.js →
+//   api/game.js) dengan access token dari getAccessToken(). Setup: docs/cloud-save.md.
 // - Tanpa konfigurasi (env VITE_PUBLIC_SUPABASE_* kosong, mis. npm run dev tanpa .env.local) semuanya nonaktif
-//   dan game hanya memakai localStorage seperti sebelumnya.
+//   dan game berjalan lokal (localStorage) seperti sebelumnya.
 //
 // supabase-js dimuat dinamis (chunk terpisah), sama seperti ethers.
 
-import { isFreshSave } from './gameState.js';
+import { captchaToken } from './captcha.js';
 
 // Diisi integrasi Supabase di Vercel saat build. Keduanya memang publik (aman di browser): aksesnya dijaga RLS.
 const SUPABASE_URL = import.meta.env.VITE_PUBLIC_SUPABASE_URL || '';
 const SUPABASE_KEY = import.meta.env.VITE_PUBLIC_SUPABASE_PUBLISHABLE_KEY || import.meta.env.VITE_PUBLIC_SUPABASE_ANON_KEY || '';
 // "[SENSITIVE]" = placeholder dari `vercel env pull` untuk env Sensitive, bukan nilai asli
 export const CLOUD_CONFIGURED = /^https:\/\/\S+$/.test(SUPABASE_URL) && SUPABASE_KEY.length > 20 && !/SENSITIVE/.test(SUPABASE_KEY);
+// Hanya npm run dev / tes e2e (VITE_GAME_TEST_AUTH=1): akun palsu tanpa Supabase untuk server game lokal
+// (vite.config.js, GAME_STORE=memory). Tidak pernah ada di build rilis (import.meta.env.DEV = false), dan server
+// di Vercel menolak token palsu.
+const TEST_AUTH = Boolean(import.meta.env.DEV) && import.meta.env.VITE_GAME_TEST_AUTH === '1';
+/** Server game tersedia (mode online): Supabase terkonfigurasi, atau akun uji lokal. */
+export const SERVER_GAME = CLOUD_CONFIGURED || TEST_AUTH;
 
 const WALLET_STATEMENT = 'Sign in to Zoo Toss to keep your save on every device.';
 
@@ -24,7 +31,9 @@ function describeUser(u) {
   if (!u) return null;
   const anonymous = Boolean(u.is_anonymous);
   const email = u.email || u.user_metadata?.email || null;
-  const wallet = (JSON.stringify(u.identities || []) + JSON.stringify(u.user_metadata || {})).match(/0x[a-fA-F0-9]{40}/)?.[0] || null;
+  // Dari identitas Web3 saja (sama seperti server, api/game.js): user_metadata bisa diubah pemain sendiri
+  const web3 = (u.identities || []).filter(i => /web3|ethereum/i.test(i?.provider || ''));
+  const wallet = JSON.stringify(web3).match(/0x[a-fA-F0-9]{40}/)?.[0] || null;
   const label = anonymous ? 'Guest' : email || (wallet ? `Wallet ${wallet.slice(0, 6)}…${wallet.slice(-4)}` : 'Player');
   return { id: u.id, anonymous, email, wallet, label };
 }
@@ -68,44 +77,12 @@ function cloudError(reason, cause) {
   return e;
 }
 
-/**
- * Pilih tindakan sinkron saat sesi cloud siap.
- *
- * Versi save = savedAt. Tiap upload mencatat `writer` (id perangkat) dan `prev` (versi yang digantikannya).
- * "Save terbaru" tidak bisa dinilai dari savedAt saja: savedAt berubah di tiap save() (bayaran per menit,
- * tab ditutup), jadi perangkat yang dibiarkan terbuka selalu tampak "lebih baru" dari progres asli di perangkat lain.
- *
- * @param {object|null} local       save di perangkat ini (GameState.toSaveData())
- * @param {object|null} cloud       save di cloud untuk akun ini (kolom data), null kalau belum ada
- * @param {boolean}     sameAccount perangkat ini terakhir sinkron dengan akun yang sama
- * @param {number}      baseVersion versi cloud yang terakhir dikonfirmasi perangkat ini
- * @param {string}      deviceId    id perangkat ini
- * @returns {'upload'|'download'|'none'|'ask'}
- */
-export function decideSync({ local, cloud, sameAccount, baseVersion, deviceId }) {
-  if (!cloud) return 'upload';
-  const l = local?.savedAt ?? 0, c = cloud.savedAt ?? 0;
-  if (c === l) return 'none';
-  if (!sameAccount) {
-    // Akun lain dari yang terakhir dipakai di perangkat ini (baru login / perangkat baru): jangan diam-diam menimpa progres
-    if (isFreshSave(local)) return 'download';
-    if (isFreshSave(cloud)) return 'upload';
-    return 'ask';
-  }
-  // Cloud masih versi yang terakhir disinkronkan, atau ditulis perangkat ini sendiri → perangkat ini yang terbaru
-  if (c === baseVersion || cloud.writer === deviceId) return 'upload';
-  // Perangkat lain menyimpan sejak sinkron terakhir: aman diunduh kalau di sini tidak ada perubahan sejak itu
-  if (l === baseVersion) return 'download';
-  return 'ask'; // dua-duanya berubah
-}
-
 class CloudSave {
   constructor() {
     this.client = null;
     this.user = null;          // describeUser(...)
-    this.accessToken = null;   // untuk upload keepalive saat tab ditutup
     this.providers = { anonymous: false, google: false, web3: false };
-    this.status = CLOUD_CONFIGURED ? 'connecting' : 'off'; // off | connecting | synced | saving | offline | signed-out
+    this.status = SERVER_GAME ? 'connecting' : 'off'; // off | connecting | synced | offline | signed-out
     this.lastSyncAt = 0;
     this.redirectError = null; // takeAuthRedirectError(): login Google gagal, dibaca main.js setelah start()
     this._started = false;     // start() selesai: pergantian akun setelah ini memicu onAuthChange
@@ -131,7 +108,6 @@ class CloudSave {
       });
       this.client.auth.onAuthStateChange((event, session) => {
         const prevId = this.user?.id;
-        this.accessToken = session?.access_token || null;
         this.user = describeUser(session?.user);
         this._emit();
         // Ganti akun setelah start() selesai (mis. login wallet): main.js menyinkronkan ulang.
@@ -169,17 +145,17 @@ class CloudSave {
    * @returns {Promise<object|null>} user, atau null kalau cloud mati / login guest dimatikan di Supabase
    */
   async start() {
+    if (TEST_AUTH) return this._startTest();
     const client = await this._getClient();
     if (!client) return null;
     try {
       await this._loadProviders();
       let { data: { session } } = await client.auth.getSession();
       if (!session && this.providers.anonymous) {
-        const { data, error } = await client.auth.signInAnonymously();
+        const { data, error } = await client.auth.signInAnonymously({ options: { captchaToken: await captchaToken() } });
         if (error) throw error;
         session = data.session;
       }
-      this.accessToken = session?.access_token || null;
       this.user = describeUser(session?.user);
       this._setStatus(this.user ? 'connecting' : 'signed-out');
       return this.user;
@@ -192,85 +168,38 @@ class CloudSave {
     }
   }
 
-  /** Save di cloud untuk akun ini & mode ini: { data, updatedAt } atau null. */
-  async load(mode) {
+  /** Access token sesi sekarang (diperbarui otomatis oleh supabase-js kalau hampir kedaluwarsa), untuk server game. */
+  async getAccessToken() {
+    if (TEST_AUTH) return this._testToken();
     const client = await this._getClient();
-    if (!client || !this.user) return null;
-    const { data, error } = await client.from('saves')
-      .select('data, updated_at')
-      .eq('user_id', this.user.id)
-      .eq('mode', mode)
-      .limit(1);
-    if (error) throw error;
-    return data?.[0] ? { data: data[0].data, updatedAt: data[0].updated_at } : null;
+    if (!client) return null;
+    const { data } = await client.auth.getSession();
+    return data.session?.access_token || null;
   }
 
-  /**
-   * Tulis save ke cloud HANYA kalau save di cloud masih versi `baseVersion` (savedAt yang terakhir diketahui
-   * perangkat ini): satu UPDATE atomik dengan filter data->>savedAt. Jadi dua perangkat tidak saling menimpa
-   * diam-diam; yang kalah dapat 'conflict' lalu menyinkronkan ulang. baseVersion null = belum ada baris (INSERT).
-   * @returns {Promise<'ok'|'conflict'|'error'>}
-   */
-  async upload(mode, saveData, baseVersion) {
-    const client = await this._getClient();
-    if (!client || !this.user) return 'error';
-    this._setStatus('saving');
-    let res;
-    if (baseVersion == null) {
-      res = await client.from('saves').insert({ user_id: this.user.id, mode, data: saveData });
-      if (res.error?.code === '23505') return this._conflict(); // baris sudah dibuat perangkat lain
-    } else {
-      res = await client.from('saves')
-        .update({ data: saveData })
-        .eq('user_id', this.user.id)
-        .eq('mode', mode)
-        .eq('data->>savedAt', String(baseVersion))
-        .select('mode');
-      if (!res.error && !res.data?.length) return this._conflict(); // versi di cloud sudah berganti
-    }
-    if (res.error) {
-      console.warn('[cloud] upload failed', res.error);
-      this._setStatus('offline');
-      return 'error';
-    }
-    this.markSynced();
-    return 'ok';
-  }
-
-  _conflict() {
-    this._setStatus('connecting');
-    return 'conflict';
-  }
-
-  /**
-   * Upload terakhir saat tab ditutup / disembunyikan: fetch keepalive supaya tetap terkirim setelah halaman pergi.
-   * Aturan versinya sama dengan upload(); hasilnya tidak bisa ditunggu, jadi main.js mencatatnya sebagai "pending".
-   */
-  uploadOnExit(mode, saveData, baseVersion) {
-    if (!this.user || !this.accessToken) return;
-    const headers = {
-      apikey: SUPABASE_KEY,
-      Authorization: `Bearer ${this.accessToken}`,
-      'Content-Type': 'application/json',
-      Prefer: 'return=minimal',
-    };
-    const params = new URLSearchParams();
-    let method = 'POST', body = { user_id: this.user.id, mode, data: saveData };
-    if (baseVersion != null) {
-      method = 'PATCH';
-      body = { data: saveData };
-      params.set('user_id', `eq.${this.user.id}`);
-      params.set('mode', `eq.${mode}`);
-      params.set('data->>savedAt', `eq.${baseVersion}`);
-    }
+  // ---------- akun uji lokal (TEST_AUTH, hanya npm run dev / e2e) ----------
+  _startTest() {
+    let id = null;
     try {
-      fetch(`${SUPABASE_URL}/rest/v1/saves${method === 'PATCH' ? `?${params}` : ''}`, {
-        method, keepalive: true, headers, body: JSON.stringify(body),
-      }).catch(() => {});
-    } catch { /* keepalive tidak didukung / body terlalu besar: save lokal tetap ada */ }
+      id = localStorage.getItem('zootoss-test-user');
+      if (!id) { id = `test-${Math.random().toString(36).slice(2, 10)}`; localStorage.setItem('zootoss-test-user', id); }
+    } catch { id = 'test-user'; }
+    const wallet = (() => { try { return localStorage.getItem('zootoss-test-wallet'); } catch { return null; } })();
+    this.providers = { anonymous: true, google: false, web3: false };
+    this.user = { id, anonymous: !wallet, email: null, wallet, label: wallet ? `Wallet ${wallet.slice(0, 6)}…${wallet.slice(-4)}` : 'Guest' };
+    this._started = true;
+    this._setStatus('connecting');
+    return this.user;
+  }
+
+  _testToken() {
+    if (!this.user) return null;
+    const b64 = (o) => btoa(JSON.stringify(o)).replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_');
+    return `${b64({ alg: 'none' })}.${b64({ sub: this.user.id, test_web3: this.user.wallet || undefined })}.test`;
   }
 
   /**
+   * Login Google; pindah halaman ke Google lalu kembali ke game.  /**
    * Login Google; pindah halaman ke Google lalu kembali ke game.
    * Guest → identitas Google ditautkan ke akun guest (id & save tetap). Kalau "manual linking" mati, login biasa.
    * Kalau akun Google itu ternyata sudah punya akun sendiri (dipakai di perangkat lain), Supabase menolak
@@ -303,7 +232,9 @@ class CloudSave {
     let res;
     try {
       // Menolak tanda tangan di wallet dilempar langsung (bukan dikembalikan sebagai error)
-      res = await client.auth.signInWithWeb3({ chain: 'ethereum', statement: WALLET_STATEMENT, wallet });
+      res = await client.auth.signInWithWeb3({
+        chain: 'ethereum', statement: WALLET_STATEMENT, wallet, options: { captchaToken: await captchaToken() },
+      });
     } catch (err) {
       throw cloudError(reasonOf(err), err);
     }
@@ -312,6 +243,7 @@ class CloudSave {
   }
 
   // ---------- Leaderboard global (sejak 0.19.0; SQL: supabase/migrations/*_leaderboard_errors_cleanup.sql) ----------
+  // Ditulis server game dari progres di server (sejak 0.21.0); browser hanya membaca get_leaderboard.
   // Fungsi SQL belum dijalankan di Supabase → PostgREST menjawab "function not found": leaderboard disembunyikan.
   leaderboardAvailable = true;
 
@@ -319,38 +251,30 @@ class CloudSave {
     return /PGRST202|Could not find the function|does not exist|404/i.test(`${error?.code || ''} ${error?.message || ''}`);
   }
 
-  /** Kirim statistik pemain (server memeriksa kewajarannya, lihat submit_score). @returns {Promise<boolean>} */
-  async submitScore({ name, catches, bestDistance, rebirths, achievements }) {
-    const client = await this._getClient();
-    if (!client || !this.user || !this.leaderboardAvailable) return false;
-    const { error } = await client.rpc('submit_score', {
-      p_name: name || '', p_catches: Math.floor(catches || 0), p_best_distance: Math.floor(bestDistance || 0),
-      p_rebirths: Math.floor(rebirths || 0), p_achievements: Math.floor(achievements || 0),
-    });
-    if (error) {
-      if (this._rpcMissing(error)) this.leaderboardAvailable = false;
-      else console.warn('[cloud] submit_score failed', error);
-      return false;
-    }
-    return true;
-  }
-
   /** Papan peringkat: [{ rank, name, value, is_me }] atau null kalau belum tersedia. */
   async getLeaderboard(board = 'catches', limit = 20) {
+    if (TEST_AUTH) return null;
     const client = await this._getClient();
-    if (!client || !this.leaderboardAvailable) return null;
-    const { data, error } = await client.rpc('get_leaderboard', { p_board: board, p_limit: limit });
+    const trophies = board === 'trophies';
+    if (!client || !(trophies ? this.trophyBoardAvailable : this.leaderboardAvailable)) return null;
+    // Trofi battle (sejak 0.22.0) ada di tabel sendiri: get_battle_leaderboard (SQL *_battles.sql)
+    const { data, error } = trophies
+      ? await client.rpc('get_battle_leaderboard', { p_limit: limit })
+      : await client.rpc('get_leaderboard', { p_board: board, p_limit: limit });
     if (error) {
-      if (this._rpcMissing(error)) this.leaderboardAvailable = false;
-      else console.warn('[cloud] get_leaderboard failed', error);
+      if (!this._rpcMissing(error)) console.warn('[cloud] get_leaderboard failed', error);
+      else if (trophies) this.trophyBoardAvailable = false;
+      else this.leaderboardAvailable = false;
       return null;
     }
     return data || [];
   }
+  trophyBoardAvailable = true;
 
   // ---------- Laporan error (tabel client_errors, hanya insert) ----------
   /** Kirim satu laporan error. Gagal diam-diam (tabel belum dibuat / offline). */
   async reportError({ version, message, stack, url, userAgent }) {
+    if (TEST_AUTH) return false;
     const client = await this._getClient();
     if (!client || !this.user) return false;
     const cut = (t, n) => (t == null ? null : String(t).slice(0, n));
@@ -362,11 +286,15 @@ class CloudSave {
   }
 
   async signOut() {
+    if (TEST_AUTH) {
+      try { localStorage.removeItem('zootoss-test-user'); localStorage.removeItem('zootoss-test-wallet'); } catch { /* abaikan */ }
+      this.user = null;
+      return;
+    }
     const client = await this._getClient();
     if (!client) return;
     await client.auth.signOut();
     this.user = null;
-    this.accessToken = null;
   }
 }
 

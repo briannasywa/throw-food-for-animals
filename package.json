@@ -1,6 +1,6 @@
 {
   "name": "web-game",
-  "version": "0.20.0",
+  "version": "0.23.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -23,8 +23,13 @@
     "vite": "^8.3.6"
   },
   "dependencies": {
+    "@noble/curves": "^2.4.0",
+    "@noble/hashes": "^2.4.0",
     "@supabase/supabase-js": "^2.120.0",
     "ethers": "^5.8.0",
     "three": "^0.187.0"
+  },
+  "overrides": {
+    "ws": "^8.23.1"
   }
 }

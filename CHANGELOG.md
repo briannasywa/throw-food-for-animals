@@ -16,6 +16,35 @@ Format (newest on top):
 
 Use only the sections you need: `Added`, `Changed`, `Fixed`, `Removed`. Bump the version in `package.json` to match the top entry.
 
+## 0.23.0 — 2026-12-05
+### Added
+- Zookeeper skins in the new Skins tab of the Shop: buy Farm Overalls and Jungle Ranger with cash and wear them right away. Six more zone skins (USDC) can be tried on with Preview and open with the next USDC Shop update.
+### Changed
+- The Shop has three tabs: Upgrades, Items and Skins. USDC items sit with the rest, the wallet status shows on every tab, and the Shop remembers your last tab.
+- Softer glow in Toxic, Glow Sea and Galaxy: glowing rocks, track edges and Galaxy stars no longer dazzle.
+- The Mystery Egg is labelled "Mystery" in the Shop.
+
+## 0.22.0 — 2026-12-05
+### Added
+- Battle Arena (Battle button, V, or Menu → Battle): pick up to 3 animals from your Pen and fight another player's team. The server finds an opponent with a similar trophy count and the fight plays out by itself.
+- Elements and roles: Water beats Fire, Fire beats Ice, Ice beats Nature, Nature beats Toxic, Toxic beats Water (×1.5 damage). Galaxy animals are Cosmic and neutral. Each species is a Tank, Striker, Swift or Balanced fighter, and mutations make animals stronger.
+- Wins give trophies and 3 minutes of your Pen's income; losses cost a few trophies. You have 10 battles a day, refilled at midnight.
+- Your team also defends: other players fight it when they look for an opponent. Defending never costs you trophies.
+- Trophies board in Records.
+- Champions: an animal that wins 10 battles becomes a Champion. Sign in with your wallet to mint it as a Zoo Toss Champion NFT on Base Sepolia (you pay the gas).
+
+## 0.21.0 — 2026-12-05
+### Changed
+- Your zoo now lives on the game server. Every throw, catch, Mystery Egg, purchase and sale is decided there, so saves can no longer be edited to cheat and the leaderboard is fair for everyone.
+- The game needs an internet connection. It shows "Connecting…" while it loads your zoo, and if the connection drops it pauses with "Connection Lost" and reconnects by itself. Your progress is safe on the server.
+- USDC shop items go to the account signed in with the same wallet (Menu → Account → Sign in with Wallet), so they follow you to every device. The shop tells you before you pay if you are not signed in with that wallet.
+- Signing in with a wallet or Google moves your guest progress to that account. If both have progress, you choose which one to keep.
+- Your leaderboard name is saved with your account.
+- Saves from earlier versions are checked once: things that could not happen in the game (unknown animals, upgrades that were never bought) are removed. Your real progress stays.
+- Pull-up training stops when you close the game.
+### Fixed
+- Two animals caught at almost the same moment could share an id, so selling or equipping one could pick the other.
+
 ## 0.20.0 — 2026-12-05
 ### Added
 - Throwing Zone: a pink strip between the courtyard and the Lobby. Step into it and you snap to the throw spot in a cinematic throw mode (black bars, camera over your shoulder facing the track). You throw only from throw mode and stay in it until you leave.
@@ -23,15 +52,12 @@ Use only the sections you need: `Added`, `Changed`, `Fixed`, `Removed`. Bump the
 - The courtyard sits in a forest: dense voxel trees right outside the fence, taller trees behind them and soft forest hills in the distance.
 - Each zone has its own sky and mist while your food flies through it, and Galaxy has a starry sky.
 - The Legendary Bait has its own model: a golden, crowned meat-on-the-bone with sparkles.
-- Zookeeper skins in the new Skins tab of the Shop: buy Farm Overalls and Jungle Ranger with cash and wear them right away. Six more zone skins (USDC) can be tried on with Preview and open with the next USDC Shop update.
 ### Changed
-- The Shop has three tabs: Upgrades, Items and Skins. USDC items sit with the rest, the wallet status shows on every tab, and the Shop remembers your last tab.
 - New map: a bigger courtyard (110 × 90 m) with a fence all around; Gym, Shop and Pen moved to fit. You walk only in the courtyard and the Throwing Zone; the track and animal zones are for your food.
 - The Lobby is 0–30 m and Farm starts at 31 m (Galaxy 2,849–5,018 m). This replaces the 200 m Lobby, and throw distances are back to the values that fit it.
 - The track is 36 m wide from the Lobby on, and tall cliff walls line every zone, so there is no empty sky beside the track.
 - Short throws (Lobby and Farm) leave the Zookeeper's hand and fly in a high arc while the camera stays behind you. Long throws start from the hand too, then switch to the fast chase camera. Space or tap still speeds a throw up 3×.
 - The throw panel and Food Bag hide while the food is in the air.
-- Softer glow in Toxic, Glow Sea and Galaxy: glowing rocks, track edges and Galaxy stars no longer dazzle.
 - The throw meter shows GOOD and MAX estimates again (with the Power slider) instead of coloured zone parts.
 ### Removed
 - The ocean around the island and falling off the edge: the courtyard is closed in by forest.

@@ -56,7 +56,16 @@ export const ACHIEVEMENTS = [
 // Quest awal (sekali seumur save) memakai id lama; jenis progresnya:
 const STARTER_KIND = { q_pullup: 'pullup', q_catches: 'catch', q_distance: 'distance', q_mutation: 'mutation' };
 
-const todayKey = () => {
+/**
+ * Tanggal hari ini (YYYY-MM-DD). timeZone = zona waktu IANA pemain (server memakainya supaya quest harian berganti
+ * di tengah malam waktu pemain, bukan UTC); tanpa itu = waktu lokal perangkat.
+ */
+export const todayKey = (timeZone = null) => {
+  if (timeZone) {
+    try {
+      return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+    } catch { /* zona waktu tidak dikenal: pakai waktu lokal */ }
+  }
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
@@ -109,7 +118,14 @@ export const foodCost = (f) => {
 };
 
 export class GameState {
-  constructor() {
+  /**
+   * @param {object} [opts]
+   * @param {object} [opts.data]     isi save (mis. dari server); tanpa ini dimuat dari localStorage
+   * @param {boolean} [opts.persist] false = save() tidak menulis localStorage (server, mode online)
+   */
+  constructor({ data, persist = true } = {}) {
+    this.persist = persist;
+    this.timeZone = null; // zona waktu pemain untuk quest harian (diisi server dari permintaan)
     this.money = 0;
     this.totalEarned = 0;
     this.power = 10;
@@ -171,7 +187,26 @@ export class GameState {
     this.ownedSkins = ['classic']; // skin Zookeeper yang dimiliki (tetap setelah Rebirth)
     this.equippedSkin = 'classic';
 
-    this.load();
+    // Dicatat server (sejak 0.21.0): save dihitung & disimpan server, bukan browser
+    this.lastSettledAt = 0; // waktu server terakhir gaji / latihan dibayar (ms)
+    this.lastThrowAt = 0;   // waktu server lemparan terakhir (batas kecepatan lempar)
+    this.lastWeb3SyncAt = 0; // waktu server baca pembelian USDC terakhir (batas kecepatan baca chain)
+    this.nickname = '';     // nama di leaderboard
+    this.serverAuth = 0;    // versi pemeriksaan save lama oleh server (sanitizeSaveData)
+    this.rev = 0;           // nomor revisi save di server (cegah dua permintaan menimpa satu sama lain)
+
+    // Battle (sejak 0.22.0, src/battleRules.js). team = uid hewan Pen (urutan = depan dulu), juga tim pertahanan.
+    this.battle = GameState.freshBattle();
+    this.animalWins = {};   // uid hewan → jumlah kemenangan battle (Champion di battleRules.CHAMPION_WINS)
+    this.nftTokens = {};    // uid hewan → token id NFT Champion yang sudah di-mint
+
+    if (data !== undefined) this.loadData(data || {});
+    else this.load();
+  }
+
+  /** Data battle awal. energy = battle tersisa hari `day` (diisi ulang saat hari berganti). */
+  static freshBattle() {
+    return { trophies: 0, best: 0, energy: null, day: '', wins: 0, losses: 0, team: [], recent: [] };
   }
 
   // ---------- Quest harian ----------
@@ -181,7 +216,7 @@ export class GameState {
    * Quest kemarin yang sudah selesai tapi belum diklaim tidak hangus: hadiahnya diberikan otomatis (dailyAutoClaimed).
    */
   ensureDaily() {
-    const today = todayKey();
+    const today = todayKey(this.timeZone);
     if (this.daily?.date && this.daily.date >= today) return false;
     const unclaimed = (this.daily?.list || []).filter(q => q.completed && !q.claimed);
     const autoClaimed = unclaimed.reduce((sum, q) => sum + (q.rewardCash || 0), 0);
@@ -777,11 +812,11 @@ export class GameState {
 
     // Pen dulu; Pen penuh → Inventory; Inventory juga penuh → tangkapan baru dijual otomatis
     if (this.inventory.length < this.maxBaseSlots) {
-      this.inventory.push({ ...animalData, uid: Date.now() + Math.random() });
+      this.inventory.push({ ...animalData, uid: this.newUid() });
       this.save();
       return { placed: true, where: 'pen' };
     } else if (this.storage.length < this.storageSlots) {
-      this.storage.push({ ...animalData, uid: Date.now() + Math.random() });
+      this.storage.push({ ...animalData, uid: this.newUid() });
       this.save();
       return { placed: true, where: 'inventory' };
     } else {
@@ -793,7 +828,17 @@ export class GameState {
     }
   }
 
-  /** Objek save: sama persis dengan yang disimpan di localStorage dan di cloud (cloudSave.js). */
+  /**
+   * uid hewan baru yang belum dipakai. Dulu Date.now() + Math.random(): bisa kembar kalau beberapa hewan masuk di
+   * milidetik yang sama (pecahan di angka sebesar itu hanya ±4096 nilai). Sejak 0.21.0 server memilih hewan lewat uid.
+   */
+  newUid() {
+    let uid = Date.now();
+    for (const a of [...this.inventory, ...this.storage]) if (a.uid >= uid) uid = Math.floor(a.uid) + 1;
+    return uid;
+  }
+
+  /** Objek save: sama persis dengan yang disimpan di localStorage dan di server game. */
   toSaveData() {
     return {
       savedAt: this.savedAt, // kapan terakhir disimpan (ms); dipakai memilih save yang lebih baru antar perangkat
@@ -828,6 +873,16 @@ export class GameState {
       web3Synced: this.web3Synced,
       web3Legacy: this.web3Legacy,
       web3PowerBuys: this.web3PowerBuys,
+      isTraining: this.isTraining, // server membayar Power latihan di antara permintaan (sejak 0.21.0)
+      lastSettledAt: this.lastSettledAt,
+      lastThrowAt: this.lastThrowAt,
+      lastWeb3SyncAt: this.lastWeb3SyncAt,
+      nickname: this.nickname,
+      serverAuth: this.serverAuth,
+      rev: this.rev,
+      battle: this.battle,
+      animalWins: this.animalWins,
+      nftTokens: this.nftTokens,
       equippedPets: this.equippedPets,
       ownedSkins: this.ownedSkins, equippedSkin: this.equippedSkin,
       autoSellRarity: this.autoSellRarity
@@ -849,12 +904,14 @@ export class GameState {
       this._lastContentKey = key;
     }
     const data = this.toSaveData();
-    try {
-      localStorage.setItem(SAVE_KEY, JSON.stringify(data));
-    } catch (e) {
-      console.warn('LocalStorage save failed:', e);
+    if (this.persist) {
+      try {
+        localStorage.setItem(SAVE_KEY, JSON.stringify(data));
+      } catch (e) {
+        console.warn('LocalStorage save failed:', e);
+      }
     }
-    this.onSaved?.(data); // main.js: jadwalkan upload ke cloud
+    this.onSaved?.(data);
   }
 
   load() {
@@ -925,7 +982,7 @@ export class GameState {
     if (d.autoSellRarity) this.autoSellRarity = d.autoSellRarity;
     // Skin: hanya id yang dikenal; Classic selalu dimiliki; skin terpakai harus dimiliki
     const known = new Set(SKINS.map(k => k.id));
-    this.ownedSkins = ['classic', ...(d.ownedSkins || []).filter(id => known.has(id) && id !== 'classic')];
+    this.ownedSkins = ['classic', ...(Array.isArray(d.ownedSkins) ? d.ownedSkins : []).filter(id => known.has(id) && id !== 'classic')];
     this.equippedSkin = this.ownedSkins.includes(d.equippedSkin) ? d.equippedSkin : 'classic';
     this.daily = d.daily ?? null;
     this.indexClaimed = d.indexClaimed ?? [];
@@ -937,6 +994,17 @@ export class GameState {
     this.web3PowerBuys = d.web3PowerBuys ?? Object.entries(this.web3Synced)
       .filter(([key]) => !isLegacyShopKey(key))
       .reduce((n, [, rec]) => n + Math.floor((rec?.power || 0) / 100), 0);
+    this.isTraining = d.isTraining === true;
+    this.lastSettledAt = Number.isFinite(d.lastSettledAt) ? d.lastSettledAt : 0;
+    this.lastThrowAt = Number.isFinite(d.lastThrowAt) ? d.lastThrowAt : 0;
+    this.lastWeb3SyncAt = Number.isFinite(d.lastWeb3SyncAt) ? d.lastWeb3SyncAt : 0;
+    this.nickname = typeof d.nickname === 'string' ? d.nickname : '';
+    this.serverAuth = Number.isFinite(d.serverAuth) ? d.serverAuth : 0;
+    this.rev = Number.isFinite(d.rev) ? d.rev : 0;
+    const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : null);
+    this.battle = { ...GameState.freshBattle(), ...(obj(d.battle) || {}) };
+    this.animalWins = obj(d.animalWins) || {};
+    this.nftTokens = obj(d.nftTokens) || {};
     this._lastContentKey = this._contentKey(); // isi yang baru dimuat = belum ada perubahan
   }
 
