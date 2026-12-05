@@ -16,6 +16,10 @@ Format (newest on top):
 
 Use only the sections you need: `Added`, `Changed`, `Fixed`, `Removed`. Bump the version in `package.json` to match the top entry.
 
+## 0.16.1 — 2026-12-05
+### Changed
+- The Legendary Bait has its own model: a golden, crowned meat-on-the-bone with sparkles, in the air and in the Food Bag (it was a plain gold cube).
+
 ## 0.16.0 — 2026-12-05
 ### Added
 - The courtyard now sits in a forest: dense voxel trees right outside the fence, taller trees behind them and soft forest hills in the distance. The forest opens up in front, where the track leads out.

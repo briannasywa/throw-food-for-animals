@@ -753,7 +753,7 @@ function renderFoodBag() {
   const leg = f === LEGENDARY_BAIT;
   const sw = document.querySelector('#foodbag-swatch');
   sw.style.background = f.color;
-  const fthumb = leg ? '' : getAnimalThumb(`food_${f.id}`);
+  const fthumb = getAnimalThumb(`food_${f.id}`);
   sw.style.backgroundImage = fthumb ? `url(${fthumb})` : '';
   sw.classList.toggle('has-thumb', !!fthumb);
   updateThrowEstimate(true);
@@ -793,7 +793,7 @@ function renderFoodBagModal() {
 
   const equippedBtn = `<button class="zt-btn zt-btn--plain zt-btn--sm" disabled>✓ Equipped</button>`;
   let html = row({
-    color: LEGENDARY_BAIT.color, legend: true, active: cur === LEGENDARY_BAIT,
+    color: LEGENDARY_BAIT.color, legend: true, active: cur === LEGENDARY_BAIT, thumb: getAnimalThumb(`food_${LEGENDARY_BAIT.id}`),
     title: `Legendary Bait <span class="zt-muted">×${legCount}</span>`,
     desc: 'Guaranteed Legendary catch',
     btn: cur === LEGENDARY_BAIT ? equippedBtn
