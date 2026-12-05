@@ -66,3 +66,13 @@ The server's signature is checked byte for byte against the Solidity test vector
 4. **Point the game at it:** set `NFT_CONTRACT_ADDRESS` in [`src/web3Config.js`](../src/web3Config.js) to the deployed address, then deploy the game. Until both 2 and 4 are done, Champions show "NFT minting opens soon" and the server answers `unavailable`.
 
 If the signer key leaks, the owner calls `setSigner(newAddress)` on the contract and replaces `NFT_SIGNER_KEY`. Vouchers signed with the old key stop working at once.
+
+### Live deployment (Base Sepolia, 2026-12-05)
+| | |
+|---|---|
+| Contract | [`0x28B722c0E68Dd3bE03f7199C4d3434B404aE0356`](https://sepolia.basescan.org/address/0x28B722c0E68Dd3bE03f7199C4d3434B404aE0356) |
+| Owner | `0x73739f36aEcd31399e13e462ABfF43CeC24D33B3` |
+| Signer | `0x2aD2708f03634563ED55344e8584020dbC75f713` (key in Vercel `NFT_SIGNER_KEY`) |
+| Deployed by | `0x55F03ee5E83b9EF49B49570e1172295750410b2D`, tx `0xe8edea71bfa1697dad5c7fa06031be89e5dbd8757a73ff954475c630ee745f0e` |
+
+The game server's EIP-712 digest was checked against this contract's `hashChampion()`; they match.

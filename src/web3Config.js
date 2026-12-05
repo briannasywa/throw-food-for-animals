@@ -38,9 +38,10 @@ export const LEGACY_SHOP_ADDRESSES = [
 export const PREVIOUS_SHOP_ADDRESSES = [];
 
 // NFT Champion (sejak 0.22.0): kontrak ZooTossChampions di Base Sepolia (repo contracts, script/DeployChampions.s.sol).
-// Kosong = tombol Mint NFT disembunyikan & server menolak voucher. Setelah deploy: isi alamatnya di sini, dan set env
-// Vercel NFT_SIGNER_KEY = private key alamat `signer` kontrak (bukan wallet owner/deployer).
-export const NFT_CONTRACT_ADDRESS = '';
+// Live sejak 2026-12-05: owner 0x73739f36aEcd31399e13e462ABfF43CeC24D33B3, signer 0x2aD2708f03634563ED55344e8584020dbC75f713
+// (kuncinya = env Vercel NFT_SIGNER_KEY; bukan wallet owner/deployer). Kosong = tombol Mint NFT disembunyikan & server
+// menolak voucher. Ganti signer: owner memanggil setSigner(alamat baru), lalu perbarui NFT_SIGNER_KEY.
+export const NFT_CONTRACT_ADDRESS = '0x28B722c0E68Dd3bE03f7199C4d3434B404aE0356';
 export const NFT_ABI = [
   'function mint((address to, bytes32 animalKey, string animalId, string name, string rarity, string mutation, uint32 wins, uint64 deadline) c, bytes signature) external returns (uint256)',
   'function tokenOfAnimal(bytes32) external view returns (uint256)',
