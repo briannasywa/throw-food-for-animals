@@ -43,7 +43,7 @@ export const PRESETS = {
     cashSellMinMinutes: 1,     // "Instant Cash" tampil kalau tukar 10% Power memberi ≥ sekian menit penghasilan
     web3PowerPct: 0.25,        // item USDC Power Boost: +25% dari Power sekarang per pembelian…
     web3PowerMin: 10,          // …minimal +10
-    skinCostSeconds: { farm_overalls: 1800, jungle_ranger: 3600 }, // skin cash = penghasilan/detik hewan terendah zona skin × detik ini
+    skinCostSeconds: { farm_overalls: 3600, jungle_ranger: 7200 }, // skin cash = penghasilan/detik hewan terendah zona skin × detik ini
   },
   hard: {
     label: 'Hard',
@@ -78,7 +78,7 @@ export const PRESETS = {
     cashSellMinMinutes: 1,
     web3PowerPct: 0.25,
     web3PowerMin: 10,
-    skinCostSeconds: { farm_overalls: 1800, jungle_ranger: 3600 }, // skin cash = penghasilan/detik hewan terendah zona skin × detik ini
+    skinCostSeconds: { farm_overalls: 3600, jungle_ranger: 7200 }, // skin cash = penghasilan/detik hewan terendah zona skin × detik ini
   },
 };
 
