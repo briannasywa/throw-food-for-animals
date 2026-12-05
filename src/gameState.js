@@ -60,7 +60,7 @@ const STARTER_KIND = { q_pullup: 'pullup', q_catches: 'catch', q_distance: 'dist
  * Tanggal hari ini (YYYY-MM-DD). timeZone = zona waktu IANA pemain (server memakainya supaya quest harian berganti
  * di tengah malam waktu pemain, bukan UTC); tanpa itu = waktu lokal perangkat.
  */
-const todayKey = (timeZone = null) => {
+export const todayKey = (timeZone = null) => {
   if (timeZone) {
     try {
       return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
@@ -193,8 +193,18 @@ export class GameState {
     this.serverAuth = 0;    // versi pemeriksaan save lama oleh server (sanitizeSaveData)
     this.rev = 0;           // nomor revisi save di server (cegah dua permintaan menimpa satu sama lain)
 
+    // Battle (sejak 0.22.0, src/battleRules.js). team = uid hewan Pen (urutan = depan dulu), juga tim pertahanan.
+    this.battle = GameState.freshBattle();
+    this.animalWins = {};   // uid hewan → jumlah kemenangan battle (Champion di battleRules.CHAMPION_WINS)
+    this.nftTokens = {};    // uid hewan → token id NFT Champion yang sudah di-mint
+
     if (data !== undefined) this.loadData(data || {});
     else this.load();
+  }
+
+  /** Data battle awal. energy = battle tersisa hari `day` (diisi ulang saat hari berganti). */
+  static freshBattle() {
+    return { trophies: 0, best: 0, energy: null, day: '', wins: 0, losses: 0, team: [], recent: [] };
   }
 
   // ---------- Quest harian ----------
@@ -840,6 +850,9 @@ export class GameState {
       nickname: this.nickname,
       serverAuth: this.serverAuth,
       rev: this.rev,
+      battle: this.battle,
+      animalWins: this.animalWins,
+      nftTokens: this.nftTokens,
       equippedPets: this.equippedPets,
       autoSellRarity: this.autoSellRarity
     };
@@ -953,6 +966,10 @@ export class GameState {
     this.nickname = typeof d.nickname === 'string' ? d.nickname : '';
     this.serverAuth = Number.isFinite(d.serverAuth) ? d.serverAuth : 0;
     this.rev = Number.isFinite(d.rev) ? d.rev : 0;
+    const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : null);
+    this.battle = { ...GameState.freshBattle(), ...(obj(d.battle) || {}) };
+    this.animalWins = obj(d.animalWins) || {};
+    this.nftTokens = obj(d.nftTokens) || {};
     this._lastContentKey = this._contentKey(); // isi yang baru dimuat = belum ada perubahan
   }
 

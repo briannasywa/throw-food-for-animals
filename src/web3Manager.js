@@ -6,7 +6,8 @@ import {
   SHOP_CONTRACT_ADDRESS,
   PREVIOUS_SHOP_ADDRESSES,
   ERC20_ABI,
-  SHOP_ABI
+  SHOP_ABI,
+  NFT_ABI
 } from './web3Config.js';
 
 // ethers dimuat hanya saat wallet dipakai (sejak 0.14.0), supaya bundle awal kecil.
@@ -362,14 +363,46 @@ class Web3Manager {
     }
   }
 
-  /** Perkiraan gas + 20%; kalau estimasi gagal (sebagian wallet HP), pakai 150k seperti sebelumnya. */
-  async _gasLimit(estimate) {
+  /** Perkiraan gas + 20%; kalau estimasi gagal (sebagian wallet HP), pakai `fallback` (150k untuk toko). */
+  async _gasLimit(estimate, fallback = 150000) {
     try {
       const g = await estimate();
       return g.mul(120).div(100);
     } catch (err) {
-      console.warn('[web3] gas estimate failed, using 150000:', err);
-      return 150000;
+      console.warn(`[web3] gas estimate failed, using ${fallback}:`, err);
+      return fallback;
+    }
+  }
+
+  /**
+   * Mint NFT Champion (sejak 0.22.0) dengan voucher yang ditandatangani server game. Hanya wallet tujuan voucher
+   * yang bisa mengirimnya (dicek kontrak); pemain membayar gas Base Sepolia.
+   * @returns {Promise<{ txHash: string } | null>} null = wallet tidak tersambung
+   */
+  async mintChampion({ voucher, signature, contract }) {
+    if (!this.account) {
+      const connected = await this.connectWallet();
+      if (!connected) return null;
+    }
+    if (this.account.toLowerCase() !== String(voucher.to).toLowerCase()) {
+      throw web3Error('wrong-wallet', `Switch MetaMask to ${voucher.to}`);
+    }
+    try {
+      await this.switchToBaseSepolia();
+    } catch (err) {
+      throw web3Error(isUserRejection(err) ? 'rejected' : 'network', 'Switch the wallet to Base Sepolia', err);
+    }
+    const ethers = await getEthers();
+    const nft = new ethers.Contract(contract, NFT_ABI, this.signer);
+    try {
+      // Menyimpan data hewan on-chain + _safeMint: lebih mahal dari pembelian toko, cadangan 400k
+      const gasLimit = await this._gasLimit(() => nft.estimateGas.mint(voucher, signature), 400000);
+      const tx = await nft.mint(voucher, signature, { gasLimit });
+      await tx.wait();
+      return { txHash: tx.hash };
+    } catch (err) {
+      const reason = isUserRejection(err) ? 'rejected' : isOutOfGasFunds(err) ? 'gas' : 'failed';
+      throw web3Error(reason, err?.message || 'Mint failed', err);
     }
   }
 
