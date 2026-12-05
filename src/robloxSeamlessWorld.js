@@ -510,6 +510,11 @@ export class RobloxSeamlessWorld {
       const w = this.penWidth || 28;
       return fit(new THREE.Vector3(0, 0, st.pos.z), w + 4, d + 4, 58);
     }
+    // Mode lempar: di belakang pemain, menghadap lintasan (Lobby & Farm terlihat)
+    if (id === 'throw') {
+      const z = LAYOUT.throwZone.spotZ;
+      return { pos: new THREE.Vector3(0, 6.5, z - 10), look: new THREE.Vector3(0, 2, z + 30) };
+    }
     // Toko dibidik serong dari arah halaman (bukan dari +Z, di sana tertutup tebing pinggir lintasan)
     if (id === 'shop') return fit(new THREE.Vector3(LAYOUT.shop[0], 4, LAYOUT.shop[1]), 16, 12, 38, -38);
     return null;

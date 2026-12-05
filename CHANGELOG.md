@@ -16,6 +16,12 @@ Format (newest on top):
 
 Use only the sections you need: `Added`, `Changed`, `Fixed`, `Removed`. Bump the version in `package.json` to match the top entry.
 
+## 0.13.0 — 2026-12-05
+### Added
+- Throw mode: step into the Throwing Zone and you snap to the throw spot in a cinematic view (black bars, camera behind you facing the track) with the throw meter, Throw button and Food Bag. Leave (or Esc on PC) takes you back to the courtyard. Phones use the same throw mode.
+### Changed
+- You can only throw from throw mode. You stay in it between throws until you leave.
+
 ## 0.12.0 — 2026-12-05
 ### Added
 - Throwing Zone: a pink strip between the courtyard and the Lobby. Throws start here, and food never lands in it.

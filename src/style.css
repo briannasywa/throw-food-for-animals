@@ -477,3 +477,18 @@ html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
 /* HP: kolom Income lebih lebar (angka per menit lebih panjang), Power lebih sempit */
 .zt-root.is-touch .zt-stat--income { flex: 1.35; }
 .zt-root.is-touch .zt-stats > .zt-stat:nth-child(2) { flex: 0.8; }
+
+/* ---------- Mode lempar (cinematic Zona Throwing) ---------- */
+.zt-root.is-cine-throw .zt-throw, .zt-root.is-cine-throw .zt-foodbag { display: flex !important; }
+.zt-root.is-cine-throw #context-action-bar { display: none !important; }
+.zt-root.is-cine-throw .zt-throw { bottom: calc(max(12vh, 64px) + 16px); }
+.zt-root.is-cine-throw:not(.is-touch) .zt-foodbag { bottom: calc(max(12vh, 64px) + 16px); }
+.zt-root.is-throwing .zt-cine { display: none; }
+/* HP: pita bawah tipis berisi Leave, Food Bag selebar layar di atasnya, panel lempar di atas Food Bag */
+.zt-root.is-touch.is-cine-throw .zt-cine__bar--bottom { height: calc(64px + var(--sab, 0px)); min-height: 0; flex-direction: row; padding: 8px 16px calc(8px + var(--sab, 0px)); }
+.zt-root.is-touch.is-cine-throw #cine-info { display: none; }
+.zt-root.is-touch.is-cine-throw #cine-exit { min-height: 48px; font-size: 16px; padding: .4em 1.4em .6em; }
+.zt-root.is-touch.is-cine-throw .zt-foodbag { width: calc(100vw - 24px) !important; bottom: calc(64px + 10px + var(--sab, 0px)) !important; }
+.zt-root.is-touch.is-cine-throw .zt-throw { bottom: calc(64px + 84px + var(--sab, 0px)) !important; }
+.zt-root.is-cine-throw .zt-onboard:not(.hidden) { display: block !important; bottom: calc(max(12vh, 64px) + var(--zt-throw-h, 90px) + 30px); }
+.zt-root.is-touch.is-cine-throw .zt-onboard:not(.hidden) { bottom: calc(64px + 84px + var(--zt-throw-h, 140px) + 16px + var(--sab, 0px)); }

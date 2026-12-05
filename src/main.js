@@ -5,7 +5,7 @@ import confetti from 'canvas-confetti';
 import { GameState, formatNum, foodCost } from './gameState.js';
 import { D, MODE } from './difficulty.js';
 import { FOOD_TIERS, ZONES, MUTATION_DATA, foodZoneOf, foodsOfZone, foodRarityLabel } from './gameData.js';
-import { RobloxSeamlessWorld } from './robloxSeamlessWorld.js';
+import { RobloxSeamlessWorld, LAYOUT } from './robloxSeamlessWorld.js';
 import { sfx } from './audio.js';
 import { getAnimalThumb } from './animalThumbs.js';
 import { web3Manager } from './web3Manager.js';
@@ -467,7 +467,7 @@ if (import.meta.env.DEV) {
 
 // Prompt stasiun: seluruh panel bisa di-tap (di HP keycap disembunyikan)
 document.querySelector('#context-action-bar').onclick = () => {
-  if (world.currentStation?.id === 'throw') triggerThrow();
+  if (world.currentStation?.id === 'throw') enterThrowMode();
   else if (world.currentStation?.id === 'gym') togglePullUp();
   else if (world.currentStation?.id === 'shop') openModal('shop');
   else if (world.currentStation?.id === 'plot') openModal('plot');
@@ -896,7 +896,7 @@ const LEGENDARY_BAIT = {
 
 function triggerThrow() {
   if (world.isThrowing) return;
-  if (world.currentStation?.id !== 'throw') return; // hanya bisa melempar dari pad pink
+  if (cineMode !== 'throw') return; // hanya bisa melempar dari mode lempar (Zona Throwing)
 
   let food;
   if (state.selectedFoodIndex === 'web3_legendary') {
@@ -1076,7 +1076,15 @@ function showCinematic(mode, zone) {
   document.querySelector('.zt-root').classList.add('is-cinematic');
   document.querySelector('#cine').classList.remove('hidden');
   if (camLock) world.setCameraLock(false);
-  if (mode === 'training') {
+  document.querySelector('.zt-root').classList.toggle('is-cine-throw', mode === 'throw');
+  if (isTouchUI && mode === 'throw') document.querySelector('.zt-root').classList.add('is-in-area', 'area-throw'); // tata letak lempar HP
+  if (mode === 'throw') {
+    document.querySelector('#cine-kicker').textContent = 'THROWING ZONE';
+    document.querySelector('#cine-title').textContent = 'Throw!';
+    document.querySelector('#cine-info').innerHTML = isTouchUI ? '' : 'Stop the needle in the <b>green</b> for the longest throw';
+    document.querySelector('#cine-exit').firstChild.textContent = 'Leave ';
+    document.querySelector('#cine-exit-key').textContent = 'Esc';
+  } else if (mode === 'training') {
     document.querySelector('#cine-kicker').textContent = 'TRAINING';
     document.querySelector('#cine-title').textContent = 'Pull-Up';
     document.querySelector('#cine-exit').firstChild.textContent = 'Stop ';
@@ -1092,7 +1100,8 @@ function showCinematic(mode, zone) {
 }
 function hideCinematic() {
   cineMode = null;
-  document.querySelector('.zt-root').classList.remove('is-cinematic');
+  document.querySelector('.zt-root').classList.remove('is-cinematic', 'is-cine-throw', 'is-throwing');
+  if (isTouchUI && !activeArea) document.querySelector('.zt-root').classList.remove('is-in-area', 'area-throw');
   document.querySelector('#cine').classList.add('hidden');
   if (camLock) world.setCameraLock(!anyModalOpen());
 }
@@ -1112,7 +1121,27 @@ function startBiomeView(zone) {
   world.startBiomeView(zone);
   showCinematic('biome', zone);
 }
+// ---------- Mode lempar: masuk Zona Throwing → snap ke tengah → cinematic (PC & HP sama) ----------
+function enterThrowMode() {
+  if (cineMode || world.isThrowing || state.isTraining) return;
+  MODALS.forEach(id => closeModal(id, true));
+  syncModalState();
+  world.teleport(0, LAYOUT.throwZone.spotZ, 0);     // titik lempar di tengah zona, menghadap lintasan
+  world.setAreaLock(true, world.areaShot('throw'));  // tidak bisa berjalan; kamera tetap di belakang pemain
+  if (isTouchUI) resetJoystick();
+  showCinematic('throw');
+  sfx.playPop();
+}
+function exitThrowMode() {
+  if (world.isThrowing) return;                      // tunggu lemparan selesai
+  hideCinematic();
+  world.setAreaLock(false);
+  world.teleport(0, -9, Math.PI);                    // kembali ke courtyard, di belakang Zona Throwing
+  world.currentStation = null;                       // jangan langsung masuk lagi sebelum deteksi stasiun berikutnya
+}
+
 function exitCinematic() {
+  if (cineMode === 'throw') { exitThrowMode(); return; }
   if (cineMode === 'training') togglePullUp();
   else if (cineMode === 'biome') { world.stopBiomeView(); hideCinematic(); }
 }
@@ -1188,12 +1217,16 @@ setInterval(() => {
   }
 
   // HP: berdiri di area → otomatis masuk & terkunci di area itu
-  if (isTouchUI && !activeArea && !cineMode && !world.isThrowing && !anyModalOpen() && world.currentStation) {
+  if (!cineMode && !world.isThrowing && !anyModalOpen() && world.currentStation?.id === 'throw') {
+    enterThrowMode();
+  } else if (isTouchUI && !activeArea && !cineMode && !world.isThrowing && !anyModalOpen() && world.currentStation) {
     enterArea(world.currentStation.id);
   }
+  // selama makanan terbang: pita sinematik disembunyikan supaya HUD jarak terlihat
+  document.querySelector('.zt-root').classList.toggle('is-throwing', cineMode === 'throw' && world.isThrowing);
 
-  // Panel lempar hanya muncul saat berdiri di pad pink (dan selama lemparan berjalan)
-  const onPad = world.currentStation?.id === 'throw' || world.isThrowing;
+  // Panel lempar hanya muncul di mode lempar (dan selama lemparan berjalan)
+  const onPad = cineMode === 'throw' || world.isThrowing;
   throwPanel.classList.toggle('hidden', !onPad);
   onboarding.tick(onPad);
 
