@@ -1863,10 +1863,14 @@ async function refreshWeb3Prices() {
   }
 }
 
+const skinName = (id) => SKINS.find((s) => s.id === id)?.name || id;
 const web3CreditText = (r) => [
   r.buys ? `+${formatNum(r.powerGained)} POWER` : '',
   r.baits ? `+${r.baits} LEGENDARY BAIT` : '',
+  ...(r.skins || []).map((id) => `SKIN ${skinName(id).toUpperCase()}`),
 ].filter(Boolean).join(' · ');
+/** Ada yang baru dikreditkan dari chain (item, bait, atau skin)? */
+const web3Credited = (r) => Boolean(r && (r.buys || r.baits || r.skins?.length));
 
 const shortAddr = (a) => `${a.slice(0, 6)}…${a.slice(-4)}`;
 
@@ -1895,7 +1899,7 @@ async function syncWeb3Purchases({ notify = true } = {}) {
     try {
       const r = await client.act('web3Sync');
       afterAction(r);
-      if ((r.buys || r.baits) && notify) showNotice(`RESTORED FROM CHAIN: ${web3CreditText(r)}`);
+      if (web3Credited(r) && notify) showNotice(`RESTORED FROM CHAIN: ${web3CreditText(r)}`);
       return r;
     } catch (err) {
       if (err?.code === 'too_fast') return { buys: 0, powerGained: 0, baits: 0 };
@@ -1905,14 +1909,15 @@ async function syncWeb3Purchases({ notify = true } = {}) {
   }
   try {
     // Toko sekarang + toko live sebelumnya (setelah kontrak baru di-deploy, pembelian lama tetap terbaca)
-    const res = { buys: 0, powerGained: 0, baits: 0 };
+    const res = { buys: 0, powerGained: 0, baits: 0, skins: [] };
     for (const shop of web3Manager.shopAddresses()) {
       const inv = await web3Manager.getInventory(shop);
       if (!inv) continue;
       const r = state.applyWeb3Inventory(web3Manager.inventoryKey(shop), inv.powerUnits, inv.baitUnits, inv.powerPerBuy);
       res.buys += r.buys; res.powerGained += r.powerGained; res.baits += r.baits;
+      SKINS.forEach((k) => { if (k.usdcItemId && inv.skinUnits?.[k.usdcItemId] > 0 && state.unlockSkin(k.id)) res.skins.push(k.id); });
     }
-    if (res.buys || res.baits) {
+    if (web3Credited(res)) {
       state.save();
       updateUI();
       if (notify) showNotice(`RESTORED FROM CHAIN: ${web3CreditText(res)}`);
@@ -1984,7 +1989,7 @@ const WEB3_ERROR_TEXT = {
 const wait = (ms) => new Promise(r => setTimeout(r, ms));
 
 async function buyWeb3Item(btnSel, itemId) {
-  const btn = document.querySelector(btnSel);
+  const btn = typeof btnSel === 'string' ? document.querySelector(btnSel) : btnSel;
   const label = btn.dataset.label || btn.textContent;
   // Mode online: item masuk ke akun yang login dengan wallet yang sama, jadi cek dulu sebelum membayar
   const block = web3Manager.account ? web3CreditBlocker() : null;
@@ -2012,13 +2017,16 @@ async function buyWeb3Item(btnSel, itemId) {
     let credit = null;
     for (let i = 0; i < 4; i++) {
       credit = await syncWeb3Purchases({ notify: false });
-      if (credit && (credit.buys || credit.baits)) break;
+      if (web3Credited(credit)) break;
       await wait(ONLINE ? 4500 : 2000); // server membaca chain paling sering tiap 4 dtk per pemain
     }
     sfx.playLevelUp();
-    showNotice(credit && (credit.buys || credit.baits)
+    showNotice(web3Credited(credit)
       ? `PURCHASE COMPLETE! ${web3CreditText(credit)}`
       : 'PURCHASE COMPLETE! ITEMS ARRIVE WHEN THE CHAIN UPDATES');
+    // Skin baru dari USDC langsung dipakai (sama seperti skin cash)
+    const newSkin = credit?.skins?.[0];
+    if (newSkin) { previewSkin = null; await play('equipSkin', { id: newSkin }, { quiet: true }); syncSkin(); }
   } catch (err) {
     console.warn('[web3]', err);
     showNotice(WEB3_ERROR_TEXT[err.reason] || 'TRANSACTION FAILED');
@@ -2464,8 +2472,8 @@ document.querySelectorAll('[data-shop-tab]').forEach((b) => { b.onclick = () => 
 { let saved = null; try { saved = localStorage.getItem('zootoss-shop-tab'); } catch { /* storage diblokir */ } setShopTab(saved); }
 
 // ---------- Skins Zookeeper ----------
-// Classic gratis, Farm/Jungle dibeli pakai cash (harga di gameState.skinCost), sisanya USDC. Kontrak ZooTossShop
-// sekarang belum bisa menambah item, jadi skin USDC hanya bisa dicoba (Preview) sampai kontrak v2 siap.
+// Classic gratis, Farm/Jungle dibeli pakai cash (harga di gameState.skinCost), sisanya USDC: item 3–8 di kontrak
+// toko v2, dikreditkan server dari chain (web3Sync), sama seperti Power Boost & Legendary Bait.
 var previewSkin = null; // var: syncSkin() bisa dipanggil (afterAction) sebelum baris ini jalan
 function endSkinPreview() {
   if (!previewSkin) return;
@@ -2486,7 +2494,9 @@ function renderShopSkins() {
     else if (owned) actions = `<button class="zt-btn zt-btn--sm zt-btn--primary" data-skin-equip="${s.id}">Equip</button>`;
     else if (s.unlock === 'cash') actions = `<button class="zt-btn zt-btn--sm zt-btn--primary" data-skin-buy="${s.id}">Buy $${formatNum(state.skinCost(s.id))}</button>`;
     else actions = `<button class="zt-btn zt-btn--sm" data-skin-preview="${s.id}">${previewSkin === s.id ? 'Stop' : 'Preview'}</button>`
-      + `<button class="zt-btn zt-btn--sm zt-skin__soon" disabled title="Opens with the next USDC Shop update">Coming soon<span class="zt-skin__price">${s.usdc} USDC</span></button>`;
+      + (s.usdcItemId
+        ? `<button class="zt-btn zt-btn--sm zt-btn--accent" data-skin-usdc="${s.usdcItemId}" data-label="Buy ${s.usdc} USDC" title="Paid in test USDC on Base Sepolia">Buy ${s.usdc} USDC</button>`
+        : `<button class="zt-btn zt-btn--sm zt-skin__soon" disabled title="Opens with the next USDC Shop update">Coming soon<span class="zt-skin__price">${s.usdc} USDC</span></button>`);
     return `<div class="zt-skin${equipped || previewSkin === s.id ? ' is-on' : ''}" data-skin="${s.id}">
       <img class="zt-skin__img" src="${getAnimalThumb(`skin_${s.id}`)}" alt="">
       <div class="zt-skin__name zt-title">${s.name}</div>
@@ -2516,6 +2526,12 @@ document.querySelector('#shop-skins').addEventListener('click', async (e) => {
     if (!(await play('equipSkin', { id: b.dataset.skinEquip }))) return;
     previewSkin = null;
     sfx.playPop();
+  } else if (b.dataset.skinUsdc) {
+    // Skin USDC: pembelian on-chain di toko v2, lalu server membuka skin dari data kontrak (web3Sync)
+    sfx.playPop();
+    if (!web3Manager.account && !(await web3Manager.connectWallet())) return;
+    await buyWeb3Item(b, Number(b.dataset.skinUsdc));
+    return;
   } else if (b.dataset.skinPreview) {
     const id = b.dataset.skinPreview;
     sfx.playPop();

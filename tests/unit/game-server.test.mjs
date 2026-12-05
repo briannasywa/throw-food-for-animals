@@ -13,14 +13,15 @@ const USERS = {
   'tok-other': { id: 'other-1', web3Address: null },
 };
 
-function setup({ chainInv = null, warnings = [] } = {}) {
+function setup({ chainInv = null, prevInv = null, warnings = [] } = {}) {
   let clock = 1_800_000_000_000;
   const store = memoryStore();
   const chainCalls = [];
   const srv = createGameServer({
     store,
     verifyUser: async (t) => USERS[t] || null,
-    chain: { inventory: async (shop, wallet) => { chainCalls.push([shop, wallet]); return chainInv; } },
+    // pembelian hanya di toko aktif; toko sebelumnya (v1) kosong kecuali diberikan prevInv
+    chain: { inventory: async (shop, wallet) => { chainCalls.push([shop, wallet]); return shop === SHOP_CONTRACT_ADDRESS ? chainInv : prevInv; } },
     secret: 'test-secret',
     now: () => clock,
     log: { warn: (...a) => warnings.push(a.join(' ')), error() {} },
@@ -197,5 +198,53 @@ describe('guest → wallet progress transfer (signed ticket)', () => {
     assert.equal((await call('tok-wallet', 'transferClaim', { ticket: `${payload}.AAAA` })).body.error, 'bad_ticket');
     advance(11 * 60 * 1000);
     assert.equal((await call('tok-wallet', 'transferClaim', { ticket })).body.error, 'bad_ticket');
+  });
+});
+
+describe('two shops (v2 live, v1 previous)', () => {
+  test('purchases on both contracts are credited, each once', async () => {
+    const { call, advance } = setup({ chainInv: { powerUnits: 100, baitUnits: 5, powerPerBuy: 100 }, prevInv: { powerUnits: 200, baitUnits: 0, powerPerBuy: 100 } });
+    const r = await call('tok-wallet', 'web3Sync');
+    assert.deepEqual([r.body.result.buys, r.body.result.baits], [3, 5]);
+    advance(5000);
+    const again = await call('tok-wallet', 'web3Sync');
+    assert.deepEqual([again.body.result.buys, again.body.result.baits], [0, 0]);
+  });
+});
+
+describe('USDC skins (shop v2 purchasedUnits)', () => {
+  test('a skin bought on chain is unlocked once, only for the signed-in wallet', async () => {
+    const reads = [];
+    const store = memoryStore();
+    const srv = createGameServer({
+      store, secret: 's', log: { warn() {}, error() {} },
+      verifyUser: async () => ({ id: 'w', web3Address: '0x00000000000000000000000000000000000000bb' }),
+      chain: {
+        inventory: async () => ({ powerUnits: 0, baitUnits: 0, powerPerBuy: 100 }),
+        purchasedUnits: async (shop, wallet, ids) => { reads.push(wallet); return Object.fromEntries(ids.map(id => [id, id === 5 ? 1 : 0])); },
+      },
+    });
+    const post = async (action, params = {}) => (await srv.handle(new Request('http://x', { method: 'POST', headers: { authorization: 'Bearer t' }, body: JSON.stringify({ action, params }) }))).json();
+    const r = await post('web3Sync');
+    assert.deepEqual(r.result.skins, ['glowsea_diver']);
+    assert.ok(r.state.ownedSkins.includes('glowsea_diver'));
+    assert.ok(reads.every(w => w === '0x00000000000000000000000000000000000000bb'));
+    // equip works only because the server unlocked it
+    assert.equal((await post('equipSkin', { id: 'glowsea_diver' })).state.equippedSkin, 'glowsea_diver');
+    assert.equal((await post('equipSkin', { id: 'galaxy_astronaut' })).error, 'skin_locked');
+  });
+
+  test('a shop without purchasedUnits (v1) is skipped, purchases there still credit', async () => {
+    const srv = createGameServer({
+      store: memoryStore(), secret: 's', log: { warn() {}, error() {} },
+      verifyUser: async () => ({ id: 'w', web3Address: '0x00000000000000000000000000000000000000bb' }),
+      chain: {
+        inventory: async (shop) => (shop === SHOP_CONTRACT_ADDRESS ? null : { powerUnits: 100, baitUnits: 0, powerPerBuy: 100 }),
+        purchasedUnits: async () => { throw new Error('execution reverted'); },
+      },
+    });
+    const r = await (await srv.handle(new Request('http://x', { method: 'POST', headers: { authorization: 'Bearer t' }, body: '{"action":"web3Sync"}' }))).json();
+    assert.equal(r.result.buys, 1);
+    assert.deepEqual(r.result.skins, []);
   });
 });

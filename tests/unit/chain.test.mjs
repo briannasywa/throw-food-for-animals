@@ -51,3 +51,15 @@ test('RPC errors are thrown (the server answers "try again")', async () => {
   const c = chainReader({ rpcUrl: 'http://rpc', fetchImpl: async () => new Response(JSON.stringify({ error: { code: -32000, message: 'rate limited' } })) });
   await assert.rejects(c.inventory(SHOP, WALLET), /rate limited/);
 });
+
+test('purchasedUnits (shop v2) decodes per item', async () => {
+  const iface2 = new ethers.utils.Interface(['function purchasedUnits(address,uint256) view returns (uint256)']);
+  const c = chainReader({ rpcUrl: 'http://rpc', fetchImpl: async (url, init) => {
+    const { params, id } = JSON.parse(init.body);
+    assert.equal(params[0].data.slice(0, 10), SELECTORS.purchasedUnits);
+    const [, item] = iface2.decodeFunctionData('purchasedUnits', params[0].data);
+    return new Response(JSON.stringify({ jsonrpc: '2.0', id, result: iface2.encodeFunctionResult('purchasedUnits', [item.toNumber() === 4 ? 2 : 0]) }));
+  } });
+  assert.deepEqual(await c.purchasedUnits(SHOP, WALLET, [3, 4]), { 3: 0, 4: 2 });
+  assert.equal(SELECTORS.purchasedUnits, iface2.getSighash('purchasedUnits'));
+});

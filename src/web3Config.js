@@ -21,9 +21,10 @@ export const BASE_SEPOLIA_CONFIG = {
 // Official Circle USDC Contract on Base Sepolia
 export const USDC_CONTRACT_ADDRESS = '0x036CbD53842c5426634e7929541eC2318f3dCF7e';
 
-// ZooTossShop di Base Sepolia (di-deploy 2026-12-05 dari contracts commit f968c06; owner 0x7373…33B3).
-// Alamat lama 0x4f8b…6f6D tidak pernah berisi kontrak, karena itu semua pembelian dulu gagal.
-export const SHOP_CONTRACT_ADDRESS = '0xC534030255AD3EB0b57f4c3A8894721248b7dd89';
+// ZooTossShop v2 di Base Sepolia (sejak 0.24.0; di-deploy 2026-12-05 dari contracts commit a499adc lewat MetaMask,
+// owner 0x55F0…410b2D). Item 1 Power Boost & 2 Legendary Bait (dari constructor), 3–8 skin USDC (addItem; gameData.SKINS).
+// Item baru: owner memanggil addItem(id, nama, harga 6 desimal, quantity), lalu efeknya ditambahkan di game.
+export const SHOP_CONTRACT_ADDRESS = '0x4A5567Bf2F22D606bC319F882549a5F3209D4d16';
 
 // Alamat toko lama yang tercantum sebelum 0.18.2. Keduanya tidak pernah berisi kontrak; save dari sebelum 0.16.0
 // mungkin sudah mengkreditkan "pembelian" ke alamat ini secara langsung (gameState.applyWeb3Inventory).
@@ -34,8 +35,8 @@ export const LEGACY_SHOP_ADDRESSES = [
 
 // Toko yang pernah live sebelum SHOP_CONTRACT_ADDRESS (mis. v1 setelah v2 di-deploy). Pembelian di sana tetap
 // dibaca & dikreditkan (per kontrak, jadi tidak dobel); membeli selalu ke SHOP_CONTRACT_ADDRESS.
-// Saat v2 live: SHOP_CONTRACT_ADDRESS = alamat v2, dan tambahkan '0xC534030255AD3EB0b57f4c3A8894721248b7dd89' di sini.
-export const PREVIOUS_SHOP_ADDRESSES = [];
+// v1 (0xC534…dd89, 2026-12-05, owner 0x7373…33B3): hanya Power Boost & Legendary Bait, tidak bisa menambah item.
+export const PREVIOUS_SHOP_ADDRESSES = ['0xC534030255AD3EB0b57f4c3A8894721248b7dd89'];
 
 // NFT Champion (sejak 0.22.0): kontrak ZooTossChampions di Base Sepolia (repo contracts, script/DeployChampions.s.sol).
 // Live sejak 2026-12-05: owner 0x73739f36aEcd31399e13e462ABfF43CeC24D33B3, signer 0x2aD2708f03634563ED55344e8584020dbC75f713
@@ -75,5 +76,6 @@ export const SHOP_ABI = [
   "function playerPowerBuffs(address) external view returns (uint256)",
   "function playerLegendaryBaits(address) external view returns (uint256)",
   "function usdc() external view returns (address)",
+  "function purchasedUnits(address player, uint256 itemId) external view returns (uint256)",
   "event ItemPurchased(address indexed buyer, uint256 indexed itemId, string itemName, uint256 usdcPaid, uint256 timestamp)"
 ];

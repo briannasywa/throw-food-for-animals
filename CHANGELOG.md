@@ -16,6 +16,12 @@ Format (newest on top):
 
 Use only the sections you need: `Added`, `Changed`, `Fixed`, `Removed`. Bump the version in `package.json` to match the top entry.
 
+## 0.24.0 — 2026-12-05
+### Added
+- The six USDC skins in the Shop's Skins tab can now be bought: Toxic Hazmat and Lava Firefighter (0.50 USDC), Glow Sea Diver and Christmas Elf (0.75), Frost Explorer and Galaxy Astronaut (1.00). Sign in with your wallet first. The skin is added to that account, works on every device, and you wear it right away.
+### Changed
+- The USDC Shop moved to a new contract that can sell new items. Power Boosts and Legendary Baits you bought before are still yours.
+
 ## 0.23.0 — 2026-12-05
 ### Added
 - Zookeeper skins in the new Skins tab of the Shop: buy Farm Overalls and Jungle Ranger with cash and wear them right away. Six more zone skins (USDC) can be tried on with Preview and open with the next USDC Shop update.

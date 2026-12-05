@@ -22,6 +22,7 @@ import { GameState, isFreshSave, saveSummary } from '../src/gameState.js';
 import { runAction, sanitizeSaveData, ActionError, ACTION_NAMES, SERVER_AUTH_VERSION, autoTeam } from '../src/gameActions.js';
 import { SHOP_CONTRACT_ADDRESS, PREVIOUS_SHOP_ADDRESSES } from '../src/web3Config.js';
 import { CHAMPION_WINS, TEAM_SIZE, teamSnapshot } from '../src/battleRules.js';
+import { USDC_SKINS } from '../src/gameData.js';
 import { animalKey, signChampion } from './nft.js';
 
 export const MODE = 'hard'; // mode online; Easy hanya untuk uji lokal (tanpa server)
@@ -253,15 +254,25 @@ export function createGameServer({ store, verifyUser, chain = null, secret, nft 
       log.warn?.('[game] chain read failed', err?.message || err);
       throw new ActionError('unavailable');
     }
+    // Skin USDC (toko v2: purchasedUnits per item). Toko tanpa fungsi itu (v1) dilewati.
+    const skinIds = new Set();
+    for (const { shop, inv } of invs) {
+      if (!inv || !USDC_SKINS.length || !chain.purchasedUnits) continue;
+      try {
+        const units = await chain.purchasedUnits(shop, wallet, USDC_SKINS.map(k => k.usdcItemId));
+        USDC_SKINS.forEach(k => { if (units[k.usdcItemId] > 0) skinIds.add(k.id); });
+      } catch { /* toko lama tanpa purchasedUnits */ }
+    }
     return withState(uid, (s) => {
       if (now() - (s.lastWeb3SyncAt || 0) < WEB3_SYNC_MIN_MS) throw new ActionError('too_fast');
       s.lastWeb3SyncAt = now();
-      const total = { buys: 0, powerGained: 0, baits: 0 };
+      const total = { buys: 0, powerGained: 0, baits: 0, skins: [] };
       for (const { shop, inv } of invs) {
         if (!inv) continue;
         const r = s.applyWeb3Inventory(`${shop}:${wallet}`.toLowerCase(), inv.powerUnits, inv.baitUnits, inv.powerPerBuy);
         total.buys += r.buys; total.powerGained += r.powerGained; total.baits += r.baits;
       }
+      skinIds.forEach(id => { if (s.unlockSkin(id)) total.skins.push(id); });
       return total;
     });
   }
