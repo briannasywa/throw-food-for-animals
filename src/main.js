@@ -106,6 +106,15 @@ app.innerHTML = `
 
   <!-- Panel lempar: meter + tombol Throw (Space) -->
   <div id="throw-control-floating" class="zt-panel zt-throw absolute left-1/2 -translate-x-1/2 z-20 hidden">
+    <!-- Power lempar (koleksi): slider log 1..Power, penanda zona & tombol snap -->
+    <div id="power-box" class="zt-power">
+      <div id="power-head" class="zt-power__head"><span class="zt-title">Throw Power</span><b id="power-val">10</b><span id="power-of" class="zt-power__of">/ 10</span><span class="zt-power__caret" aria-hidden="true">▾</span></div>
+      <div class="zt-power__track">
+        <div id="power-ticks" class="zt-power__ticks"></div>
+        <input id="power-slider" class="zt-power__slider" type="range" min="0" max="1000" step="1" value="1000" aria-label="Throw Power">
+      </div>
+      <div id="power-snaps" class="zt-power__snaps"></div>
+    </div>
     <div class="relative zt-throw__meter">
       <div id="meter-container" class="zt-meter">
         <div id="meter-needle" class="zt-meter__marker" style="left: 0%;"></div>
@@ -513,6 +522,71 @@ let meterVal = 0;
 let meterDir = 1;
 const needle = document.querySelector('#meter-needle');
 
+// ---------- Slider Power lempar (untuk melengkapi koleksi zona yang terlewat) ----------
+// Skala logaritmik: posisi 0..1000 ↔ Power 1..P (P = Power sekarang), jadi rentang kecil tetap mudah dipilih
+// walaupun Power sudah sangat besar. Power asli tidak berkurang; pilihan disimpan (state.throwPower).
+const POWER_STEPS = 1000;
+const powerToPos = (p, P) => (P <= 1 ? POWER_STEPS : Math.round((Math.log(Math.max(1, p)) / Math.log(P)) * POWER_STEPS));
+const posToPower = (v, P) => (P <= 1 ? 1 : Math.max(1, Math.round(Math.pow(P, v / POWER_STEPS))));
+// Power yang membuat lemparan GOOD (tengah pita, ×1.35) mendarat di jarak d
+const powerForDist = (d) => d / (D.distPerPower * 1.35);
+var powerUIKey = ''; // var: bisa dipanggil sebelum baris ini jalan
+function setThrowPower(p) {
+  const P = Math.max(1, Math.floor(state.power));
+  state.throwPower = p >= P ? null : Math.max(1, Math.round(p)); // null = selalu ikut Power penuh
+  state.save();
+  renderPowerSlider(true);
+  updateThrowEstimate(true);
+}
+function renderPowerSlider(force = false) {
+  const slider = document.querySelector('#power-slider');
+  if (!slider) return;
+  const P = Math.max(1, Math.floor(state.power));
+  const cur = state.getThrowPower();
+  const f = equippedFood();
+  const key = `${P}|${cur}|${f.id}`;
+  if (!force && key === powerUIKey) return;
+  powerUIKey = key;
+  if (document.activeElement !== slider) slider.value = powerToPos(cur, P);
+  document.querySelector('#power-val').textContent = formatNum(cur);
+  document.querySelector('#power-of').textContent = `/ ${formatNum(P)}`;
+  // Penanda batas zona (di Power mana lemparan GOOD mulai masuk zona itu)
+  const ticks = [];
+  const snaps = [];
+  const foodZone = foodZoneOf(f);
+  ZONES.forEach(z => {
+    const start = z.minDist > 0 ? powerForDist(z.minDist) : 1;
+    if (start > P) return;
+    if (z.minDist > 0) ticks.push(`<i class="zt-power__tick" style="left:${(powerToPos(start, P) / POWER_STEPS) * 100}%;background:${hex(z.stripes[0])}" title="${z.name} from ${formatNum(Math.ceil(start))} Power"></i>`);
+    // snap: GOOD mendarat di tengah zona (dibatasi Power sekarang)
+    const target = Math.min(P, Math.max(1, Math.round(powerForDist((z.minDist + z.maxDist) / 2))));
+    snaps.push(`<button class="zt-power__snap ${foodZone?.id === z.id ? 'is-food' : ''} ${posToPower(powerToPos(target, P), P) === cur ? 'is-on' : ''}" data-snap="${target}" title="Throw Power ${formatNum(target)}"><span style="background:${hex(z.stripes[0])}"></span>${z.name}</button>`);
+  });
+  document.querySelector('#power-ticks').innerHTML = ticks.join('');
+  const snapBox = document.querySelector('#power-snaps');
+  snapBox.innerHTML = snaps.join('') + `<button class="zt-power__snap ${cur >= P ? 'is-on' : ''}" data-snap="max">Max</button>`;
+  snapBox.querySelectorAll('[data-snap]').forEach(b => {
+    b.onclick = () => { sfx.playPop(); setThrowPower(b.dataset.snap === 'max' ? Infinity : Number(b.dataset.snap)); };
+  });
+}
+{
+  const slider = document.querySelector('#power-slider');
+  slider.addEventListener('input', () => {
+    const P = Math.max(1, Math.floor(state.power));
+    const p = posToPower(Number(slider.value), P);
+    state.throwPower = p >= P ? null : p;
+    document.querySelector('#power-val').textContent = formatNum(state.getThrowPower());
+    updateThrowEstimate(true);
+  });
+  slider.addEventListener('change', () => { state.save(); renderPowerSlider(true); slider.blur(); }); // blur: Space tetap melempar
+  // HP: bagian Power bisa dilipat (tertutup default) supaya panel lempar tidak menutupi pemain
+  document.querySelector('#power-head').onclick = () => {
+    if (!isTouchUI) return;
+    sfx.playPop();
+    document.querySelector('#power-box').classList.toggle('is-open');
+  };
+}
+
 // Perkiraan jarak & zona untuk GOOD dan MAX (tanpa angin, angin bisa ±10%), supaya pemain tahu
 // makanan yang dipegang akan mendarat di zonanya atau tidak.
 var estimateKey = ''; // var: fungsi ini bisa dipanggil (lewat renderFoodBag) sebelum baris ini dijalankan
@@ -520,10 +594,10 @@ function updateThrowEstimate(force = false) {
   const el = document.querySelector('#throw-estimate');
   if (!el) return;
   const f = equippedFood();
-  const key = `${state.power}|${f.id}|${state.rebirthCount}`;
+  const key = `${state.getThrowPower()}|${f.id}|${state.rebirthCount}`;
   if (!force && key === estimateKey) return;
   estimateKey = key;
-  const base = state.power * D.distPerPower;
+  const base = state.getThrowPower() * D.distPerPower;
   const fz = foodZoneOf(f);
   const part = (label, lo, hi) => {
     const zLo = zoneOfDistance(Math.floor(lo)), zHi = zoneOfDistance(Math.floor(hi));
@@ -548,6 +622,7 @@ function animateMeter(now = performance.now()) {
     else if (meterVal <= 0) { meterVal = 0; meterDir = 1; }
     needle.style.left = `${(meterVal / 20) * 100}%`;
     updateThrowEstimate();
+    if (cineMode === 'throw') renderPowerSlider();
   }
   requestAnimationFrame(animateMeter);
 }
@@ -920,7 +995,7 @@ function triggerThrow() {
   hud.classList.remove('hidden');
 
   // Jarak = Power × m per Power (difficulty.js) × pengali meter × angin (maks ±10%)
-  const baseDist = (state.power * D.distPerPower) * meterMultiplier(score);
+  const baseDist = (state.getThrowPower() * D.distPerPower) * meterMultiplier(score); // Power pilihan slider (≤ Power)
   const windEffect = 1 + (world.windSpeed / 11) * WIND_MAX_EFFECT * world.windDirection;
   const distance = Math.max(1, Math.floor(baseDist * windEffect));
   const targetZone = zoneOfDistance(distance);
@@ -1084,6 +1159,7 @@ function showCinematic(mode, zone) {
     document.querySelector('#cine-info').innerHTML = isTouchUI ? '' : 'Stop the needle in the <b>green</b> for the longest throw';
     document.querySelector('#cine-exit').firstChild.textContent = 'Leave ';
     document.querySelector('#cine-exit-key').textContent = 'Esc';
+    renderPowerSlider(true);
   } else if (mode === 'training') {
     document.querySelector('#cine-kicker').textContent = 'TRAINING';
     document.querySelector('#cine-title').textContent = 'Pull-Up';

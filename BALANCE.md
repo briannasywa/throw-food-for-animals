@@ -74,7 +74,7 @@ Every zone has two foods. Food is bought once and used forever.
 
 | What | Formula | Where |
 |---|---|---|
-| Throw distance | `Power × distPerPower × meter × wind`, minimum 1 m. 1 world unit = 1 m. | `main.js` → `triggerThrow` |
+| Throw distance | `Throw Power × distPerPower × meter × wind`, minimum 1 m. 1 world unit = 1 m. Throw Power = slider value (1..Power, log scale), full Power by default | `main.js` → `triggerThrow` |
 | Meter | Needle 0–20, separate bands: POOR < 55% → ×0.5–0.9, GOOD 55–90% → ×1.2–1.5, MAX ≥ 90% → ×2.0. Needle speed is per second, not per frame. | `main.js` → `meterMultiplier` |
 | Wind | `1 + speed/11 × 0.10 × direction` (max ±10%), speed 0–11 m/s, changes every 5 s (55% tailwind). With these bands MAX always beats GOOD and GOOD always beats POOR, whatever the wind. | `main.js`, `robloxSeamlessWorld.js` |
 | Pull-up | `floor(1 + level^1.4 × 2) × pullUpRateMul × rebirth × pet` per second of training, minimum 1/s. **Paid once per 60 s of training** (shown as Power/min); what is collected is kept when you stop and paid when the minute finishes in a later session | `gameState.js`, `main.js` |

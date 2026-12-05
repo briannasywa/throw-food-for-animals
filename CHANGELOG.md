@@ -16,6 +16,12 @@ Format (newest on top):
 
 Use only the sections you need: `Added`, `Changed`, `Fixed`, `Removed`. Bump the version in `package.json` to match the top entry.
 
+## 0.14.0 — 2026-12-05
+### Added
+- Throw Power slider in throw mode: pick any Power from 1 up to your current Power to land food in a zone you skipped. Marks on the slider show where each zone starts, zone buttons snap the slider so a GOOD throw lands in that zone, and Max goes back to full Power. The landing estimate follows the slider, your choice is remembered, and your real Power never goes down. On phones, tap Throw Power to open it.
+### Changed
+- The throw-mode camera sits higher and further back, over your shoulder, so you can see the Zookeeper throw.
+
 ## 0.13.0 — 2026-12-05
 ### Added
 - Throw mode: step into the Throwing Zone and you snap to the throw spot in a cinematic view (black bars, camera behind you facing the track) with the throw meter, Throw button and Food Bag. Leave (or Esc on PC) takes you back to the courtyard. Phones use the same throw mode.

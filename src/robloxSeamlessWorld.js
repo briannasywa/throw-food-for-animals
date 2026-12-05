@@ -513,7 +513,9 @@ export class RobloxSeamlessWorld {
     // Mode lempar: di belakang pemain, menghadap lintasan (Lobby & Farm terlihat)
     if (id === 'throw') {
       const z = LAYOUT.throwZone.spotZ;
-      return { pos: new THREE.Vector3(0, 6.5, z - 10), look: new THREE.Vector3(0, 2, z + 30) };
+      // over-the-shoulder: sedikit ke kanan, tinggi & mundur, supaya Zookeeper terlihat di sepertiga bawah layar
+      // (panel lempar menutupi ±40% bawah layar, jadi kamera agak jauh & menunduk supaya pemain terlihat di atas panel)
+      return { pos: new THREE.Vector3(2.2, 9.5, z - 24), look: new THREE.Vector3(0, 0, z + 8) };
     }
     // Toko dibidik serong dari arah halaman (bukan dari +Z, di sana tertutup tebing pinggir lintasan)
     if (id === 'shop') return fit(new THREE.Vector3(LAYOUT.shop[0], 4, LAYOUT.shop[1]), 16, 12, 38, -38);
