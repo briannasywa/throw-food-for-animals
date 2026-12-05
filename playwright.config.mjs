@@ -5,6 +5,15 @@ import { defineConfig, devices } from '@playwright/test';
 
 const CI = Boolean(process.env.CI);
 const PORT = 5197;
+// Second dev server for online mode: game server (api/game.js) with an in-memory store & test accounts
+const SERVER_PORT = 5198;
+const chrome = {
+  ...devices['Desktop Chrome'],
+  channel: CI ? undefined : 'chrome',
+  launchOptions: {
+    args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
+  },
+};
 
 export default defineConfig({
   testDir: './tests/e2e',
@@ -31,23 +40,28 @@ export default defineConfig({
     navigationTimeout: 90_000,
   },
   projects: [
+    // Local mode (no Supabase): progress in localStorage
+    { name: 'chromium', testIgnore: '**/server.spec.mjs', use: chrome },
+    // Online mode: every action goes to the game server
+    { name: 'server', testMatch: '**/server.spec.mjs', use: { ...chrome, baseURL: `http://localhost:${SERVER_PORT}` } },
+  ],
+  webServer: [
     {
-      name: 'chromium',
-      use: {
-        ...devices['Desktop Chrome'],
-        channel: CI ? undefined : 'chrome',
-        launchOptions: {
-          args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
-        },
-      },
+      command: `npx vite --port ${PORT} --strictPort`,
+      url: `http://localhost:${PORT}`,
+      reuseExistingServer: !CI,
+      timeout: 120_000,
+      stdout: 'ignore',
+      stderr: 'pipe',
+    },
+    {
+      command: `npx vite --port ${SERVER_PORT} --strictPort`,
+      url: `http://localhost:${SERVER_PORT}`,
+      env: { VITE_GAME_TEST_AUTH: '1' },
+      reuseExistingServer: !CI,
+      timeout: 120_000,
+      stdout: 'ignore',
+      stderr: 'pipe',
     },
   ],
-  webServer: {
-    command: `npx vite --port ${PORT} --strictPort`,
-    url: `http://localhost:${PORT}`,
-    reuseExistingServer: !CI,
-    timeout: 120_000,
-    stdout: 'ignore',
-    stderr: 'pipe',
-  },
 });

@@ -16,6 +16,18 @@ Format (newest on top):
 
 Use only the sections you need: `Added`, `Changed`, `Fixed`, `Removed`. Bump the version in `package.json` to match the top entry.
 
+## 0.21.0 — 2026-12-05
+### Changed
+- Your zoo now lives on the game server. Every throw, catch, Mystery Egg, purchase and sale is decided there, so saves can no longer be edited to cheat and the leaderboard is fair for everyone.
+- The game needs an internet connection. It shows "Connecting…" while it loads your zoo, and if the connection drops it pauses with "Connection Lost" and reconnects by itself. Your progress is safe on the server.
+- USDC shop items go to the account signed in with the same wallet (Menu → Account → Sign in with Wallet), so they follow you to every device. The shop tells you before you pay if you are not signed in with that wallet.
+- Signing in with a wallet or Google moves your guest progress to that account. If both have progress, you choose which one to keep.
+- Your leaderboard name is saved with your account.
+- Saves from earlier versions are checked once: things that could not happen in the game (unknown animals, upgrades that were never bought) are removed. Your real progress stays.
+- Pull-up training stops when you close the game.
+### Fixed
+- Two animals caught at almost the same moment could share an id, so selling or equipping one could pick the other.
+
 ## 0.20.0 — 2026-12-05
 ### Added
 - Throwing Zone: a pink strip between the courtyard and the Lobby. Step into it and you snap to the throw spot in a cinematic throw mode (black bars, camera over your shoulder facing the track). You throw only from throw mode and stay in it until you leave.

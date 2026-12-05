@@ -7,7 +7,7 @@ const G = await loadGame('hard');
 const { GameState, SAVE_KEY, saveKeyOf, saveSummary, isFreshSave, ZONES, freshState, reload, stored, writeSave, animal } = G;
 
 // Runtime-only fields that are intentionally NOT part of the save object.
-const TRANSIENT = new Set(['isTraining', 'onSaved', 'dailyAutoClaimed', '_lastContentKey']);
+const TRANSIENT = new Set(['onSaved', 'dailyAutoClaimed', '_lastContentKey', 'persist', 'timeZone']);
 
 /** A state where every field known in 0.18.3 differs from its default. */
 function richState() {
