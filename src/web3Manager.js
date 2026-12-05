@@ -3,40 +3,10 @@ import {
   BASE_SEPOLIA_CHAIN_ID_HEX,
   BASE_SEPOLIA_CONFIG,
   USDC_CONTRACT_ADDRESS,
-  USDC_EIP712_DOMAIN,
   SHOP_CONTRACT_ADDRESS,
-  RELAY_PURCHASE_URL,
   ERC20_ABI,
   SHOP_ABI
 } from './web3Config.js';
-
-// Tipe EIP-712 untuk USDC receiveWithAuthorization (EIP-3009)
-const RECEIVE_WITH_AUTHORIZATION_TYPES = {
-  ReceiveWithAuthorization: [
-    { name: 'from', type: 'address' },
-    { name: 'to', type: 'address' },
-    { name: 'value', type: 'uint256' },
-    { name: 'validAfter', type: 'uint256' },
-    { name: 'validBefore', type: 'uint256' },
-    { name: 'nonce', type: 'bytes32' },
-  ],
-};
-
-// Kode error dari relayer (api/relay-purchase.js) → alasan untuk pesan di main.js (WEB3_ERROR_TEXT)
-const RELAY_ERROR_REASON = {
-  balance: 'balance',
-  inactive: 'inactive',
-  expired: 'failed',
-  used: 'failed',
-  invalid_signature: 'failed',
-  rejected: 'failed',
-  rate_limited: 'relayer',
-  relayer_out_of_gas: 'relayer',
-  not_configured: 'relayer',
-  send_failed: 'relayer',
-  rpc: 'relayer',
-  shop_not_deployed: 'unavailable',
-};
 
 // ethers dimuat hanya saat wallet dipakai (sejak 0.14.0), supaya bundle awal kecil.
 let _ethersMod = null;
@@ -66,6 +36,10 @@ function web3Error(reason, message, cause) {
 const DISCONNECTED_KEY = 'zootoss-wallet-disconnected';
 const wasDisconnected = () => { try { return localStorage.getItem(DISCONNECTED_KEY) === '1'; } catch { return false; } };
 const setDisconnected = (on) => { try { on ? localStorage.setItem(DISCONNECTED_KEY, '1') : localStorage.removeItem(DISCONNECTED_KEY); } catch { /* storage diblokir */ } };
+
+// Saldo ETH tidak cukup untuk gas (pesan berbeda-beda antar wallet / ethers)
+const isOutOfGasFunds = (err) =>
+  err?.code === 'INSUFFICIENT_FUNDS' || /insufficient funds/i.test(`${err?.message || ''} ${err?.error?.message || ''}`);
 
 const isUserRejection = (err) =>
   err?.code === 4001 || err?.code === 'ACTION_REJECTED' || /user (rejected|denied)/i.test(err?.message || '');
@@ -326,12 +300,9 @@ class Web3Manager {
   }
 
   /**
-   * Beli item toko hanya dengan USDC, tanpa ETH (sejak 0.18.0):
-   * 1. Pemain menandatangani izin USDC ReceiveWithAuthorization (EIP-3009) sebesar harga item ke kontrak toko.
-   *    Ini tanda tangan, bukan transaksi: tidak butuh ETH. Nonce = keccak256(itemId, salt), jadi izin ini hanya
-   *    bisa dipakai untuk item ini, sekali, dan berlaku 1 jam.
-   * 2. Relayer (api/relay-purchase.js) mengirim buyItemWithAuthorization dan membayar gas.
-   * Harga dibaca dari kontrak saat itu juga. Item TIDAK dikreditkan di sini: main.js membaca ulang inventory
+   * Beli item toko dengan USDC. Harga dibaca dari kontrak saat itu juga.
+   * Approve hanya sebesar harga item (dulu tanpa batas / MaxUint256), jadi kontrak toko tidak pernah bisa
+   * menarik lebih dari harga pembelian ini. Item TIDAK dikreditkan di sini: main.js membaca ulang inventory
    * on-chain (getInventory) supaya sumber kebenarannya kontrak.
    * @returns {Promise<{ success: true, txHash: string, item: object } | null>} null = wallet tidak tersambung
    */
@@ -353,54 +324,22 @@ class Web3Manager {
     const item = await this.getItem(itemId);
     if (!item.active) throw web3Error('inactive', 'Item is not for sale');
 
-    const ethers = await getEthers();
-    const reader = await this._reader();
-    const balance = await new ethers.Contract(USDC_CONTRACT_ADDRESS, ERC20_ABI, reader).balanceOf(this.account);
+    const balance = await this.usdcContract.balanceOf(this.account);
     if (balance.lt(item.priceUnits)) throw web3Error('balance', `Need ${item.price} USDC on Base Sepolia`);
 
-    // 1. Tanda tangan izin USDC (tanpa gas)
-    const salt = ethers.utils.hexlify(ethers.utils.randomBytes(32));
-    const validAfter = 0;
-    const validBefore = Math.floor(Date.now() / 1000) + 60 * 60;
-    const domain = { ...USDC_EIP712_DOMAIN, chainId: BASE_SEPOLIA_CHAIN_ID, verifyingContract: USDC_CONTRACT_ADDRESS };
-    const message = {
-      from: this.account,
-      to: this.shopAddress,
-      value: item.priceUnits.toString(),
-      validAfter,
-      validBefore,
-      nonce: ethers.utils.keccak256(ethers.utils.defaultAbiCoder.encode(['uint256', 'bytes32'], [itemId, salt])),
-    };
-    let signature;
     try {
-      signature = await this.signer._signTypedData(domain, RECEIVE_WITH_AUTHORIZATION_TYPES, message);
+      const allowance = await this.usdcContract.allowance(this.account, this.shopAddress);
+      if (allowance.lt(item.priceUnits)) {
+        const approveTx = await this.usdcContract.approve(this.shopAddress, item.priceUnits);
+        await approveTx.wait();
+      }
+      const gasLimit = await this._gasLimit(() => this.shopContract.estimateGas.buyItem(itemId));
+      const tx = await this.shopContract.buyItem(itemId, { gasLimit });
+      await tx.wait();
+      return { success: true, txHash: tx.hash, item };
     } catch (err) {
-      throw web3Error(isUserRejection(err) ? 'rejected' : 'failed', err?.message || 'Signing failed', err);
-    }
-
-    // 2. Relayer mengirim transaksinya
-    let res, body = {};
-    try {
-      res = await fetch(RELAY_PURCHASE_URL, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ itemId, buyer: this.account, validAfter, validBefore, salt, signature }),
-      });
-      body = await res.json().catch(() => ({}));
-    } catch (err) {
-      throw web3Error('relayer', 'Could not reach the purchase relayer', err);
-    }
-    if (!res.ok || !body.txHash) {
-      throw web3Error(RELAY_ERROR_REASON[body.error] || 'relayer', `Relayer: ${body.error || res.status}`);
-    }
-
-    // 3. Tunggu transaksi masuk blok
-    try {
-      const receipt = await reader.waitForTransaction(body.txHash, 1, 120_000);
-      if (!receipt || receipt.status !== 1) throw new Error(`Purchase transaction ${body.txHash} failed`);
-      return { success: true, txHash: body.txHash, item };
-    } catch (err) {
-      throw web3Error('failed', err?.message || 'Transaction failed', err);
+      const reason = isUserRejection(err) ? 'rejected' : isOutOfGasFunds(err) ? 'gas' : 'failed';
+      throw web3Error(reason, err?.message || 'Transaction failed', err);
     }
   }
 
@@ -414,6 +353,17 @@ class Web3Manager {
     } catch (err) {
       console.warn('[web3] could not check the shop contract:', err);
       return true; // RPC bermasalah: biarkan transaksi yang menentukan
+    }
+  }
+
+  /** Perkiraan gas + 20%; kalau estimasi gagal (sebagian wallet HP), pakai 150k seperti sebelumnya. */
+  async _gasLimit(estimate) {
+    try {
+      const g = await estimate();
+      return g.mul(120).div(100);
+    } catch (err) {
+      console.warn('[web3] gas estimate failed, using 150000:', err);
+      return 150000;
     }
   }
 

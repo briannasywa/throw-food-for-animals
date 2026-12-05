@@ -16,6 +16,11 @@ Format (newest on top):
 
 Use only the sections you need: `Added`, `Changed`, `Fixed`, `Removed`. Bump the version in `package.json` to match the top entry.
 
+## 0.18.1 — 2026-12-05
+### Changed
+- USDC Shop: back to paying for gas with a little Base Sepolia ETH (approve, then buy). The shop opens once its contract is live.
+- The shop's ETH faucet link now works without any mainnet balance.
+
 ## 0.18.0 — 2026-12-02
 ### Changed
 - USDC Shop: pay with USDC only. You sign once in your wallet and need no ETH for gas. The shop opens once its contract is live.
