@@ -1277,6 +1277,8 @@ const onboarding = (() => {
   };
 })();
 
+var throwPanelBackAt = 0; // panel lempar muncul lagi setelah waktu ini (ms)
+
 // Tick loop for distance, wind, zone info & stamina
 let staminaFullSince = 0;
 setInterval(() => {
@@ -1301,8 +1303,11 @@ setInterval(() => {
   // selama makanan terbang: pita sinematik disembunyikan supaya HUD jarak terlihat
   document.querySelector('.zt-root').classList.toggle('is-throwing', cineMode === 'throw' && world.isThrowing);
 
-  // Panel lempar hanya muncul di mode lempar (dan selama lemparan berjalan)
-  const onPad = cineMode === 'throw' || world.isThrowing;
+  // Panel lempar (meter, Throw, Food Bag, slider) hanya muncul di mode lempar dan disembunyikan selama lemparan
+  // supaya animasinya tidak tertutup; muncul lagi ±0,7 dtk setelah selesai, saat kamera kembali ke posisi lempar.
+  if (world.isThrowing) throwPanelBackAt = performance.now() + 700;
+  const onPad = cineMode === 'throw' && !world.isThrowing && performance.now() >= throwPanelBackAt;
+  document.querySelector('.zt-root').classList.toggle('is-throw-busy', cineMode === 'throw' && !onPad);
   throwPanel.classList.toggle('hidden', !onPad);
   onboarding.tick(onPad);
 

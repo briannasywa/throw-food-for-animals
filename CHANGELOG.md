@@ -16,6 +16,12 @@ Format (newest on top):
 
 Use only the sections you need: `Added`, `Changed`, `Fixed`, `Removed`. Bump the version in `package.json` to match the top entry.
 
+## 0.15.0 — 2026-12-05
+### Changed
+- Short throws (up to 85 m, Lobby and Farm) now look like real throws: the food leaves the Zookeeper's hand and flies in a high arc while the camera stays behind you.
+- Long throws also start from the Zookeeper's hand, then follow the food with the fast camera as before.
+- The throw panel and Food Bag hide while the food is in the air and come back when the camera returns.
+
 ## 0.14.0 — 2026-12-05
 ### Added
 - Throw Power slider in throw mode: pick any Power from 1 up to your current Power to land food in a zone you skipped. Marks on the slider show where each zone starts, zone buttons snap the slider so a GOOD throw lands in that zone, and Max goes back to full Power. The landing estimate follows the slider, your choice is remembered, and your real Power never goes down. On phones, tap Throw Power to open it.

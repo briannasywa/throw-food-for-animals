@@ -527,3 +527,6 @@ html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
 .zt-root.is-touch .zt-power:not(.is-open) .zt-power__track, .zt-root.is-touch .zt-power:not(.is-open) .zt-power__snaps { display: none; }
 .zt-power, .zt-power__snaps { min-width: 0; max-width: 100%; }
 .zt-root.is-touch .zt-power { order: 3; }
+
+/* Mode lempar: panel lempar & Food Bag disembunyikan selama makanan terbang / hewan makan */
+.zt-root.is-throw-busy .zt-throw, .zt-root.is-throw-busy .zt-foodbag { display: none !important; }

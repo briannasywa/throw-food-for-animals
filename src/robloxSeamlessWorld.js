@@ -15,6 +15,7 @@ export const LAYOUT = {
   courtyard: { x0: -55, x1: 55, z0: -95, z1: -5 },             // lantai courtyard (dulu 84 × 65)
   walk: { x: 53, zBack: -93, zFront: -5, throwX: 11 },          // batas jalan pemain
   treeRing: 12,                                                // ruang cincin pohon di luar pagar (m)
+  nearThrow: 85,                                               // ≤ 85 m (Lobby & Farm) = lemparan dekat: kamera tetap di belakang pemain
   gym: [-32, -28], shop: [32, -28], penGateZ: -45, start: [0, -14],
 };
 
@@ -561,10 +562,18 @@ export class RobloxSeamlessWorld {
     this.foodItem = foodItem;
     this.onFinishCallback = onFinish;
 
-    // Immersion flight speed scaling:
-    // Close zones (0-1000m) take ~2.0s, far zones (up to 30,000m+) smoothly scale up to 4.5s
-    const distFactor = Math.min(1, Math.max(0, (distance - 25) / 1250));
-    this.flightDuration = 2.0 + distFactor * 2.5;
+    // Dua jenis lemparan (lihat updateFlight):
+    //  - dekat (≤ LAYOUT.nearThrow): kamera tetap over-the-shoulder, parabola jelas, tanpa efek kecepatan
+    //  - jauh: FPV lalu chase cam dengan efek kecepatan; durasi 2–4,5 dtk ikut jarak
+    this.throwKind = distance <= LAYOUT.nearThrow ? 'near' : 'far';
+    if (this.throwKind === 'near') {
+      this.flightDuration = 0.9 + distance / 110;          // 1 m ≈ 0,9 dtk, 85 m ≈ 1,7 dtk
+    } else {
+      const distFactor = Math.min(1, Math.max(0, (distance - 25) / 1250));
+      this.flightDuration = 2.0 + distFactor * 2.5;
+    }
+    // makanan keluar dari tangan kanan Zookeeper (di atas bahu, sedikit ke depan)
+    this.throwStart = new THREE.Vector3(0.7, 3.0, LAYOUT.throwZone.spotZ + 0.6);
 
     // Tampilkan model voxel makanan ini; kotak berwarna hanya untuk makanan tanpa model
     const model = foodItem?.id && (this.foodModels[foodItem.id] ??= buildFood(foodItem.id));
@@ -593,6 +602,56 @@ export class RobloxSeamlessWorld {
     if (this.attractAnimalMesh) {
       this.scene.remove(this.attractAnimalMesh);
       this.attractAnimalMesh = null;
+    }
+  }
+
+  /**
+   * Makanan terbang dari tangan Zookeeper ke titik mendarat (dipanggil tiap frame selama stage 'flight').
+   * Dekat: parabola jelas (puncak ±35% jarak, min 4 m), kamera tetap di belakang pemain dan hanya menoleh ke makanan.
+   * Jauh: lengkung tinggi + FPV lalu chase cam, FOV melebar & garis angin (tickSpeedFx).
+   */
+  updateFlight(dt) {
+    this.throwProgress += dt / this.flightDuration;
+    const p = Math.min(1, this.throwProgress);
+    this.currentDistance = Math.floor(this.maxDistance * p);
+    const s = this.throwStart, e = this.landingPos;
+    const span = e.z - s.z;
+
+    if (this.throwKind === 'near') {
+      const arcH = Math.max(4, span * 0.35);
+      const y = s.y + (e.y - s.y) * p + 4 * arcH * p * (1 - p);   // parabola: puncak di tengah
+      this.foodGroup.position.set(s.x + (e.x - s.x) * p, y, s.z + span * p);
+      this.foodGroup.rotation.x += dt * 10;
+      this.foodGroup.rotation.y += dt * 7;
+      // kamera tetap over-the-shoulder; pandangan sedikit mengikuti makanan
+      if (this.areaCam) {
+        this.camera.position.lerp(this.areaCam.pos, dt * 3);
+        const look = this.areaCam.look.clone().lerp(this.foodGroup.position, 0.45);
+        this.areaLook.lerp(look, dt * 5);
+        this.camera.lookAt(this.areaLook);
+      }
+      return;
+    }
+
+    // Jauh: mulai dari tangan, menyatu ke tengah lintasan dalam 15% pertama
+    const currZ = s.z + span * p;
+    const arcH = Math.max(6, Math.min(45, span * 0.3));
+    const arcY = s.y + (e.y - s.y) * p + Math.sin(p * Math.PI) * arcH;
+    const x = s.x * Math.max(0, 1 - p / 0.15);
+    this.tickSpeedFx(dt, span / this.flightDuration, this.throwProgress, currZ, arcY);
+    this.foodGroup.position.set(x, arcY, currZ);
+    this.foodGroup.rotation.x += dt * 8;
+    this.foodGroup.rotation.y += dt * 6;
+
+    // FPV (dari kepala pemain) lalu chase cam
+    if (p < 0.35) {
+      const fpPos = new THREE.Vector3(0, 4.2, LAYOUT.throwZone.spotZ + 0.8);
+      this.camera.position.lerp(fpPos, dt * 12);
+      this.camera.lookAt(0, arcY + 2, currZ + 25);
+    } else {
+      const chaseCam = new THREE.Vector3(0, arcY + 12, currZ - 18);
+      this.camera.position.lerp(chaseCam, dt * 7);
+      this.camera.lookAt(0, arcY, currZ + 15);
     }
   }
 
@@ -974,32 +1033,7 @@ export class RobloxSeamlessWorld {
     // THROWING LOGIC
     if (this.isThrowing) {
       if (this.throwStage === 'flight') {
-        // Slow immersive flight speed for far zones
-        this.throwProgress += dt / this.flightDuration;
-        this.currentDistance = Math.floor(this.maxDistance * Math.min(1, this.throwProgress));
-
-        const targetZ = this.landingPos.z;
-        const z0 = LAYOUT.throwZone.spotZ;
-        const currZ = z0 + (targetZ - z0) * this.throwProgress;
-        // tinggi lengkung ikut jarak (lemparan pendek tidak melambung setinggi lemparan jauh)
-        const arcH = Math.max(6, Math.min(45, (targetZ - z0) * 0.3));
-        const arcY = 2 + Math.sin(Math.min(1, this.throwProgress) * Math.PI) * arcH;
-        this.tickSpeedFx(dt, (targetZ - z0) / this.flightDuration, this.throwProgress, currZ, arcY);
-
-        this.foodGroup.position.set(0, arcY, currZ);
-        this.foodGroup.rotation.x += dt * 8;
-        this.foodGroup.rotation.y += dt * 6;
-
-        // FPV & Dynamic Chase Camera
-        if (this.throwProgress < 0.35) {
-          const fpPos = new THREE.Vector3(0, 4.2, 10.8);
-          this.camera.position.lerp(fpPos, dt * 12);
-          this.camera.lookAt(0, arcY + 2, currZ + 25);
-        } else {
-          const chaseCam = new THREE.Vector3(0, arcY + 12, currZ - 18);
-          this.camera.position.lerp(chaseCam, dt * 7);
-          this.camera.lookAt(0, arcY, currZ + 15);
-        }
+        this.updateFlight(dt);
 
         // When food lands on ground -> Stage Attract
         if (this.throwProgress >= 1) {
