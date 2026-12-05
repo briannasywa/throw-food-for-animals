@@ -255,15 +255,21 @@ class CloudSave {
   async getLeaderboard(board = 'catches', limit = 20) {
     if (TEST_AUTH) return null;
     const client = await this._getClient();
-    if (!client || !this.leaderboardAvailable) return null;
-    const { data, error } = await client.rpc('get_leaderboard', { p_board: board, p_limit: limit });
+    const trophies = board === 'trophies';
+    if (!client || !(trophies ? this.trophyBoardAvailable : this.leaderboardAvailable)) return null;
+    // Trofi battle (sejak 0.22.0) ada di tabel sendiri: get_battle_leaderboard (SQL *_battles.sql)
+    const { data, error } = trophies
+      ? await client.rpc('get_battle_leaderboard', { p_limit: limit })
+      : await client.rpc('get_leaderboard', { p_board: board, p_limit: limit });
     if (error) {
-      if (this._rpcMissing(error)) this.leaderboardAvailable = false;
-      else console.warn('[cloud] get_leaderboard failed', error);
+      if (!this._rpcMissing(error)) console.warn('[cloud] get_leaderboard failed', error);
+      else if (trophies) this.trophyBoardAvailable = false;
+      else this.leaderboardAvailable = false;
       return null;
     }
     return data || [];
   }
+  trophyBoardAvailable = true;
 
   // ---------- Laporan error (tabel client_errors, hanya insert) ----------
   /** Kirim satu laporan error. Gagal diam-diam (tabel belum dibuat / offline). */

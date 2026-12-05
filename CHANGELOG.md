@@ -16,6 +16,15 @@ Format (newest on top):
 
 Use only the sections you need: `Added`, `Changed`, `Fixed`, `Removed`. Bump the version in `package.json` to match the top entry.
 
+## 0.22.0 — 2026-12-05
+### Added
+- Battle Arena (Battle button, V, or Menu → Battle): pick up to 3 animals from your Pen and fight another player's team. The server finds an opponent with a similar trophy count and the fight plays out by itself.
+- Elements and roles: Water beats Fire, Fire beats Ice, Ice beats Nature, Nature beats Toxic, Toxic beats Water (×1.5 damage). Galaxy animals are Cosmic and neutral. Each species is a Tank, Striker, Swift or Balanced fighter, and mutations make animals stronger.
+- Wins give trophies and 3 minutes of your Pen's income; losses cost a few trophies. You have 10 battles a day, refilled at midnight.
+- Your team also defends: other players fight it when they look for an opponent. Defending never costs you trophies.
+- Trophies board in Records.
+- Champions: an animal that wins 10 battles becomes a Champion. Sign in with your wallet to mint it as a Zoo Toss Champion NFT on Base Sepolia (you pay the gas).
+
 ## 0.21.0 — 2026-12-05
 ### Changed
 - Your zoo now lives on the game server. Every throw, catch, Mystery Egg, purchase and sale is decided there, so saves can no longer be edited to cheat and the leaderboard is fair for everyone.

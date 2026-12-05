@@ -5,12 +5,14 @@
 //   SUPABASE_SECRET_KEY / SUPABASE_SERVICE_ROLE_KEY kunci server (melewati RLS; JANGAN pernah di VITE_)
 //   SUPABASE_JWT_SECRET                            kunci HMAC tiket pemindahan progres (cadangan: kunci server)
 //   BASE_SEPOLIA_RPC_URL                           opsional, default https://sepolia.base.org
+//   NFT_SIGNER_KEY                                 private key penanda tangan voucher NFT Champion (alamatnya =
+//                                                  `signer` di kontrak ZooTossChampions). Kosong = mint NFT mati.
 // Uji lokal tanpa Supabase (tidak berlaku di Vercel): GAME_STORE=memory GAME_TEST_AUTH=1.
 
 import { createClient } from '@supabase/supabase-js';
 import { createGameServer, memoryStore } from '../server/gameServer.js';
 import { chainReader } from '../server/chain.js';
-import { BASE_SEPOLIA_CONFIG } from '../src/web3Config.js';
+import { BASE_SEPOLIA_CONFIG, BASE_SEPOLIA_CHAIN_ID, NFT_CONTRACT_ADDRESS } from '../src/web3Config.js';
 
 const ON_VERCEL = Boolean(process.env.VERCEL);
 const URL = process.env.SUPABASE_URL || process.env.VITE_PUBLIC_SUPABASE_URL || '';
@@ -52,10 +54,28 @@ function supabaseStore(admin) {
       const { error } = await admin.from('leaderboard').upsert({ user_id: uid, ...row, updated_at: new Date().toISOString() });
       if (error) throw error;
     },
+    // Tim pertahanan battle (tabel battle_teams, SQL 20261207090000_battles.sql)
+    async findTeams(uid, { min, max, limit }) {
+      const { data, error } = await admin.from('battle_teams').select('user_id, name, trophies, team')
+        .gte('trophies', min).lte('trophies', max).neq('user_id', uid)
+        .order('updated_at', { ascending: false }).limit(limit);
+      if (error) throw error;
+      return data || [];
+    },
+    async upsertTeam(uid, row) {
+      const { error } = await admin.from('battle_teams').upsert({ user_id: uid, ...row, updated_at: new Date().toISOString() });
+      if (error) throw error;
+    },
   };
 }
 
 const chain = () => chainReader({ rpcUrl: process.env.BASE_SEPOLIA_RPC_URL || BASE_SEPOLIA_CONFIG.rpcUrls[0] });
+/** Penanda tangan voucher NFT: hanya kalau kontrak sudah diisi di web3Config dan kuncinya valid. */
+function nftConfig() {
+  const key = (process.env.NFT_SIGNER_KEY || '').trim();
+  if (!NFT_CONTRACT_ADDRESS || !/^(0x)?[0-9a-fA-F]{64}$/.test(key)) return null;
+  return { privateKey: key, contract: NFT_CONTRACT_ADDRESS, chainId: BASE_SEPOLIA_CHAIN_ID };
+}
 
 let server = null;
 function getServer() {
@@ -71,6 +91,7 @@ function getServer() {
         return p?.sub ? { id: p.sub, loadWeb3Address: async () => (p.test_web3 ? String(p.test_web3).toLowerCase() : null) } : null;
       },
       chain: process.env.GAME_TEST_CHAIN === '1' ? chain() : null,
+      nft: process.env.GAME_TEST_CHAIN === '1' ? nftConfig() : null,
       secret: process.env.GAME_TICKET_SECRET || 'local-dev-secret',
     });
     return server;
@@ -95,6 +116,7 @@ function getServer() {
       };
     },
     chain: chain(),
+    nft: nftConfig(),
     secret: SECRET,
   });
   return server;

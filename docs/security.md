@@ -83,5 +83,12 @@ Every visitor gets a guest account, so a bot could create many. `src/captcha.js`
 - **Timing bots:** the needle position is the player's input. A script can always send a perfect MAX throw (×2 distance). The server limits how fast throws come, but it cannot tell a skilled player from a bot. Watch the leaderboard; ban with `delete from public.leaderboard where user_id = …` and reset the save if needed.
 - **Many guest accounts:** limited by Supabase's per-IP sign-in rate limits, and by CAPTCHA once it is turned on.
 - **Per-instance rate limit:** the 40-per-10-s limit lives in memory per Vercel instance. Throw speed and chain reads are enforced through the save, so they hold everywhere.
+- **Battles** (0.22.0):
+  - The server picks the opponent and runs the fight.
+  - Defenders' trophies never change.
+  - The daily battle limit lives in the save.
+  - Champion NFTs need a server-signed voucher, issued only to the account's own Web3 wallet.
+
+  Details in [battle.md](battle.md). `NFT_SIGNER_KEY` is a key that only signs vouchers; if it leaks, rotate it with `setSigner`.
 - **Easy mode** (`?mode=easy`, dev only) is local, saved in the browser, and has no leaderboard.
 - **Dependencies:** `npm audit --omit=dev` reports only low-severity `elliptic` advisories, through ethers v5 in the browser. MetaMask signs every transaction, so the game never signs with `elliptic`. `ws` is pinned to a fixed version (`overrides` in `package.json`), and the server no longer loads ethers. Moving the browser to ethers v6 would clear the rest.

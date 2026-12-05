@@ -37,6 +37,16 @@ export const LEGACY_SHOP_ADDRESSES = [
 // Saat v2 live: SHOP_CONTRACT_ADDRESS = alamat v2, dan tambahkan '0xC534030255AD3EB0b57f4c3A8894721248b7dd89' di sini.
 export const PREVIOUS_SHOP_ADDRESSES = [];
 
+// NFT Champion (sejak 0.22.0): kontrak ZooTossChampions di Base Sepolia (repo contracts, script/DeployChampions.s.sol).
+// Kosong = tombol Mint NFT disembunyikan & server menolak voucher. Setelah deploy: isi alamatnya di sini, dan set env
+// Vercel NFT_SIGNER_KEY = private key alamat `signer` kontrak (bukan wallet owner/deployer).
+export const NFT_CONTRACT_ADDRESS = '';
+export const NFT_ABI = [
+  'function mint((address to, bytes32 animalKey, string animalId, string name, string rarity, string mutation, uint32 wins, uint64 deadline) c, bytes signature) external returns (uint256)',
+  'function tokenOfAnimal(bytes32) external view returns (uint256)',
+  'event ChampionMinted(uint256 indexed tokenId, address indexed to, bytes32 indexed animalKey, string animalId, string mutation, uint32 wins)',
+];
+
 // Label harga sebelum wallet terhubung. Harga yang dipakai saat membeli selalu dibaca dari kontrak (items(id)),
 // jadi tetap benar kalau owner mengubahnya lewat setItemPrice.
 export const SHOP_ITEM_DEFAULT_PRICES = { 1: '0.10', 2: '0.50' };

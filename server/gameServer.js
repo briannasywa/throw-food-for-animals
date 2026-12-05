@@ -14,18 +14,23 @@
 //   verifyUser (token) → { id, web3Address?, loadWeb3Address?() } | null   (alamat wallet dari identitas Web3 akun)
 //   chain      { inventory(shopAddress, wallet) → { powerUnits, baitUnits, powerPerBuy } }  (opsional)
 //   secret     kunci HMAC untuk tiket pemindahan progres guest → akun wallet
+//   nft        { privateKey, contract, chainId } penanda tangan voucher NFT Champion (opsional; tanpa ini mint mati)
+// Battle (sejak 0.22.0): tim pertahanan pemain disimpan di store (battle_teams) lewat findTeams / upsertTeam.
 
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { GameState, isFreshSave, saveSummary } from '../src/gameState.js';
-import { runAction, sanitizeSaveData, ActionError, ACTION_NAMES, SERVER_AUTH_VERSION } from '../src/gameActions.js';
+import { runAction, sanitizeSaveData, ActionError, ACTION_NAMES, SERVER_AUTH_VERSION, autoTeam } from '../src/gameActions.js';
 import { SHOP_CONTRACT_ADDRESS, PREVIOUS_SHOP_ADDRESSES } from '../src/web3Config.js';
+import { CHAMPION_WINS, TEAM_SIZE, teamSnapshot } from '../src/battleRules.js';
+import { animalKey, signChampion } from './nft.js';
 
 export const MODE = 'hard'; // mode online; Easy hanya untuk uji lokal (tanpa server)
 const MAX_BODY = 8 * 1024;
 const RATE = { windowMs: 10_000, max: 40 }; // per pemain per instance
 const TICKET_TTL_MS = 10 * 60 * 1000;
 const WEB3_SYNC_MIN_MS = 4000;
-const SERVER_ACTIONS = ['web3Sync', 'transferPrepare', 'transferClaim'];
+const SERVER_ACTIONS = ['web3Sync', 'transferPrepare', 'transferClaim', 'nftVoucher', 'nftSync'];
+const VOUCHER_TTL_S = 3600;
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), {
   status,
@@ -52,7 +57,7 @@ function validTimeZone(tz) {
   try { new Intl.DateTimeFormat('en-US', { timeZone: tz }); return tz; } catch { return null; }
 }
 
-export function createGameServer({ store, verifyUser, chain = null, secret, now = () => Date.now(), rng = Math.random, log = console }) {
+export function createGameServer({ store, verifyUser, chain = null, secret, nft = null, now = () => Date.now(), rng = Math.random, log = console }) {
   const hits = new Map();
   const rateLimited = (uid) => {
     const t = now();
@@ -109,11 +114,13 @@ export function createGameServer({ store, verifyUser, chain = null, secret, now 
     return store.save(uid, MODE, data, version);
   }
 
+  const displayName = (uid, state) => state.nickname || `Player-${uid.replace(/-/g, '').slice(0, 4).toUpperCase()}`;
+
   async function updateLeaderboard(uid, state) {
     if (!store.upsertLeaderboard) return;
     try {
       await store.upsertLeaderboard(uid, {
-        name: state.nickname || `Player-${uid.replace(/-/g, '').slice(0, 4).toUpperCase()}`,
+        name: displayName(uid, state),
         catches: state.totalCatches,
         best_distance: Math.min(5000, state.bestDistance),
         rebirths: state.rebirthCount,
@@ -133,6 +140,103 @@ export function createGameServer({ store, verifyUser, chain = null, secret, now 
       if (res === 'ok') return { state: loaded.state, result, loaded };
     }
     throw new ActionError('busy');
+  }
+
+  // ---------- battle ----------
+  // Id lawan di save pemain disamarkan (HMAC), supaya state yang dikirim ke browser tidak berisi user id orang lain.
+  const opponentId = (userId) => createHmac('sha256', secret).update(`opp:${userId}`).digest('base64url').slice(0, 16);
+
+  /** Simpan tim pertahanan (dibaca saat pemain lain mencari lawan). */
+  async function saveTeam(uid, state) {
+    if (!store.upsertTeam) return;
+    const byUid = (u) => state.inventory.find(a => a.uid === u);
+    const uids = (state.battle.team || []).filter(byUid).slice(0, TEAM_SIZE);
+    const animals = (uids.length ? uids : autoTeam(state)).map(byUid).filter(Boolean);
+    if (!animals.length) return;
+    try {
+      await store.upsertTeam(uid, { name: displayName(uid, state), trophies: state.battle.trophies, team: teamSnapshot(animals) });
+    } catch (err) {
+      log.warn?.('[game] battle team not saved', err?.message || err);
+    }
+  }
+
+  /** Lawan pemain dengan trofi mirip (rentang melebar kalau kosong), bukan diri sendiri / lawan barusan. */
+  async function pickOpponent(uid, state) {
+    if (!store.findTeams) return null;
+    const t = state.battle.trophies || 0;
+    const recent = new Set(state.battle.recent || []);
+    try {
+      for (const range of [150, 400, 1200]) {
+        const rows = (await store.findTeams(uid, { min: Math.max(0, t - range), max: t + range, limit: 30 }))
+          .filter(r => r.user_id !== uid && !recent.has(opponentId(r.user_id)) && Array.isArray(r.team) && r.team.length);
+        if (rows.length) {
+          const r = rows[Math.floor(rng() * rows.length)];
+          return { id: opponentId(r.user_id), name: r.name, trophies: r.trophies, team: r.team };
+        }
+      }
+    } catch (err) {
+      log.warn?.('[game] opponent search failed', err?.message || err);
+    }
+    return null; // runAction memakai tim liar
+  }
+
+  async function battle(uid, params, ctx) {
+    const opponent = await pickOpponent(uid, (await loadState(uid)).state);
+    const out = await withState(uid, (s) => runAction(s, 'battle', params, { ...ctx, now: now(), opponent }));
+    await saveTeam(uid, out.state);
+    return out;
+  }
+
+  // ---------- NFT Champion ----------
+  async function walletOf(user) {
+    const wallet = user.web3Address ?? (await user.loadWeb3Address?.()) ?? null;
+    if (!wallet) throw new ActionError('wallet_required');
+    return wallet;
+  }
+  const isUid = (v) => typeof v === 'number' && Number.isFinite(v);
+
+  async function mintedToken(userId, uid) {
+    try {
+      return await chain.tokenOfAnimal(nft.contract, animalKey(userId, uid));
+    } catch (err) {
+      log.warn?.('[game] NFT read failed', err?.message || err);
+      throw new ActionError('unavailable');
+    }
+  }
+
+  /** Voucher mint untuk hewan Champion milik pemain ini, ditujukan ke wallet akunnya. */
+  async function nftVoucher(user, params) {
+    if (!nft?.contract || !nft?.privateKey || !chain) throw new ActionError('unavailable');
+    if (!isUid(params.uid)) throw new ActionError('bad_params');
+    const wallet = await walletOf(user);
+    const { state } = await loadState(user.id);
+    const animal = [...state.inventory, ...state.storage].find(a => a.uid === params.uid);
+    if (!animal) throw new ActionError('not_found');
+    const wins = state.animalWins[params.uid] || 0;
+    if (wins < CHAMPION_WINS) throw new ActionError('not_champion');
+    if (state.nftTokens[params.uid]) throw new ActionError('already_minted');
+    if ((await mintedToken(user.id, params.uid)) > 0) {
+      await nftSync(user, params);
+      throw new ActionError('already_minted');
+    }
+    const voucher = {
+      to: wallet, animalKey: animalKey(user.id, params.uid), animalId: animal.id, name: animal.name,
+      rarity: animal.rarity, mutation: animal.mutation || 'Normal', wins, deadline: Math.floor(now() / 1000) + VOUCHER_TTL_S,
+    };
+    const signature = signChampion(voucher, nft);
+    return { state, result: { voucher, signature, contract: nft.contract, chainId: nft.chainId } };
+  }
+
+  /** Setelah mint: catat token id dari kontrak (bukan dari browser). */
+  async function nftSync(user, params) {
+    if (!nft?.contract || !chain) throw new ActionError('unavailable');
+    if (!isUid(params.uid)) throw new ActionError('bad_params');
+    const tokenId = await mintedToken(user.id, params.uid);
+    if (!tokenId) return { state: (await loadState(user.id)).state, result: { tokenId: 0 } };
+    return withState(user.id, (s) => {
+      if ([...s.inventory, ...s.storage].some(a => a.uid === params.uid)) s.nftTokens[params.uid] = tokenId;
+      return { tokenId };
+    });
   }
 
   // ---------- aksi khusus server ----------
@@ -188,7 +292,7 @@ export function createGameServer({ store, verifyUser, chain = null, secret, now 
 
   // ---------- HTTP ----------
   async function handle(request) {
-    if (request.method === 'GET') return json({ ok: true, mode: MODE, actions: [...ACTION_NAMES, ...SERVER_ACTIONS] });
+    if (request.method === 'GET') return json({ ok: true, mode: MODE, actions: [...new Set([...ACTION_NAMES, ...SERVER_ACTIONS])] });
     if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
 
     const auth = request.headers.get('authorization') || '';
@@ -221,6 +325,9 @@ export function createGameServer({ store, verifyUser, chain = null, secret, now 
       if (action === 'web3Sync') out = await web3Sync(user.id, user);
       else if (action === 'transferPrepare') out = { state: (await loadState(user.id)).state, result: { ticket: makeTicket(user.id) } };
       else if (action === 'transferClaim') out = await transferClaim(user.id, params);
+      else if (action === 'battle') out = await battle(user.id, params, ctx);
+      else if (action === 'nftVoucher') out = await nftVoucher(user, params);
+      else if (action === 'nftSync') out = await nftSync(user, params);
       else {
         out = await withState(user.id, (s) => {
           ctx.now = now();
@@ -234,6 +341,8 @@ export function createGameServer({ store, verifyUser, chain = null, secret, now 
         || (caughtNow && out.state.totalCatches % 10 === 0)) {
         await updateLeaderboard(user.id, out.state);
       }
+      // Tim pertahanan: saat dimuat (tim otomatis untuk pemain yang belum pernah battle), ganti tim, ganti nama
+      if (['sync', 'battleSetTeam', 'setName'].includes(action)) await saveTeam(user.id, out.state);
       return json({ state: out.state.toSaveData(), result: out.result || {}, serverTime: now() });
     } catch (err) {
       if (err instanceof ActionError) {
@@ -272,5 +381,12 @@ export function memoryStore() {
       return 'ok';
     },
     async upsertLeaderboard(uid, row) { leaderboard.set(uid, { ...row }); },
+    teams: new Map(),
+    async findTeams(uid, { min, max, limit }) {
+      return [...this.teams.entries()]
+        .filter(([id, t]) => id !== uid && t.trophies >= min && t.trophies <= max)
+        .slice(0, limit).map(([id, t]) => ({ user_id: id, ...structuredClone(t) }));
+    },
+    async upsertTeam(uid, row) { this.teams.set(uid, structuredClone(row)); },
   };
 }

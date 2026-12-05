@@ -9,6 +9,7 @@
 export const SELECTORS = {
   getPlayerInventory: '0xe072bd10',
   items: '0xbfb231d2',
+  tokenOfAnimal: '0x4029f264', // ZooTossChampions.tokenOfAnimal(bytes32)
 };
 
 const ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/;
@@ -63,6 +64,15 @@ export function chainReader({ rpcUrl, fetchImpl = (...a) => fetch(...a), timeout
       const power = word(inv, 0), baits = word(inv, 1), perBuy = word(item, 2);
       if (power === null || baits === null) throw new Error('unexpected getPlayerInventory result');
       return { powerUnits: toNum(power), baitUnits: toNum(baits), powerPerBuy: (perBuy !== null && toNum(perBuy)) || 100 };
+    },
+
+    /** Token NFT Champion untuk animalKey ini (0 = belum di-mint). */
+    async tokenOfAnimal(contract, key) {
+      if (!ADDRESS_RE.test(contract) || !/^0x[0-9a-fA-F]{64}$/.test(key)) throw new Error('bad argument');
+      const out = await rpc('eth_call', [{ to: contract, data: SELECTORS.tokenOfAnimal + key.slice(2).toLowerCase() }, 'latest']);
+      const id = word(out, 0);
+      if (id === null) throw new Error('unexpected tokenOfAnimal result');
+      return toNum(id);
     },
   };
 }

@@ -6,14 +6,15 @@ import { GameState, formatNum, foodCost, saveKeyOf, ACHIEVEMENT_BONUS, ACHIEVEME
 import { D, MODE, PRESETS } from './difficulty.js';
 import { cloud, SERVER_GAME } from './cloudSave.js';
 import { createGameClient, HEARTBEAT_MS } from './gameClient.js';
-import { PAYOUT_SECONDS, NICK_RE } from './gameActions.js';
+import { PAYOUT_SECONDS, NICK_RE, battleEnergy, autoTeam } from './gameActions.js';
+import { ELEMENTS, ROLES, TEAM_SIZE, ENERGY_PER_DAY, CHAMPION_WINS, fighterOf, fighterScore } from './battleRules.js';
 import { RARITY_ORDER, LEGENDARY_BAIT, meterMultiplier, zoneOfDistance, zoneOfAnimal } from './gameRules.js';
 import { FOOD_TIERS, ZONES, MUTATION_DATA, foodZoneOf, foodsOfZone, foodRarityLabel } from './gameData.js';
 import { RobloxSeamlessWorld, LAYOUT } from './robloxSeamlessWorld.js';
 import { sfx } from './audio.js';
 import { getAnimalThumb } from './animalThumbs.js';
 import { web3Manager } from './web3Manager.js';
-import { SHOP_ITEM_DEFAULT_PRICES, FAUCETS, BASE_SEPOLIA_CONFIG } from './web3Config.js';
+import { SHOP_ITEM_DEFAULT_PRICES, FAUCETS, BASE_SEPOLIA_CONFIG, NFT_CONTRACT_ADDRESS } from './web3Config.js';
 import { CHANGELOG, LATEST_VERSION } from './changelog.js';
 
 // Mode online (Supabase terkonfigurasi & mode Hard): semua progres dihitung server game (api/game.js, sejak 0.21.0).
@@ -135,6 +136,7 @@ app.innerHTML = `
     <button id="btn-open-quests" class="zt-btn zt-btn--primary">Quests${hk('Q')}</button>
     <button id="btn-open-index" class="zt-btn zt-btn--accent">Index${hk('I')}</button>
     <button id="btn-open-rank" class="zt-btn zt-btn--good">Rank${hk('R')}</button>
+    <button id="btn-open-battle" class="zt-btn zt-btn--danger">Battle${hk('V')}</button>
     <button id="btn-open-changelog" class="zt-btn zt-btn--plain" title="What's new (C)">Changelog${hk('C')}</button>
     <button id="btn-toggle-camlock" class="zt-btn zt-btn--plain zt-btn--icon" aria-label="Camera lock" title="Camera lock (L)">${CAMLOCK_ICON}${hk('L')}</button>
     <button id="btn-mobile-menu" class="zt-btn zt-btn--plain zt-menu__burger" aria-label="Menu" title="Menu (Tab)">${BURGER_ICON}<span>Menu</span>${hk('Tab')}</button>
@@ -387,6 +389,7 @@ app.innerHTML = `
         <button class="zt-btn zt-btn--primary" data-mm="quests">Quests${hk('Q')}</button>
         <button class="zt-btn zt-btn--accent" data-mm="index">Index${hk('I')}</button>
         <button class="zt-btn zt-btn--good" data-mm="rank">Rank${hk('R')}</button>
+        <button class="zt-btn zt-btn--danger" data-mm="battle">Battle${hk('V')}</button>
         <button class="zt-btn zt-btn--plain" data-mm="bgm" id="mmenu-bgm">Music: On</button>
         <button class="zt-btn zt-btn--plain" data-mm="sfx" id="mmenu-sfx">SFX: On</button>
         <button class="zt-btn zt-btn--plain zt-mmenu__pc" data-mm="camlock" id="mmenu-camlock">Camera lock: Off</button>
@@ -402,6 +405,39 @@ app.innerHTML = `
 
   ${modal('plot', 'My Pen', `<div id="plot-animals-list" class="zt-grid"></div>`,
     `<div id="plot-capacity-text" class="zt-modal__sub">0 / 4 SLOTS</div>`)}
+
+  ${modal('battle', 'Battle Arena', `
+    <div class="zt-battle">
+      <div class="zt-battle__stats">
+        <div class="zt-battle__stat"><span>Trophies</span><b id="bt-trophies">0</b></div>
+        <div class="zt-battle__stat"><span>Battles today</span><b id="bt-energy">10/10</b><small id="bt-refill"></small></div>
+        <div class="zt-battle__stat"><span>Won · Lost</span><b id="bt-record">0 · 0</b></div>
+      </div>
+      <div id="bt-setup" class="zt-battle__setup">
+        <div class="zt-title zt-shop__section">Your team</div>
+        <div class="zt-row__desc">Front first. This team also defends when other players challenge you.</div>
+        <div id="bt-team" class="zt-battle__team"></div>
+        <button id="bt-fight" class="zt-btn zt-btn--danger zt-btn--lg zt-battle__fight">Find opponent &amp; fight</button>
+        <div class="zt-battle__hint">${'Water › Fire › Ice › Nature › Toxic › Water'} (×1.5 damage) · Cosmic is neutral</div>
+        <div class="zt-title zt-shop__section">Pick from your Pen</div>
+        <div id="bt-pen" class="zt-battle__pen"></div>
+        <div class="zt-title zt-shop__section">Champions</div>
+        <div id="bt-champions" class="flex flex-col gap-2"></div>
+      </div>
+      <div id="bt-arena" class="zt-arena hidden">
+        <div class="zt-arena__label"><span id="bt-opp-name" class="zt-title">Opponent</span><span id="bt-opp-trophies" class="zt-arena__tro"></span></div>
+        <div id="bt-row-1" class="zt-arena__row"></div>
+        <div class="zt-title zt-arena__vs">VS</div>
+        <div id="bt-row-0" class="zt-arena__row"></div>
+        <div class="zt-arena__label"><span class="zt-title">You</span></div>
+        <div id="bt-result" class="zt-arena__result hidden"></div>
+        <div class="zt-arena__actions">
+          <button id="bt-skip" class="zt-btn zt-btn--plain zt-btn--sm">Skip</button>
+          <button id="bt-back" class="zt-btn zt-btn--primary hidden">Back to team</button>
+        </div>
+      </div>
+    </div>
+  `)}
 
   ${modal('quests', 'Quests', `<div id="quests-list" class="flex flex-col gap-2.5"></div>`)}
 
@@ -433,6 +469,7 @@ app.innerHTML = `
         <button class="zt-seg__btn is-on" data-board="catches">Catches</button>
         <button class="zt-seg__btn" data-board="rebirths">Rebirths</button>
         <button class="zt-seg__btn" data-board="achievements">Achievements</button>
+        <button class="zt-seg__btn" data-board="trophies">Trophies</button>
       </div>
       <ol id="lb-list" class="zt-lb__list"></ol>
       <div class="zt-lb__namebar">
@@ -634,6 +671,9 @@ const ACTION_ERROR_TEXT = {
   low_power: 'POWER TOO LOW!', no_bait: 'NO LEGENDARY BAIT LEFT!', locked: 'BUY THIS FOOD FIRST', max: 'ALREADY AT THE MAXIMUM',
   not_claimable: 'NOT READY TO CLAIM YET', not_found: 'THAT ANIMAL IS NOT THERE ANYMORE',
   bad_name: 'NAME: 3–16 LETTERS, NUMBERS, SPACE _ . -', too_fast: 'TOO FAST · SLOW DOWN', rate_limited: 'TOO FAST · SLOW DOWN',
+  no_energy: 'NO BATTLES LEFT TODAY · MORE AT MIDNIGHT', no_team: 'PUT AN ANIMAL IN YOUR PEN FIRST',
+  bad_team: 'PICK YOUR TEAM FROM YOUR PEN', not_champion: 'THIS ANIMAL IS NOT A CHAMPION YET',
+  already_minted: 'THIS CHAMPION IS ALREADY AN NFT',
   busy: 'SERVER BUSY · TRY AGAIN', wallet_required: 'SIGN IN WITH YOUR WALLET (MENU → ACCOUNT) TO GET USDC ITEMS',
   unavailable: 'USDC SHOP IS NOT AVAILABLE RIGHT NOW', bad_ticket: 'COULD NOT MOVE YOUR GUEST PROGRESS (LINK EXPIRED)',
 };
@@ -933,6 +973,7 @@ function updateUI() {
   if (open('quests')) renderQuestsModal();
   if (open('index')) renderIndexModal();
   if (open('rank')) updateRankModal();
+  if (open('battle') && !btFighting) renderBattle();
 }
 
 // ---------- Food Bag ----------
@@ -1557,7 +1598,7 @@ document.querySelector('#btn-throw').onclick = () => triggerThrow();
 
 
 // Modal helpers — hanya satu panel terbuka; tutup dengan X, klik latar, atau Esc
-const MODALS = ['shop', 'plot', 'quests', 'index', 'rank', 'food', 'menu', 'changelog', 'storage'];
+const MODALS = ['shop', 'plot', 'quests', 'index', 'rank', 'food', 'menu', 'changelog', 'storage', 'battle'];
 const isShown = (sel) => { const el = document.querySelector(sel); return Boolean(el) && !el.classList.contains('hidden'); };
 // Overlay Mystery Egg, panduan MetaMask HP & "terbuka di tab lain" juga modal: input, shortcut & camera lock berhenti
 const overlayOpen = () => isShown('#gacha-overlay') || isShown('#modal-metamask-mobile') || isShown('#modal-tab-blocked') || isShown('#modal-net');
@@ -1585,6 +1626,7 @@ function openModal(id) {
 function closeModal(id, silent = false) {
   const m = document.querySelector(`#modal-${id}`);
   if (m) m.classList.add('hidden');
+  if (id === 'battle') btPlayback?.finish(); // hasil battle dipasang langsung, tidak menunggu animasi yang tak terlihat
   if (!silent) syncModalState();
 }
 const toggleModal = (id, onOpen) => {
@@ -1630,6 +1672,7 @@ const MENU_KEYS = {
   KeyQ: () => toggleModal('quests', renderQuestsModal),
   KeyI: () => toggleModal('index', () => { indexHasNew = false; updateDots(); renderIndexModal(); }),
   KeyR: () => toggleModal('rank', () => openRecords()),
+  KeyV: () => toggleModal('battle', () => openBattle()),
   KeyC: () => toggleModal('changelog', renderChangelogModal),
   Tab: () => toggleModal('menu', renderMobileMenu),
   KeyB: () => toggleModal('storage', () => { storagePickMode = false; renderStorageModal(); }),
@@ -1675,6 +1718,7 @@ window.addEventListener('keydown', (e) => {
 document.querySelector('#btn-open-quests').onclick = () => { renderQuestsModal(); openModal('quests'); };
 document.querySelector('#btn-open-index').onclick = () => { indexHasNew = false; updateDots(); renderIndexModal(); openModal('index'); };
 document.querySelector('#btn-open-rank').onclick = () => { openRecords(); openModal('rank'); };
+document.querySelector('#btn-open-battle').onclick = () => { openBattle(); openModal('battle'); };
 document.querySelector('#btn-open-changelog').onclick = () => { renderChangelogModal(); openModal('changelog'); };
 
 // ---------- Ganti difficulty (Easy = testing dev, Hard = demo) ----------
@@ -2747,11 +2791,309 @@ function updateRankModal() {
   `;
 }
 
+// ---------- Battle Arena (sejak 0.22.0) ----------
+// Aturan di src/battleRules.js. Mode online: server memilih lawan (tim pertahanan pemain lain dengan trofi mirip,
+// atau tim liar) dan menghitung seluruh pertarungan; browser hanya memutar log-nya. Hasil (trofi, cash, kemenangan
+// hewan) dipasang setelah animasi selesai (actDeferred).
+let btTeam = null;      // uid tim yang sedang disusun di modal (null = ikut state.battle.team / tim otomatis)
+let btSaveTimer = null;
+let btFighting = false;
+let btPlayback = null;  // { timer, finish } selama animasi
+const MINT_ERROR_TEXT = {
+  rejected: 'MINT CANCELLED', network: 'SWITCH YOUR WALLET TO BASE SEPOLIA',
+  gas: 'NOT ENOUGH TEST ETH FOR GAS · GET SOME FROM THE FAUCET IN THE SHOP', 'wrong-wallet': 'SWITCH METAMASK TO YOUR SIGNED-IN WALLET',
+};
+
+const penAnimal = (uid) => state.inventory.find(a => a.uid === uid);
+const elementTag = (el) => `<span class="zt-el" style="background:${ELEMENTS[el]?.color || '#64748B'}">${esc(ELEMENTS[el]?.name || el)}</span>`;
+const winsOf = (uid) => state.animalWins[uid] || 0;
+
+/** Tim di modal: pilihan pemain, tim tersimpan, atau 3 hewan Pen terkuat. */
+function currentTeam() {
+  const t = (btTeam ?? state.battle.team ?? []).filter(penAnimal).slice(0, TEAM_SIZE);
+  return t.length || btTeam !== null ? t : autoTeam(state);
+}
+
+/** Simpan tim (juga tim pertahanan) sebentar setelah pemain berhenti mengubahnya. */
+function scheduleTeamSave() {
+  clearTimeout(btSaveTimer);
+  btSaveTimer = setTimeout(() => {
+    const uids = currentTeam();
+    if (!uids.length || JSON.stringify(uids) === JSON.stringify(state.battle.team)) return;
+    play('battleSetTeam', { uids }, { quiet: true });
+  }, 1200);
+}
+
+function fighterCard(f, { id = '', extra = '', wins = null } = {}) {
+  const role = ROLES[f.role]?.name || '';
+  return `<div class="zt-fighter zt-card--${cls(f.rarity)}" ${id ? `id="${id}"` : ''}>
+    <img class="zt-fighter__img" src="${getAnimalThumb(f.id)}" alt="">
+    <div class="zt-fighter__name">${esc(f.name)}</div>
+    <div class="zt-fighter__tags">${elementTag(f.element)}${mutTag(f.mutation)}</div>
+    <div class="zt-fighter__hp"><i style="width:100%"></i></div>
+    <div class="zt-fighter__stats" title="${esc(role)}">♥${formatNum(f.maxHp)} ⚔${formatNum(f.atk)} ⚡${f.spd}</div>
+    ${wins !== null ? `<div class="zt-fighter__wins">${wins >= CHAMPION_WINS ? '<b>CHAMPION</b>' : `${wins}/${CHAMPION_WINS} wins`}</div>` : ''}
+    ${extra}
+  </div>`;
+}
+
+function openBattle() {
+  if (btFighting) return;
+  btTeam = null;
+  document.querySelector('#bt-setup').classList.remove('hidden');
+  document.querySelector('#bt-arena').classList.add('hidden');
+  renderBattle();
+}
+
+function renderBattle() {
+  const b = state.battle;
+  const energy = battleEnergy(state);
+  document.querySelector('#bt-trophies').textContent = formatNum(b.trophies);
+  document.querySelector('#bt-energy').textContent = `${energy}/${ENERGY_PER_DAY}`;
+  const ms = state.msToDailyReset();
+  document.querySelector('#bt-refill').textContent = energy < ENERGY_PER_DAY ? `refills in ${Math.floor(ms / 3600000)}h ${Math.floor((ms % 3600000) / 60000)}m` : '';
+  document.querySelector('#bt-record').textContent = `${formatNum(b.wins)} · ${formatNum(b.losses)}`;
+
+  const team = currentTeam();
+  const slots = [];
+  for (let i = 0; i < TEAM_SIZE; i++) {
+    const a = penAnimal(team[i]);
+    const f = a && fighterOf(a);
+    slots.push(f
+      ? `<button class="zt-battle__slot" data-unteam="${a.uid}" title="Remove from team"><span class="zt-battle__pos">${i + 1}</span>${fighterCard(f, { wins: winsOf(a.uid) })}</button>`
+      : `<div class="zt-battle__slot is-empty"><span class="zt-battle__pos">${i + 1}</span><span>Empty</span></div>`);
+  }
+  document.querySelector('#bt-team').innerHTML = slots.join('');
+
+  const fight = document.querySelector('#bt-fight');
+  fight.disabled = !team.length || energy <= 0;
+  fight.textContent = !team.length ? 'Catch an animal first' : energy <= 0 ? 'No battles left today' : 'Find opponent & fight';
+
+  const pen = state.inventory.map(a => ({ a, f: fighterOf(a) })).filter(x => x.f)
+    .sort((x, y) => fighterScore(y.f) - fighterScore(x.f));
+  document.querySelector('#bt-pen').innerHTML = pen.length
+    ? pen.map(({ a, f }) => `<button class="zt-battle__pick ${team.includes(a.uid) ? 'is-on' : ''}" data-team="${a.uid}">${fighterCard(f, { wins: winsOf(a.uid) })}</button>`).join('')
+    : '<div class="zt-empty">YOUR PEN IS EMPTY · CATCH ANIMALS TO BUILD A TEAM</div>';
+
+  document.querySelectorAll('#bt-team [data-unteam]').forEach(el => {
+    el.onclick = () => {
+      sfx.playPop();
+      btTeam = team.filter(u => String(u) !== el.dataset.unteam);
+      scheduleTeamSave();
+      renderBattle();
+    };
+  });
+  document.querySelectorAll('#bt-pen [data-team]').forEach(el => {
+    el.onclick = () => {
+      const uid = team.find(u => String(u) === el.dataset.team) ?? state.inventory.find(a => String(a.uid) === el.dataset.team)?.uid;
+      if (uid === undefined) return;
+      sfx.playPop();
+      if (team.includes(uid)) btTeam = team.filter(u => u !== uid);
+      else if (team.length >= TEAM_SIZE) { showNotice(`MAX ${TEAM_SIZE} ANIMALS · TAP ONE IN YOUR TEAM TO REMOVE IT`); return; }
+      else btTeam = [...team, uid];
+      scheduleTeamSave();
+      renderBattle();
+    };
+  });
+  renderChampions();
+}
+
+/** Hewan dengan kemenangan: progres ke Champion, lalu Mint NFT. */
+function renderChampions() {
+  const box = document.querySelector('#bt-champions');
+  const list = [...state.inventory, ...state.storage].filter(a => winsOf(a.uid) > 0)
+    .sort((x, y) => winsOf(y.uid) - winsOf(x.uid)).slice(0, 8);
+  if (!list.length) {
+    box.innerHTML = `<div class="zt-row__desc">Every animal that wins ${CHAMPION_WINS} battles becomes a Champion, and you can mint it as an NFT on Base Sepolia.</div>`;
+    return;
+  }
+  box.innerHTML = list.map(a => {
+    const w = winsOf(a.uid);
+    const token = state.nftTokens[a.uid];
+    const btn = token
+      ? `<a class="zt-btn zt-btn--plain zt-btn--sm" href="${EXPLORER}/token/${NFT_CONTRACT_ADDRESS}?a=${token}" target="_blank" rel="noopener noreferrer">NFT #${token}</a>`
+      : w < CHAMPION_WINS ? `<span class="zt-row__desc">${w}/${CHAMPION_WINS} wins</span>`
+      : NFT_CONTRACT_ADDRESS && ONLINE ? `<button class="zt-btn zt-btn--accent zt-btn--sm" data-mint="${a.uid}">Mint NFT</button>`
+      : '<span class="zt-row__desc">NFT minting opens soon</span>';
+    return `<div class="zt-row zt-champ">
+      <img class="zt-foodrow__thumb" src="${getAnimalThumb(a.id)}" alt="">
+      <div class="zt-row__main">
+        <div class="zt-title zt-row__title">${esc(a.name)} ${w >= CHAMPION_WINS ? '<span class="zt-champ__tag">CHAMPION</span>' : ''}</div>
+        <div class="zt-bar"><i style="width:${Math.min(100, (w / CHAMPION_WINS) * 100)}%;background:var(--zt-legendary)"></i></div>
+      </div>
+      ${btn}
+    </div>`;
+  }).join('');
+  box.querySelectorAll('[data-mint]').forEach(b => {
+    b.onclick = () => mintChampionNft(list.find(a => String(a.uid) === b.dataset.mint)?.uid, b);
+  });
+}
+
+async function startBattle() {
+  if (btFighting) return;
+  const uids = currentTeam();
+  if (!uids.length) { showNotice(ACTION_ERROR_TEXT.no_team); return; }
+  if (battleEnergy(state) <= 0) { showNotice(ACTION_ERROR_TEXT.no_energy); return; }
+  clearTimeout(btSaveTimer);
+  btFighting = true;
+  const fight = document.querySelector('#bt-fight');
+  fight.disabled = true;
+  fight.textContent = 'Finding an opponent…';
+  sfx.playPop();
+  let r;
+  try {
+    r = await client.actDeferred('battle', { uids });
+  } catch (err) {
+    btFighting = false;
+    showActionError(err);
+    renderBattle();
+    return;
+  }
+  btTeam = null;
+  playBattle(r.result, () => {
+    r.commit(); // trofi, cash & kemenangan hewan tampil setelah pertarungan selesai diputar
+    btFighting = false;
+    afterAction(r.result); // juga memperbarui angka trofi / battle hari ini di atas arena
+    showBattleResult(r.result);
+  });
+}
+
+/** Putar log pertarungan dari server: serangan satu per satu, HP berkurang, KO. */
+function playBattle(res, done) {
+  document.querySelector('#bt-setup').classList.add('hidden');
+  document.querySelector('#bt-arena').classList.remove('hidden');
+  document.querySelector('#bt-result').classList.add('hidden');
+  document.querySelector('#bt-back').classList.add('hidden');
+  document.querySelector('#bt-skip').classList.remove('hidden');
+  document.querySelector('#bt-opp-name').textContent = res.opponent.name;
+  document.querySelector('#bt-opp-trophies').textContent = res.opponent.bot ? 'wild team' : `${formatNum(res.opponent.trophies)} 🏆`;
+  const teams = [res.team, res.opponent.team];
+  teams.forEach((team, side) => {
+    document.querySelector(`#bt-row-${side}`).innerHTML = team.map((f, i) => fighterCard(f, { id: `bt-f-${side}-${i}` })).join('');
+  });
+  document.querySelector('#modal-battle .zt-modal__body')?.scrollTo({ top: 0 });
+
+  const card = ([s, i]) => document.querySelector(`#bt-f-${s}-${i}`);
+  const replay = (el, c) => { if (!el) return; el.classList.remove(c); void el.offsetWidth; el.classList.add(c); };
+  const applyHp = (e) => {
+    const t = card(e.t);
+    const f = teams[e.t[0]][e.t[1]];
+    if (!t || !f) return;
+    t.querySelector('.zt-fighter__hp i').style.width = `${(e.hp / f.maxHp) * 100}%`;
+    if (e.ko) t.classList.add('is-ko');
+  };
+  let i = 0;
+  const step = () => {
+    if (i >= res.log.length) { finish(); return; }
+    const e = res.log[i++];
+    replay(card(e.a), e.a[0] === 0 ? 'is-attack-up' : 'is-attack-down');
+    const t = card(e.t);
+    replay(t, 'is-hit');
+    applyHp(e);
+    if (t) {
+      const pop = document.createElement('span');
+      pop.className = `zt-dmg ${e.crit ? 'is-crit' : ''}`;
+      pop.textContent = `-${formatNum(e.dmg)}${e.crit ? ' CRIT' : ''}${e.eff > 1 ? ' SUPER!' : e.eff < 1 ? ' weak' : ''}`;
+      t.appendChild(pop);
+      setTimeout(() => pop.remove(), 900);
+    }
+    e.ko ? sfx.playCoins() : sfx.playPop();
+    btPlayback.timer = setTimeout(step, e.ko ? 650 : 430);
+  };
+  const finish = () => {
+    if (!btPlayback) return;
+    clearTimeout(btPlayback.timer);
+    btPlayback = null;
+    for (; i < res.log.length; i++) applyHp(res.log[i]);
+    document.querySelector('#bt-skip').classList.add('hidden');
+    done();
+  };
+  btPlayback = { timer: setTimeout(step, 600), finish };
+}
+
+function showBattleResult(res) {
+  const box = document.querySelector('#bt-result');
+  const champs = (res.champions || []).map(uid => penAnimal(uid)?.name).filter(Boolean);
+  box.className = `zt-arena__result ${res.win ? 'is-win' : 'is-lose'}`;
+  box.innerHTML = `
+    <div class="zt-title zt-outline zt-arena__headline">${res.win ? 'Victory!' : 'Defeat'}</div>
+    <div class="zt-arena__reward">${res.trophyDelta > 0 ? '+' : ''}${res.trophyDelta} 🏆 · now ${formatNum(res.trophies)}${res.cash ? ` · +$${formatNum(res.cash)}` : ''}</div>
+    ${champs.map(n => `<div class="zt-arena__champ">${esc(n.toUpperCase())} IS NOW A CHAMPION!</div>`).join('')}
+    <div class="zt-row__desc">${res.energy} battle${res.energy === 1 ? '' : 's'} left today</div>`;
+  document.querySelector('#bt-back').classList.remove('hidden');
+  box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  if (res.win) {
+    sfx.playLevelUp();
+    confetti({ particleCount: champs.length ? 140 : 70, spread: 75, origin: { y: 0.55 } });
+  }
+  if (champs.length) showNotice(`${champs[0].toUpperCase()} IS NOW A CHAMPION · MINT IT AS AN NFT IN BATTLE`);
+}
+
+document.querySelector('#bt-fight').onclick = () => startBattle();
+document.querySelector('#bt-skip').onclick = () => { sfx.playPop(); btPlayback?.finish(); };
+document.querySelector('#bt-back').onclick = () => { sfx.playPop(); openBattle(); };
+
+/**
+ * Mint NFT Champion: server memeriksa syarat & menandatangani voucher untuk wallet akun ini, pemain mengirim
+ * transaksinya sendiri (gas Base Sepolia), lalu server mencatat token id dari kontrak.
+ */
+async function mintChampionNft(uid, btn) {
+  if (uid === undefined) return;
+  const block = web3CreditBlocker();
+  if (block === 'signin') {
+    const ok = await confirmDialog({
+      title: 'Sign in with your wallet',
+      html: 'Champion NFTs are minted to the wallet your account is <b>signed in with</b>.<br><br>Sign in first, then mint.',
+      okLabel: 'Sign in with Wallet', okClass: 'zt-btn--primary', cancelLabel: 'Not now',
+    });
+    if (ok) signInWallet();
+    return;
+  }
+  if (!web3Manager.account && !(await web3Manager.connectWallet())) return;
+  if (web3CreditBlocker() === 'mismatch') {
+    showNotice(`SWITCH METAMASK TO ${shortAddr(cloud.user.wallet)} (YOUR SIGNED-IN WALLET)`);
+    return;
+  }
+  const label = btn?.textContent;
+  if (btn) { btn.disabled = true; btn.textContent = 'Minting…'; }
+  try {
+    let voucher;
+    try {
+      voucher = await client.act('nftVoucher', { uid });
+    } catch (err) {
+      showActionError(err);
+      if (err?.code === 'already_minted') play('nftSync', { uid }, { quiet: true });
+      return;
+    }
+    let tx;
+    try {
+      tx = await web3Manager.mintChampion(voucher);
+    } catch (err) {
+      console.warn('[web3] mint failed', err);
+      showNotice(MINT_ERROR_TEXT[err.reason] || 'MINT FAILED');
+      return;
+    }
+    if (!tx) return;
+    sfx.playLevelUp();
+    confetti({ particleCount: 120, spread: 80, origin: { y: 0.5 } });
+    showNotice('CHAMPION NFT MINTED!');
+    // Token id dibaca server dari kontrak (node RPC bisa telat sebentar setelah konfirmasi)
+    for (let i = 0; i < 4; i++) {
+      const s = await play('nftSync', { uid }, { quiet: true });
+      if (s?.tokenId) break;
+      await wait(2500);
+    }
+  } finally {
+    if (btn?.isConnected) { btn.disabled = false; btn.textContent = label; }
+    renderBattle();
+  }
+}
+
 // ---------- Leaderboard global (sejak 0.19.0) ----------
 // Sejak 0.21.0 ditulis server game dari progres di server (tidak bisa dikirim dari browser). Hanya mode online.
 // SQL: supabase/migrations/20261205130000_leaderboard_errors_cleanup.sql. Tanpa SQL itu bagian ini disembunyikan.
 const NICK_KEY = 'zootoss-nickname'; // nama lama (0.19–0.20) di localStorage, dipindah ke server saat tersambung
-const LB_UNIT = { catches: '', rebirths: '×', achievements: '★' };
+const LB_UNIT = { catches: '', rebirths: '×', achievements: '★', trophies: ' 🏆' };
 let lbBoard = 'catches';
 function readNick() { try { return localStorage.getItem(NICK_KEY) || ''; } catch { return ''; } }
 async function renderLeaderboard() {
@@ -2769,7 +3111,8 @@ async function renderLeaderboard() {
   const rows = await cloud.getLeaderboard(board, 20);
   if (board !== lbBoard) return; // tab sudah diganti saat menunggu
   if (rows === null) {
-    note.textContent = cloud.leaderboardAvailable ? 'Leaderboard is offline right now' : 'Leaderboard is not set up yet';
+    const available = board === 'trophies' ? cloud.trophyBoardAvailable : cloud.leaderboardAvailable;
+    note.textContent = available ? 'Leaderboard is offline right now' : 'Leaderboard is not set up yet';
     list.innerHTML = '';
     return;
   }

@@ -9,6 +9,7 @@ The game server (0.21.0) and the server-side pieces added in 0.19.0. They all us
 In Supabase → SQL Editor, paste and run these files, in this order:
 1. [`supabase/migrations/20261205130000_leaderboard_errors_cleanup.sql`](../supabase/migrations/20261205130000_leaderboard_errors_cleanup.sql): leaderboard, error log, nightly cleanup.
 2. [`supabase/migrations/20261206090000_server_authoritative.sql`](../supabase/migrations/20261206090000_server_authoritative.sql): only the game server can touch saves and the leaderboard.
+3. [`supabase/migrations/20261207090000_battles.sql`](../supabase/migrations/20261207090000_battles.sql): battle defense teams and the Trophies board (0.22.0, see [battle.md](battle.md)).
 
 Notes:
 - **Order:** both go after `20261202120000_create_saves.sql`.
@@ -109,7 +110,8 @@ Run them in the SQL Editor, one at a time.
   - **`server` project (online mode, in-memory game server):**
     - progress survives a reload, and edits made in the browser are ignored;
     - made-up actions are refused;
-    - the "Connection Lost" overlay appears and the game reconnects.
+    - the "Connection Lost" overlay appears and the game reconnects;
+    - a battle: automatic team, fight playback, result, one battle used.
 
 Locally the e2e tests use the installed Chrome; CI downloads Chromium. Make **Tests** a required check in GitHub → Settings → Branches → `main`, so a red build can't be merged. Merging to `main` deploys to production.
 
