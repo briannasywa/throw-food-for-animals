@@ -448,7 +448,7 @@ export class RobloxSeamlessWorld {
       // 3. Curb aksen (palette.json); aksen bercahaya (Toxic, Lava, Glow Sea, Galaxy) masuk lapisan glow
       for (const side of [-1, 1]) {
         batcher.longBox(zone.accentGlow ? 'glow' : 'track', zone.accent, 1.2, 0.7,
-          side * (trackWidth / 2 + 0.6), 0.35, startZ, endZ, zone.accentGlow ? 1.6 : 1);
+          side * (trackWidth / 2 + 0.6), 0.35, startZ, endZ, zone.accentGlow ? (cliffTheme(zone.id).trackGlow ?? 1.6) : 1);
       }
 
       // 4. Tebing voxel bertingkat bertema zona (zoneCliffs.js). Tembok teras 4 di Lobby turun bertangga ke arah courtyard.
@@ -963,7 +963,7 @@ export class RobloxSeamlessWorld {
    */
   tickAtmosphere(dt) {
     if (!this.atmos) {
-      this.atmos = { fog: new THREE.Color(), sky: new THREE.Color(), stars: 0, near: 150, far: 400 };
+      this.atmos = { fog: new THREE.Color(), sky: new THREE.Color(), stars: 0, bloom: 1, near: 150, far: 400 };
     }
     const a = this.atmos;
     const away = this.isThrowing || !!this.biomeView;

@@ -29,6 +29,7 @@ Use only the sections you need: `Added`, `Changed`, `Fixed`, `Removed`. Bump the
 - The track is 36 m wide from the Lobby on, and tall cliff walls line every zone, so there is no empty sky beside the track.
 - Short throws (Lobby and Farm) leave the Zookeeper's hand and fly in a high arc while the camera stays behind you. Long throws start from the hand too, then switch to the fast chase camera. Space or tap still speeds a throw up 3×.
 - The throw panel and Food Bag hide while the food is in the air.
+- Softer glow in Toxic, Glow Sea and Galaxy: glowing rocks, track edges and Galaxy stars no longer dazzle.
 - The throw meter shows GOOD and MAX estimates again (with the Power slider) instead of coloured zone parts.
 ### Removed
 - The ocean around the island and falling off the edge: the courtyard is closed in by forest.
