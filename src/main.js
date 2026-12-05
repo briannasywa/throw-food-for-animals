@@ -354,11 +354,11 @@ app.innerHTML = `
 
     <div class="zt-shop__panel hidden" data-shop-panel="skins">
       <div id="shop-skins" class="zt-skins"></div>
-      <div class="zt-row__desc zt-shop__hint">USDC skins open with the next USDC Shop update. Tap Preview to try one on.</div>
+      <div class="zt-row__desc zt-shop__hint">Tap Preview to try a skin on. USDC skins go to the account signed in with your wallet (Menu → Account).</div>
     </div>
 
     <div class="zt-shop__foot">
-    <div class="zt-row__desc zt-web3__note">Purchases are kept on-chain: reconnect this wallet to get them back, even on another device.</div>
+    <div class="zt-row__desc zt-web3__note">Purchases are kept on-chain and added to the account signed in with the same wallet, on every device.</div>
     <div class="zt-row__desc zt-web3__note">Test funds: <a href="${FAUCETS.usdc}" target="_blank" rel="noopener noreferrer">USDC faucet</a> · <a href="${FAUCETS.eth}" target="_blank" rel="noopener noreferrer">ETH for gas</a></div>
     <div id="shop-last-tx" class="zt-row__desc zt-web3__note hidden"></div>
     </div>
@@ -2495,7 +2495,7 @@ function renderShopSkins() {
     else if (s.unlock === 'cash') actions = `<button class="zt-btn zt-btn--sm zt-btn--primary" data-skin-buy="${s.id}">Buy $${formatNum(state.skinCost(s.id))}</button>`;
     else actions = `<button class="zt-btn zt-btn--sm" data-skin-preview="${s.id}">${previewSkin === s.id ? 'Stop' : 'Preview'}</button>`
       + (s.usdcItemId
-        ? `<button class="zt-btn zt-btn--sm zt-btn--accent" data-skin-usdc="${s.usdcItemId}" data-label="Buy ${s.usdc} USDC" title="Paid in test USDC on Base Sepolia">Buy ${s.usdc} USDC</button>`
+        ? `<button class="zt-btn zt-btn--sm zt-btn--accent" data-skin-usdc="${s.usdcItemId}" data-label="${s.usdc} USDC" title="Buy with test USDC on Base Sepolia">${s.usdc} USDC</button>`
         : `<button class="zt-btn zt-btn--sm zt-skin__soon" disabled title="Opens with the next USDC Shop update">Coming soon<span class="zt-skin__price">${s.usdc} USDC</span></button>`);
     return `<div class="zt-skin${equipped || previewSkin === s.id ? ' is-on' : ''}" data-skin="${s.id}">
       <img class="zt-skin__img" src="${getAnimalThumb(`skin_${s.id}`)}" alt="">

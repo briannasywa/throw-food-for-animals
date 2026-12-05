@@ -16,6 +16,11 @@ Format (newest on top):
 
 Use only the sections you need: `Added`, `Changed`, `Fixed`, `Removed`. Bump the version in `package.json` to match the top entry.
 
+## 0.24.1 — 2026-12-05
+### Fixed
+- The Skins tab no longer says USDC skins "open with the next update"; it explains that they go to the account signed in with your wallet.
+- USDC skin buttons show just the price (like the Items tab), so they fit on one line.
+
 ## 0.24.0 — 2026-12-05
 ### Added
 - The six USDC skins in the Shop's Skins tab can now be bought: Toxic Hazmat and Lava Firefighter (0.50 USDC), Glow Sea Diver and Christmas Elf (0.75), Frost Explorer and Galaxy Astronaut (1.00). Sign in with your wallet first. The skin is added to that account, works on every device, and you wear it right away.
