@@ -16,6 +16,24 @@ Format (newest on top):
 
 Use only the sections you need: `Added`, `Changed`, `Fixed`, `Removed`. Bump the version in `package.json` to match the top entry.
 
+## 0.20.0 — 2026-12-05
+### Added
+- Throwing Zone: a pink strip between the courtyard and the Lobby. Step into it and you snap to the throw spot in a cinematic throw mode (black bars, camera over your shoulder facing the track). You throw only from throw mode and stay in it until you leave.
+- Throw Power slider in throw mode: pick any Power from 1 up to your current Power to land food in a zone you skipped. Marks show where each zone starts, and the zone buttons snap to it.
+- The courtyard sits in a forest: dense voxel trees right outside the fence, taller trees behind them and soft forest hills in the distance.
+- Each zone has its own sky and mist while your food flies through it, and Galaxy has a starry sky.
+- The Legendary Bait has its own model: a golden, crowned meat-on-the-bone with sparkles.
+### Changed
+- New map: a bigger courtyard (110 × 90 m) with a fence all around; Gym, Shop and Pen moved to fit. You walk only in the courtyard and the Throwing Zone; the track and animal zones are for your food.
+- The Lobby is 0–30 m and Farm starts at 31 m (Galaxy 2,849–5,018 m). This replaces the 200 m Lobby, and throw distances are back to the values that fit it.
+- The track is 36 m wide from the Lobby on, and tall cliff walls line every zone, so there is no empty sky beside the track.
+- Short throws (Lobby and Farm) leave the Zookeeper's hand and fly in a high arc while the camera stays behind you. Long throws start from the hand too, then switch to the fast chase camera. Space or tap still speeds a throw up 3×.
+- The throw panel and Food Bag hide while the food is in the air.
+- The throw meter shows GOOD and MAX estimates again (with the Power slider) instead of coloured zone parts.
+### Removed
+- The ocean around the island and falling off the edge: the courtyard is closed in by forest.
+- Zone gates over the track and the Next Goal chip in the HUD.
+
 ## 0.19.0 — 2026-12-05
 ### Added
 - Achievements: 19 long-term goals in Quests. Each one you unlock gives +1% income forever, and they stay after Rebirth.

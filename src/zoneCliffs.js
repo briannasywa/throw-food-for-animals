@@ -16,12 +16,19 @@ const THEMES = {
   galaxy:    { rock: '#2A1B4F', dark: '#1E1440', cap: '#3A2A66', band: '#B57BFF', deco: 'crystal', glow: '#FFF27A', nebula: '#B57BFF', heightMul: 1.5 },
 };
 
-// Teras: jarak dari tepi lintasan, lebar, langkah blok sepanjang Z, tinggi min–maks
+// Teras: jarak dari tengah lintasan, lebar, langkah blok sepanjang Z, tinggi min–maks.
+// environment-spec v1 §2.3: lintasan 36 m → teras 1–3 digeser keluar 6 m, teras 3 sedikit dinaikkan,
+// dan teras 4 = tembok belakang (warna dark + cap, tanpa hiasan) yang menutup langit kosong dari kamera chase.
 const TIERS = [
-  { inner: 15, width: 8,  step: 8,  hMin: 5,  hMax: 8 },
-  { inner: 23, width: 10, step: 12, hMin: 11, hMax: 17 },
-  { inner: 33, width: 16, step: 16, hMin: 20, hMax: 32 },
+  { inner: 21, width: 8,  step: 8,  hMin: 5,  hMax: 8 },
+  { inner: 29, width: 10, step: 12, hMin: 11, hMax: 17 },
+  { inner: 39, width: 16, step: 16, hMin: 24, hMax: 36 },
+  { inner: 55, width: 34, step: 24, hMin: 45, hMax: 75, wall: true },
 ];
+const WALL_MAX_H = 90; // tinggi teras 4 setelah dikali heightMul tidak lebih dari ini
+
+/** Warna tebing per zona (dipakai juga untuk warna tanah dasar 900 m). */
+export function cliffTheme(zoneId) { return THEMES[zoneId] || THEMES.lobby; }
 
 // angka acak tetap (sama setiap kali dimuat), supaya bentuk tebing tidak berubah-ubah
 const rnd = (n) => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
@@ -34,9 +41,9 @@ function themedBox(batcher, t, lite) {
     accent: t.flower || t.coral || t.candy || t.ember || t.nebula || t.ice || '#FF3D7F',
   };
   const glowPower = 1 + (t.glowStrength ?? 0.7);
-  const box = (mat, w, h, d, x, y, z) => {
+  const box = (mat, w, h, d, x, y, z, layer = 'solid') => {
     if (mat === 'glow') batcher.box('glow', t.glow || '#FFFFFF', w, h, d, x, y, z, glowPower);
-    else batcher.box('solid', COLORS[mat], w, h, d, x, y, z);
+    else batcher.box(layer, COLORS[mat], w, h, d, x, y, z);
   };
   box.lite = lite;
   return box;
@@ -47,8 +54,10 @@ function themedBox(batcher, t, lite) {
  * @param lite  mode ringan (HP / perangkat lemah): tanpa teras ke-3 dan tanpa detail kecil
  * @param blocker opsional (minX, minY, minZ, maxX, maxY, maxZ) => void: tiap blok teras didaftarkan sebagai
  *                penghalang kamera orbit (robloxSeamlessWorld.js), supaya kamera tidak masuk ke dalam tebing
+ * @param wallSteps zona pertama (Lobby): blok pertama teras 3 & 4 turun bertangga ke arah courtyard,
+ *              supaya ujung tembok tidak berupa bidang rata yang menghadap courtyard (revisi AD 0.16.0)
  */
-export function buildZoneCliffs(batcher, zone, startZ, endZ, { lite = false, blocker = null } = {}) {
+export function buildZoneCliffs(batcher, zone, startZ, endZ, { lite = false, blocker = null, wallSteps = false } = {}) {
   const t = THEMES[zone.id] || THEMES.lobby;
   const box = themedBox(batcher, t, lite);
   const seed = zone.minDist * 0.37 + 1;
@@ -56,7 +65,7 @@ export function buildZoneCliffs(batcher, zone, startZ, endZ, { lite = false, blo
 
   for (const side of [-1, 1]) {
     TIERS.forEach((tier, ti) => {
-      if (lite && ti === 2) return; // HP: teras paling belakang tidak dibuat
+      if (lite && ti === 2) return; // HP: teras 3 tidak dibuat (teras 4 tetap, karena menutup void)
       const n = Math.ceil(lengthZ / tier.step);
       for (let i = 0; i < n; i++) {
         const k = seed + side * 1000 + ti * 100 + i;
@@ -64,27 +73,42 @@ export function buildZoneCliffs(batcher, zone, startZ, endZ, { lite = false, blo
         const d = Math.min(tier.step, endZ - z0);
         if (d <= 0.5) continue;
         const zc = z0 + d / 2;
-        const h = (tier.hMin + rnd(k) * (tier.hMax - tier.hMin)) * t.heightMul;
+        let h = (tier.hMin + rnd(k) * (tier.hMax - tier.hMin)) * t.heightMul;
+        if (tier.wall) h = Math.min(WALL_MAX_H, h);
         const jx = (rnd(k + 0.5) - 0.5) * 2;           // tepi teras sedikit maju-mundur, tidak lurus
         const w = tier.width + Math.abs(jx);
-        const xc = side * (tier.inner + jx + w / 2);
-        const rock = ti === 2 ? 'dark' : 'rock';
+        const inner = tier.inner;
+        const xc = side * (inner + jx + w / 2);
+        const rock = ti >= 2 ? 'dark' : 'rock';
 
-        box(rock, w, h, d, xc, h / 2, zc);
+        const layer = tier.wall ? 'wall' : 'solid';
+        if (wallSteps && ti >= 2 && i === 0) {
+          // anak tangga: makin dekat ke courtyard makin rendah (tinggi relatif terhadap blok ini)
+          const fr = tier.wall ? [0.3, 0.5, 0.7, 0.88] : [0.5, 0.8];
+          const sd = d / fr.length;
+          fr.forEach((f, j) => {
+            const hh = h * f, zz = z0 + sd * (j + 0.5);
+            box(rock, w, hh, sd, xc, hh / 2, zz, layer);
+            box('cap', w + 0.6, 1.2, sd + 0.2, xc, hh + 0.6, zz, layer);
+          });
+          continue;
+        }
+        box(rock, w, h, d, xc, h / 2, zc, layer);
         // lapisan atas (rumput/salju/kerak) sedikit lebih lebar → terlihat seperti tepi voxel
-        box('cap', w + 0.6, 1.2, d + 0.2, xc, h + 0.6, zc);
+        box('cap', w + 0.6, 1.2, d + 0.2, xc, h + 0.6, zc, layer);
         blocker?.(xc - (w + 0.6) / 2, 0, zc - (d + 0.2) / 2, xc + (w + 0.6) / 2, h + 1.2, zc + (d + 0.2) / 2);
+        if (tier.wall) continue; // teras 4: tanpa garis batu dan hiasan, supaya tetap murah
         // garis lapisan batu di muka tebing yang menghadap lintasan
         if (!lite && ti > 0 && rnd(k + 1.3) > 0.35) {
-          box('band', 0.4, 1.0, d * 0.9, side * (tier.inner + jx) - side * 0.15, h * (0.35 + rnd(k + 2) * 0.3), zc);
+          box('band', 0.4, 1.0, d * 0.9, side * (inner + jx) - side * 0.15, h * (0.35 + rnd(k + 2) * 0.3), zc);
         }
         // batu pecahan di kaki teras pertama
         if (!lite && ti === 0 && rnd(k + 3.1) > 0.6) {
           const s = 1.6 + rnd(k + 4) * 1.6;
-          box('rock', s, s * 0.8, s, side * (tier.inner - 0.9), s * 0.4, zc + (rnd(k + 5) - 0.5) * d * 0.6);
+          box('rock', s, s * 0.8, s, side * (inner - 0.9), s * 0.4, zc + (rnd(k + 5) - 0.5) * d * 0.6);
         }
 
-        addDeco(box, t, side, tier, ti, k, xc, h + 1.2, zc, d, w);
+        addDeco(box, t, side, { ...tier, inner }, ti, k, xc, h + 1.2, zc, d, w);
       }
     });
   }
@@ -103,7 +127,7 @@ export function buildTrackEnd(batcher, zone, z, { lite = false, blocker = null }
   // karena posisi itu dihitung untuk tebing samping (sumbu X), bukan dinding melintang
   const decoBox = (...a) => box(...a);
   decoBox.lite = true;
-  const HALF = 56, STEP = 8;
+  const HALF = 92, STEP = 8; // selebar tebing AD (teras 4 berakhir di x ±89)
   for (let x0 = -HALF; x0 < HALF; x0 += STEP) {
     const k = 7000 + x0 * 3.1;
     const xc = x0 + STEP / 2;

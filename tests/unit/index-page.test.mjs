@@ -78,9 +78,11 @@ describe('reachableZoneIndex (Far Feeder daily target)', () => {
   test('limited by both current Power and the farthest zone reached', () => {
     const s = freshState();
     s.maxReachedZoneIndex = 8;
-    s.power = 10; // 10 × 1 m × 2 (MAX) = 20 m → Lobby
+    // Power yang membuat lemparan MAX (×2) tepat mencapai awal zona, apa pun skala jaraknya (D.distPerPower)
+    const powerFor = (id) => Math.ceil(zone(id).minDist / (D.distPerPower * 2));
+    s.power = powerFor('farm') - 1; // MAX belum sampai Farm → Lobby
     assert.equal(s.reachableZoneIndex(), 0);
-    s.power = 150; // 300 m → Jungle
+    s.power = powerFor('jungle'); // MAX sampai Jungle, belum Toxic
     assert.equal(s.reachableZoneIndex(), ZONES.findIndex(z => z.id === 'jungle'));
     s.maxReachedZoneIndex = 1;
     assert.equal(s.reachableZoneIndex(), 1);

@@ -6,7 +6,7 @@ import { GameState, formatNum, foodCost, saveKeyOf, saveSummary, ACHIEVEMENT_BON
 import { D, MODE, PRESETS } from './difficulty.js';
 import { cloud, CLOUD_CONFIGURED, decideSync } from './cloudSave.js';
 import { FOOD_TIERS, ZONES, MUTATION_DATA, foodZoneOf, foodsOfZone, foodRarityLabel } from './gameData.js';
-import { RobloxSeamlessWorld } from './robloxSeamlessWorld.js';
+import { RobloxSeamlessWorld, LAYOUT } from './robloxSeamlessWorld.js';
 import { sfx } from './audio.js';
 import { getAnimalThumb } from './animalThumbs.js';
 import { web3Manager } from './web3Manager.js';
@@ -109,7 +109,6 @@ app.innerHTML = `
         <div id="hud-zone-gimmick" class="zt-zone-gimmick">${ZONES[0].gimmick}</div>
       </div>
     </div>
-    <div id="hud-goal" class="zt-panel zt-goal pointer-events-auto hidden"></div>
     <div id="hud-stamina" class="zt-stamina is-faded"><i></i></div>
   </div>
 
@@ -146,6 +145,15 @@ app.innerHTML = `
 
   <!-- Panel lempar: meter + tombol Throw (Space) -->
   <div id="throw-control-floating" class="zt-panel zt-throw absolute left-1/2 -translate-x-1/2 z-20 hidden">
+    <!-- Power lempar (koleksi): slider log 1..Power, penanda zona & tombol snap -->
+    <div id="power-box" class="zt-power">
+      <div id="power-head" class="zt-power__head"><span class="zt-title">Throw Power</span><b id="power-val">10</b><span id="power-of" class="zt-power__of">/ 10</span><span class="zt-power__caret" aria-hidden="true">▾</span></div>
+      <div class="zt-power__track">
+        <div id="power-ticks" class="zt-power__ticks"></div>
+        <input id="power-slider" class="zt-power__slider" type="range" min="0" max="1000" step="1" value="1000" aria-label="Throw Power">
+      </div>
+      <div id="power-snaps" class="zt-power__snaps"></div>
+    </div>
     <div class="relative zt-throw__meter">
       <div id="meter-container" class="zt-meter">
         <div id="meter-needle" class="zt-meter__marker" style="left: 0%;"></div>
@@ -175,7 +183,7 @@ app.innerHTML = `
 
   <!-- HP: bar area (nama area, tombol aksi, Exit). Pemain terkunci di area sampai menekan Exit. -->
   <div id="area-bar" class="zt-panel zt-areabar hidden">
-    <span id="area-title" class="zt-title zt-areabar__title">Throw Pad</span>
+    <span id="area-title" class="zt-title zt-areabar__title">Throwing Zone</span>
     <div id="area-actions" class="zt-areabar__actions"></div>
     <button id="area-exit" class="zt-btn zt-btn--danger zt-btn--sm">Exit</button>
   </div>
@@ -436,7 +444,6 @@ app.innerHTML = `
     </div>
   </div>
 
-  <!-- Popup respawn saat jatuh ke jurang -->
   <!-- Game sudah terbuka di tab lain (Web Locks): hanya satu tab per mode yang menyimpan -->
   <div id="modal-tab-blocked" class="zt-modal-shade hidden" style="z-index:95">
     <div class="zt-panel zt-modal zt-confirm">
@@ -444,16 +451,6 @@ app.innerHTML = `
       <div class="zt-confirm__text">Zoo Toss is open in another tab or window. Only one can save your progress, so this one is paused.</div>
       <div class="zt-confirm__actions">
         <button id="btn-tab-play-here" class="zt-btn zt-btn--primary">Play here</button>
-      </div>
-    </div>
-  </div>
-
-  <div id="modal-respawn" class="zt-modal-shade hidden" style="z-index:72">
-    <div class="zt-panel zt-modal zt-confirm">
-      <div class="zt-modal__head zt-title zt-outline">You Fell Off!</div>
-      <div class="zt-confirm__text">You slipped off the island into the ocean. Ready to get back in the game?</div>
-      <div class="zt-confirm__actions">
-        <button id="btn-respawn" class="zt-btn zt-btn--primary">Respawn at Plaza</button>
       </div>
     </div>
   </div>
@@ -527,19 +524,6 @@ app.innerHTML = `
 // Initialize Fullscreen 3D World
 const viewportContainer = document.querySelector('#full-map-viewport');
 const world = new RobloxSeamlessWorld(viewportContainer);
-world.onAbyssFall = () => {
-  sfx.playFall();
-};
-world.onAbyssLand = () => {
-  document.querySelector('#modal-respawn').classList.remove('hidden');
-  syncModalState();
-};
-document.querySelector('#btn-respawn').onclick = () => {
-  sfx.playPop();
-  document.querySelector('#modal-respawn').classList.add('hidden');
-  world.respawnPlayer();
-  syncModalState();
-};
 // ---------- Mode HP (layar sentuh) ----------
 // Joystick untuk berjalan, geser layar untuk memutar kamera. Masuk area (pad lempar, pull-up, kandang, shop)
 // mengunci pemain di area itu sampai menekan Exit. Paksa di PC untuk tes: tambahkan ?mobile=1 di URL.
@@ -579,7 +563,7 @@ document.querySelector('#full-map-viewport').addEventListener('pointerdown', () 
 
 // Prompt stasiun: seluruh panel bisa di-tap (di HP keycap disembunyikan)
 document.querySelector('#context-action-bar').onclick = () => {
-  if (world.currentStation?.id === 'throw') triggerThrow();
+  if (world.currentStation?.id === 'throw') enterThrowMode();
   else if (world.currentStation?.id === 'gym') togglePullUp();
   else if (world.currentStation?.id === 'shop') openModal('shop');
   else if (world.currentStation?.id === 'plot') openModal('plot');
@@ -634,61 +618,97 @@ let meterVal = 0;
 let meterDir = 1;
 const needle = document.querySelector('#meter-needle');
 
-// Meter = alat bidik zona (sejak 0.16.0). Tiap posisi jarum → jarak (Power × m/Power × pengali meter, tanpa angin)
-// → zona. Bar diwarnai per zona: hijau = zona makanan yang dipegang (hewannya makan di situ), krem = zona lain.
-// Dulu hanya POOR/GOOD/MAX, padahal untuk zona yang lebih dekat pemain justru harus sengaja "POOR".
-var estimateKey = ''; // var: fungsi ini bisa dipanggil (lewat renderFoodBag) sebelum baris ini dijalankan
-
-/** Segmen meter per zona: [{ zone, max, from, to }] dengan from/to = 0..1 sepanjang bar. */
-function meterZones() {
-  const base = state.power * D.distPerPower;
-  const N = 400; // resolusi sampel sepanjang bar
-  const segs = [];
-  for (let i = 0; i < N; i++) {
-    const pos = ((i + 0.5) / N) * 20;
-    const zone = zoneOfDistance(Math.max(1, Math.floor(base * meterMultiplier(pos))));
-    const max = pos / 20 >= 0.9; // pita MAX selalu segmen sendiri (bergaris)
-    const last = segs[segs.length - 1];
-    if (last && last.zone === zone && last.max === max) last.to = (i + 1) / N;
-    else segs.push({ zone, max, from: i / N, to: (i + 1) / N });
-  }
-  return segs;
+// ---------- Slider Power lempar (untuk melengkapi koleksi zona yang terlewat) ----------
+// Skala logaritmik: posisi 0..1000 ↔ Power 1..P (P = Power sekarang), jadi rentang kecil tetap mudah dipilih
+// walaupun Power sudah sangat besar. Power asli tidak berkurang; pilihan disimpan (state.throwPower).
+const POWER_STEPS = 1000;
+const powerToPos = (p, P) => (P <= 1 ? POWER_STEPS : Math.round((Math.log(Math.max(1, p)) / Math.log(P)) * POWER_STEPS));
+const posToPower = (v, P) => (P <= 1 ? 1 : Math.max(1, Math.round(Math.pow(P, v / POWER_STEPS))));
+// Power yang membuat lemparan GOOD (tengah pita, ×1.35) mendarat di jarak d
+const powerForDist = (d) => d / (D.distPerPower * 1.35);
+var powerUIKey = ''; // var: bisa dipanggil sebelum baris ini jalan
+function setThrowPower(p) {
+  const P = Math.max(1, Math.floor(state.power));
+  state.throwPower = p >= P ? null : Math.max(1, Math.round(p)); // null = selalu ikut Power penuh
+  state.save();
+  renderPowerSlider(true);
+  updateThrowEstimate(true);
+}
+function renderPowerSlider(force = false) {
+  const slider = document.querySelector('#power-slider');
+  if (!slider) return;
+  const P = Math.max(1, Math.floor(state.power));
+  const cur = state.getThrowPower();
+  const f = equippedFood();
+  const key = `${P}|${cur}|${f.id}`;
+  if (!force && key === powerUIKey) return;
+  powerUIKey = key;
+  if (document.activeElement !== slider) slider.value = powerToPos(cur, P);
+  document.querySelector('#power-val').textContent = formatNum(cur);
+  document.querySelector('#power-of').textContent = `/ ${formatNum(P)}`;
+  // Penanda batas zona (di Power mana lemparan GOOD mulai masuk zona itu)
+  const ticks = [];
+  const snaps = [];
+  const foodZone = foodZoneOf(f);
+  ZONES.forEach(z => {
+    const start = z.minDist > 0 ? powerForDist(z.minDist) : 1;
+    if (start > P) return;
+    if (z.minDist > 0) ticks.push(`<i class="zt-power__tick" style="left:${(powerToPos(start, P) / POWER_STEPS) * 100}%;background:${hex(z.stripes[0])}" title="${z.name} from ${formatNum(Math.ceil(start))} Power"></i>`);
+    // snap: GOOD mendarat di tengah zona (dibatasi Power sekarang)
+    const target = Math.min(P, Math.max(1, Math.round(powerForDist((z.minDist + z.maxDist) / 2))));
+    snaps.push(`<button class="zt-power__snap ${foodZone?.id === z.id ? 'is-food' : ''} ${posToPower(powerToPos(target, P), P) === cur ? 'is-on' : ''}" data-snap="${target}" title="Throw Power ${formatNum(target)}"><span style="background:${hex(z.stripes[0])}"></span>${z.name}</button>`);
+  });
+  document.querySelector('#power-ticks').innerHTML = ticks.join('');
+  const snapBox = document.querySelector('#power-snaps');
+  snapBox.innerHTML = snaps.join('') + `<button class="zt-power__snap ${cur >= P ? 'is-on' : ''}" data-snap="max">Max</button>`;
+  snapBox.querySelectorAll('[data-snap]').forEach(b => {
+    b.onclick = () => { sfx.playPop(); setThrowPower(b.dataset.snap === 'max' ? Infinity : Number(b.dataset.snap)); };
+  });
+}
+{
+  const slider = document.querySelector('#power-slider');
+  slider.addEventListener('input', () => {
+    const P = Math.max(1, Math.floor(state.power));
+    const p = posToPower(Number(slider.value), P);
+    state.throwPower = p >= P ? null : p;
+    document.querySelector('#power-val').textContent = formatNum(state.getThrowPower());
+    updateThrowEstimate(true);
+  });
+  slider.addEventListener('change', () => { state.save(); renderPowerSlider(true); slider.blur(); }); // blur: Space tetap melempar
+  // HP: bagian Power bisa dilipat (tertutup default) supaya panel lempar tidak menutupi pemain
+  document.querySelector('#power-head').onclick = () => {
+    if (!isTouchUI) return;
+    sfx.playPop();
+    document.querySelector('#power-box').classList.toggle('is-open');
+  };
 }
 
+// Perkiraan jarak & zona untuk GOOD dan MAX (tanpa angin, angin bisa ±10%), supaya pemain tahu
+// makanan yang dipegang akan mendarat di zonanya atau tidak.
+var estimateKey = ''; // var: fungsi ini bisa dipanggil (lewat renderFoodBag) sebelum baris ini dijalankan
+
 /** Zona yang dibidik jarum di posisi ini (tanpa angin). */
-const aimedZone = (pos) => zoneOfDistance(Math.max(1, Math.floor(state.power * D.distPerPower * meterMultiplier(pos))));
+const aimedZone = (pos) => zoneOfDistance(Math.max(1, Math.floor(state.getThrowPower() * D.distPerPower * meterMultiplier(pos))));
 
 function updateThrowEstimate(force = false) {
   const el = document.querySelector('#throw-estimate');
   const meter = document.querySelector('#meter-container');
   if (!el || !meter) return;
   const f = equippedFood();
-  const key = `${state.power}|${f.id}|${state.rebirthCount}`;
+  const key = `${state.getThrowPower()}|${f.id}|${state.rebirthCount}`;
   if (!force && key === estimateKey) return;
   estimateKey = key;
-
-  const fz = foodZoneOf(f); // Legendary Bait tidak punya zona: semua zona boleh
-  const ok = (s) => !fz || s.zone.id === fz.id;
-  const segs = meterZones();
-  let layer = meter.querySelector('.zt-meterzones');
-  if (!layer) {
-    layer = document.createElement('div');
-    layer.className = 'zt-meterzones';
-    meter.prepend(layer); // di bawah jarum
-  }
-  layer.innerHTML = segs.map(s => {
-    const w = (s.to - s.from) * 100;
-    const label = w >= 9 ? `<span>${s.max ? 'MAX' : s.zone.name}</span>` : ''; // pita MAX sempit: zonanya ada di warna & tooltip
-    return `<div class="zt-meterseg ${ok(s) ? 'is-ok' : 'is-off'} ${s.max ? 'is-max' : ''}" style="left:${s.from * 100}%;width:${w}%" title="${s.zone.name}">${label}</div>`;
-  }).join('');
-
-  const maxDist = Math.floor(state.power * D.distPerPower * 2);
-  const minDist = Math.floor(state.power * D.distPerPower * 0.5);
-  if (!fz) el.innerHTML = `<b class="is-ok">Legendary Bait</b> works in any zone · MAX lands in ${zoneOfDistance(maxDist).name}`;
-  else if (segs.some(ok)) el.innerHTML = `Stop in the <b class="is-ok">green</b> to land in ${fz.name} (${zoneRange(fz)})`;
-  else if (fz.minDist > maxDist) el.innerHTML = `<b class="is-off">Too weak for ${fz.name}</b> · MAX reaches ${meters(maxDist)}. Train more Power.`;
-  else el.innerHTML = `<b class="is-off">Too strong for ${fz.name}</b> · your shortest throw lands in ${zoneOfDistance(minDist).name}. Equip food for a farther zone.`;
-  el.title = 'Wind can move the landing spot by up to 10%.';
+  const base = state.getThrowPower() * D.distPerPower;
+  const fz = foodZoneOf(f);
+  const part = (label, lo, hi) => {
+    const zLo = zoneOfDistance(Math.floor(lo)), zHi = zoneOfDistance(Math.floor(hi));
+    const ok = !fz || zLo.id === fz.id || zHi.id === fz.id;
+    const zoneTxt = zLo.id === zHi.id ? zLo.name : `${zLo.name}–${zHi.name}`;
+    const dist = Math.floor(lo) === Math.floor(hi) ? `${formatNum(Math.floor(lo))}` : `${formatNum(Math.floor(lo))}–${formatNum(Math.floor(hi))}`;
+    return `<span class="zt-throwest__item ${ok ? 'is-ok' : 'is-off'}"><b>${label}</b> ≈ ${dist} m · ${zoneTxt}</span>`;
+  };
+  el.innerHTML = part('GOOD', base * 1.2, base * 1.5) + part('MAX', base * 2, base * 2);
+  el.title = fz ? `Green = ${f.name} can land in ${fz.name}. Wind can add or remove up to 10%.` : 'Wind can add or remove up to 10%.';
 }
 
 let meterLast = performance.now();
@@ -705,6 +725,7 @@ function animateMeter(now = performance.now()) {
     else if (meterVal <= 0) { meterVal = 0; meterDir = 1; }
     needle.style.left = `${(meterVal / 20) * 100}%`;
     updateThrowEstimate();
+    if (cineMode === 'throw') renderPowerSlider();
   }
   requestAnimationFrame(animateMeter);
 }
@@ -835,7 +856,6 @@ function updateUI() {
 
   renderFoodBag();
   renderPlotAnimals();
-  updateGoalChip();
   updateDots();
   checkAchievements();
   // Modal yang sedang terbuka ikut diperbarui (dulu Quests/Index/Rank tetap menampilkan angka lama)
@@ -843,38 +863,6 @@ function updateUI() {
   if (open('quests')) renderQuestsModal();
   if (open('index')) renderIndexModal();
   if (open('rank')) updateRankModal();
-}
-
-function updateGoalChip() {
-  const el = document.querySelector('#hud-goal');
-  if (!el) return;
-  let text = '';
-  const claimable = state.allQuests().find(q => q.completed && !q.claimed);
-  if (claimable) {
-    text = `<b>Goal:</b> Claim "${claimable.title}" reward in Quests`;
-  } else if (state.inventory.length === 0) {
-    text = `<b>Goal:</b> Throw food from the pink pad to catch your first animal`;
-  } else {
-    const nextZone = ZONES[state.maxReachedZoneIndex + 1];
-    if (nextZone) {
-      const needPower = Math.ceil(nextZone.minDist / (D.distPerPower * 2));
-      const basicFood = foodsOfZone(nextZone)[0];
-      const foodIdx = basicFood ? FOOD_TIERS.indexOf(basicFood) : -1;
-      if (state.power < needPower) {
-        text = `<b>Next:</b> Train to ${formatNum(needPower)} Power for ${nextZone.name} (${formatNum(state.power)}/${formatNum(needPower)})`;
-      } else if (basicFood && !state.unlockedFoods.includes(foodIdx)) {
-        text = `<b>Next:</b> Buy ${basicFood.name} ($${formatNum(foodCost(basicFood))}) for ${nextZone.name}`;
-      } else {
-        text = `<b>Next:</b> Land a ${formatNum(nextZone.minDist)} m throw to reach ${nextZone.name}!`;
-      }
-    } else if (state.canRebirth()) {
-      text = `<b>Next:</b> Rebirth ready in Shop!`;
-    } else {
-      text = `<b>Next:</b> Save $${formatNum(state.rebirthCost)} for Rebirth`;
-    }
-  }
-  el.innerHTML = text;
-  el.classList.toggle('hidden', !text);
 }
 
 // ---------- Food Bag ----------
@@ -889,7 +877,7 @@ function renderFoodBag() {
   const leg = f === LEGENDARY_BAIT;
   const sw = document.querySelector('#foodbag-swatch');
   sw.style.background = f.color;
-  const fthumb = leg ? '' : getAnimalThumb(`food_${f.id}`);
+  const fthumb = getAnimalThumb(`food_${f.id}`);
   sw.style.backgroundImage = fthumb ? `url(${fthumb})` : '';
   sw.classList.toggle('has-thumb', !!fthumb);
   updateThrowEstimate(true);
@@ -929,7 +917,7 @@ function renderFoodBagModal() {
 
   const equippedBtn = `<button class="zt-btn zt-btn--plain zt-btn--sm" disabled>✓ Equipped</button>`;
   let html = row({
-    color: LEGENDARY_BAIT.color, legend: true, active: cur === LEGENDARY_BAIT,
+    color: LEGENDARY_BAIT.color, legend: true, active: cur === LEGENDARY_BAIT, thumb: getAnimalThumb(`food_${LEGENDARY_BAIT.id}`),
     title: `Legendary Bait <span class="zt-muted">×${legCount}</span>`,
     desc: 'Guaranteed Legendary catch',
     btn: cur === LEGENDARY_BAIT ? equippedBtn
@@ -1117,7 +1105,7 @@ const LEGENDARY_BAIT = {
 function triggerThrow() {
   // Selama lemparan berlangsung, Space / tombol Throw mempercepat animasinya (terbang, hewan datang, makan)
   if (world.isThrowing) { world.fastForward(); return; }
-  if (world.currentStation?.id !== 'throw') return; // hanya bisa melempar dari pad pink
+  if (cineMode !== 'throw') return; // hanya bisa melempar dari mode lempar (Zona Throwing)
 
   let food;
   if (state.selectedFoodIndex === 'web3_legendary') {
@@ -1147,7 +1135,7 @@ function triggerThrow() {
   hud.classList.remove('hidden');
 
   // Jarak = Power × m per Power (difficulty.js) × pengali meter × angin (maks ±10%)
-  const baseDist = (state.power * D.distPerPower) * meterMultiplier(score);
+  const baseDist = (state.getThrowPower() * D.distPerPower) * meterMultiplier(score); // Power pilihan slider (≤ Power)
   const windEffect = 1 + (world.windSpeed / 11) * WIND_MAX_EFFECT * world.windDirection;
   let distance = Math.max(1, Math.floor(baseDist * windEffect));
   let targetZone = zoneOfDistance(distance);
@@ -1229,7 +1217,7 @@ function togglePullUp() {
 // ---------- Area (HP) ----------
 let activeArea = null;
 const AREAS = {
-  throw: { title: 'Throw Pad' },
+  throw: { title: 'Throwing Zone' },
   gym: { title: 'Pull-Up' },
   plot: { title: 'My Pen', actions: [['Manage Pen', 'zt-btn--good', () => openModal('plot')]] },
   shop: { title: 'Shop', actions: [['Open Shop', 'zt-btn--primary', () => openModal('shop')]] },
@@ -1237,7 +1225,7 @@ const AREAS = {
 // Titik keluar: di luar jangkauan area supaya tidak langsung masuk lagi
 function areaExitPoint(id) {
   const st = world.worldStations.find(s => s.id === id);
-  if (id === 'throw') return [0, 2, Math.PI];
+  if (id === 'throw') return [0, -9, Math.PI]; // mundur ke courtyard, di belakang Zona Throwing
   if (id === 'plot') return [0, st.pos.z + st.radius + 1.5, 0];
   return [st.pos.x, st.pos.z + st.radius + 1.5, 0];
 }
@@ -1327,7 +1315,16 @@ function showCinematic(mode, zone) {
   document.querySelector('.zt-root').classList.add('is-cinematic');
   document.querySelector('#cine').classList.remove('hidden');
   if (camLock) world.setCameraLock(false);
-  if (mode === 'training') {
+  document.querySelector('.zt-root').classList.toggle('is-cine-throw', mode === 'throw');
+  if (isTouchUI && mode === 'throw') document.querySelector('.zt-root').classList.add('is-in-area', 'area-throw'); // tata letak lempar HP
+  if (mode === 'throw') {
+    document.querySelector('#cine-kicker').textContent = 'THROWING ZONE';
+    document.querySelector('#cine-title').textContent = 'Throw!';
+    document.querySelector('#cine-info').innerHTML = isTouchUI ? '' : 'Stop the needle in the <b>green</b> for the longest throw';
+    document.querySelector('#cine-exit').firstChild.textContent = 'Leave ';
+    document.querySelector('#cine-exit-key').textContent = 'Esc';
+    renderPowerSlider(true);
+  } else if (mode === 'training') {
     document.querySelector('#cine-kicker').textContent = 'TRAINING';
     document.querySelector('#cine-title').textContent = 'Pull-Up';
     document.querySelector('#cine-exit').firstChild.textContent = 'Stop ';
@@ -1345,7 +1342,8 @@ function showCinematic(mode, zone) {
 }
 function hideCinematic() {
   cineMode = null;
-  document.querySelector('.zt-root').classList.remove('is-cinematic');
+  document.querySelector('.zt-root').classList.remove('is-cinematic', 'is-cine-throw', 'is-throwing');
+  if (isTouchUI && !activeArea) document.querySelector('.zt-root').classList.remove('is-in-area', 'area-throw');
   document.querySelector('#cine').classList.add('hidden');
   if (camLock) world.setCameraLock(!anyModalOpen());
 }
@@ -1377,7 +1375,27 @@ function startBiomeView(zone) {
   showCinematic('biome', zone); // cineMode dulu, baru syncModalState: supaya camera lock tidak mengunci kursor lagi
   syncModalState();
 }
+// ---------- Mode lempar: masuk Zona Throwing → snap ke tengah → cinematic (PC & HP sama) ----------
+function enterThrowMode() {
+  if (cineMode || world.isThrowing || state.isTraining) return;
+  MODALS.forEach(id => closeModal(id, true));
+  syncModalState();
+  world.teleport(0, LAYOUT.throwZone.spotZ, 0);     // titik lempar di tengah zona, menghadap lintasan
+  world.setAreaLock(true, world.areaShot('throw'));  // tidak bisa berjalan; kamera tetap di belakang pemain
+  if (isTouchUI) resetJoystick();
+  showCinematic('throw');
+  sfx.playPop();
+}
+function exitThrowMode() {
+  if (world.isThrowing) return;                      // tunggu lemparan selesai
+  hideCinematic();
+  world.setAreaLock(false);
+  world.teleport(0, -9, Math.PI);                    // kembali ke courtyard, di belakang Zona Throwing
+  world.currentStation = null;                       // jangan langsung masuk lagi sebelum deteksi stasiun berikutnya
+}
+
 function exitCinematic() {
+  if (cineMode === 'throw') { exitThrowMode(); return; }
   if (cineMode === 'training') togglePullUp();
   else if (cineMode === 'biome') { world.stopBiomeView(); hideCinematic(); }
 }
@@ -1398,8 +1416,8 @@ const onboarding = (() => {
   }
   const STEPS = [
     { title: 'Welcome to Zoo Toss!', text: touch
-        ? 'Use the <b>joystick</b> to walk to the <b>pink Throw Pad</b>. Swipe the screen to look around.'
-        : 'Walk to the <b>pink Throw Pad</b> with <b>WASD</b>. Drag the mouse to look around.' },
+        ? 'Use the <b>joystick</b> to walk to the <b>pink Throwing Zone</b>. Swipe the screen to look around.'
+        : 'Walk to the <b>pink Throwing Zone</b> with <b>WASD</b>. Drag the mouse to look around.' },
     { title: 'Time your throw', text: touch
         ? 'Tap <b>Throw</b> when the needle is in the <b>green</b>: that is where your food\'s animals live.'
         : 'Press <b>Space</b> when the needle is in the <b>green</b>: that is where your food\'s animals live.' },
@@ -1450,6 +1468,8 @@ const onboarding = (() => {
   };
 })();
 
+var throwPanelBackAt = 0; // panel lempar muncul lagi setelah waktu ini (ms)
+
 // Tick loop for distance, wind, zone info & stamina
 let staminaFullSince = 0;
 let chipZoneId = null;
@@ -1473,12 +1493,19 @@ setInterval(() => {
   }
 
   // HP: berdiri di area → otomatis masuk & terkunci di area itu
-  if (isTouchUI && !activeArea && !cineMode && !world.isThrowing && !anyModalOpen() && world.currentStation) {
+  if (!cineMode && !world.isThrowing && !anyModalOpen() && world.currentStation?.id === 'throw') {
+    enterThrowMode();
+  } else if (isTouchUI && !activeArea && !cineMode && !world.isThrowing && !anyModalOpen() && world.currentStation) {
     enterArea(world.currentStation.id);
   }
+  // selama makanan terbang: pita sinematik disembunyikan supaya HUD jarak terlihat
+  document.querySelector('.zt-root').classList.toggle('is-throwing', cineMode === 'throw' && world.isThrowing);
 
-  // Panel lempar hanya muncul saat berdiri di pad pink (dan selama lemparan berjalan)
-  const onPad = world.currentStation?.id === 'throw' || world.isThrowing;
+  // Panel lempar (meter, Throw, Food Bag, slider) hanya muncul di mode lempar dan disembunyikan selama lemparan
+  // supaya animasinya tidak tertutup; muncul lagi ±0,7 dtk setelah selesai, saat kamera kembali ke posisi lempar.
+  if (world.isThrowing) throwPanelBackAt = performance.now() + 700;
+  const onPad = cineMode === 'throw' && !world.isThrowing && performance.now() >= throwPanelBackAt;
+  document.querySelector('.zt-root').classList.toggle('is-throw-busy', cineMode === 'throw' && !onPad);
   throwPanel.classList.toggle('hidden', !onPad);
   onboarding.tick(onPad);
 
@@ -1507,7 +1534,7 @@ const isShown = (sel) => { const el = document.querySelector(sel); return Boolea
 // Overlay Mystery Egg, panduan MetaMask HP & "terbuka di tab lain" juga modal: input, shortcut & camera lock berhenti
 const overlayOpen = () => isShown('#gacha-overlay') || isShown('#modal-metamask-mobile') || isShown('#modal-tab-blocked');
 const anyModalOpen = () => MODALS.some(id => isShown(`#modal-${id}`))
-  || isShown('#modal-confirm') || isShown('#modal-respawn') || overlayOpen();
+  || isShown('#modal-confirm') || overlayOpen();
 
 function syncModalState() {
   const open = anyModalOpen();
@@ -1602,8 +1629,9 @@ window.addEventListener('keydown', (e) => {
     // Jangan biarkan Space "mengklik" ulang tombol yang terakhir difokus
     e.preventDefault();
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-    // Tidak melempar selama menu/overlay atau mode sinematik (dulu Space di View Biome melempar diam-diam)
-    if (!e.repeat && !anyModalOpen() && !cineMode) triggerThrow();
+    // Tidak melempar selama menu/overlay atau mode sinematik lain (dulu Space di View Biome melempar diam-diam);
+    // mode lempar (Zona Throwing) juga mode sinematik, di situ Space = lempar / percepat lemparan
+    if (!e.repeat && !anyModalOpen() && (!cineMode || cineMode === 'throw')) triggerThrow();
     return;
   }
   // Tab tidak boleh memindahkan fokus ke tombol di belakang dialog / overlay / mode sinematik (Enter akan menekannya)

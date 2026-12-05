@@ -10,7 +10,7 @@
 export const PRESETS = {
   easy: {
     label: 'Easy',
-    distPerPower: 1.6,         // jarak (m) per 1 Power sebelum dikali timing & angin
+    distPerPower: 10 / 12,     // jarak (m) per 1 Power sebelum dikali timing & angin (layout AD: Lobby 0–30 m)
     meterSpeedMul: 1,          // kecepatan jarum meter (1 = asli)
     pullUpRateMul: 1,          // pengali Power/detik dari pull-up
     pullUpMinStep: 0,          // laju minimum = 1 + (level-1) × angka ini Power/detik (0 = minimum tetap 1)
@@ -46,7 +46,7 @@ export const PRESETS = {
   },
   hard: {
     label: 'Hard',
-    distPerPower: 1.0,
+    distPerPower: 1.5 / 12,    // layout AD (Lobby 0–30 m); 76d712a (1.0) diganti, lihat BALANCE.md
     meterSpeedMul: 1,
     pullUpRateMul: 0.08,
     pullUpMinStep: 0.15,       // 1 → 1.15 → 1.3 → 1.45 → 1.6, lalu kurva asli (level 5 = 20 × 0.08 = 1.6)

@@ -19,10 +19,6 @@ body { font-family: var(--zt-font-ui, 'Fredoka', sans-serif); font-weight: 600; 
 
 /* ---------- HUD ---------- */
 .zt-zonechip { max-width: min(360px, 60vw); align-items: flex-start; }
-.zt-goal { max-width: min(360px, 64vw); padding: 6px 11px 8px; font-size: 12px; line-height: 1.3; color: #3A4652; }
-.zt-goal b { font-family: var(--zt-font-title); font-weight: 400; color: var(--zt-primary-d); letter-spacing: .02em; }
-.zt-root.is-cinematic .zt-goal { display: none !important; }
-.zt-root.is-touch .zt-goal { max-width: calc(100vw - 24px); font-size: 11px; padding: 5px 9px 7px; }
 .zt-zone-name { font-size: 15px; line-height: 1.2; color: var(--zt-ink); }
 .zt-zone-gimmick { font-size: 12px; line-height: 1.25; color: #5E6B78; font-weight: 600; }
 .zt-swatch { margin-top: 1px; }
@@ -510,21 +506,60 @@ html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
 .zt-root.is-touch .zt-stat--income { flex: 1.35; }
 .zt-root.is-touch .zt-stats > .zt-stat:nth-child(2) { flex: 0.8; }
 
-/* ---------- 0.16.0: meter = bidik zona ---------- */
-/* Segmen per zona pendaratan di bawah jarum: hijau = zona makanan yang dipegang, krem = zona lain, bergaris = pita MAX */
-.zt-meterzones { position: absolute; inset: 0; overflow: hidden; border-radius: calc(var(--zt-radius) - 3px); }
-.zt-meterseg { position: absolute; top: 0; bottom: 0; display: flex; align-items: center; justify-content: center; overflow: hidden;
-  box-shadow: inset -2px 0 0 rgba(27,34,51,.35), inset 0 -5px 0 rgba(27,34,51,.18);
-  font-family: var(--zt-font-title); font-size: 11px; line-height: 1; white-space: nowrap; }
-.zt-meterseg span { padding: 0 3px; overflow: hidden; }
-.zt-meterseg.is-ok { background-color: var(--zt-good); color: var(--zt-white); text-shadow: 1px 1px 0 var(--zt-ink), -1px 1px 0 var(--zt-ink), 1px -1px 0 var(--zt-ink), -1px -1px 0 var(--zt-ink); }
-.zt-meterseg.is-off { background-color: #E9DDC4; color: rgba(27,34,51,.55); }
-.zt-meterseg.is-max { background-image: repeating-linear-gradient(135deg, rgba(255,255,255,.32) 0 6px, transparent 6px 12px); }
+/* ---------- Mode lempar (cinematic Zona Throwing) ---------- */
+.zt-root.is-cine-throw .zt-throw, .zt-root.is-cine-throw .zt-foodbag { display: flex !important; }
+.zt-root.is-cine-throw #context-action-bar { display: none !important; }
+.zt-root.is-cine-throw .zt-throw { bottom: calc(max(12vh, 64px) + 16px); }
+.zt-root.is-cine-throw:not(.is-touch) .zt-foodbag { bottom: calc(max(12vh, 64px) + 16px); }
+.zt-root.is-throwing .zt-cine { display: none; }
+/* HP: pita bawah tipis berisi Leave, Food Bag selebar layar di atasnya, panel lempar di atas Food Bag */
+.zt-root.is-touch.is-cine-throw .zt-cine__bar--bottom { height: calc(64px + var(--sab, 0px)); min-height: 0; flex-direction: row; padding: 8px 16px calc(8px + var(--sab, 0px)); }
+.zt-root.is-touch.is-cine-throw #cine-info { display: none; }
+.zt-root.is-touch.is-cine-throw #cine-exit { min-height: 48px; font-size: 16px; padding: .4em 1.4em .6em; }
+.zt-root.is-touch.is-cine-throw .zt-foodbag { width: calc(100vw - 24px) !important; bottom: calc(64px + 10px + var(--sab, 0px)) !important; }
+.zt-root.is-touch.is-cine-throw .zt-throw { bottom: calc(64px + 84px + var(--sab, 0px)) !important; }
+.zt-root.is-cine-throw .zt-onboard:not(.hidden) { display: block !important; bottom: calc(max(12vh, 64px) + var(--zt-throw-h, 90px) + 30px); }
+.zt-root.is-touch.is-cine-throw .zt-onboard:not(.hidden) { bottom: calc(64px + 84px + var(--zt-throw-h, 140px) + 16px + var(--sab, 0px)); }
+
+/* ---------- Slider Power lempar ---------- */
+.zt-throw { flex-wrap: wrap; }
+.zt-power { flex-basis: 100%; display: flex; flex-direction: column; gap: 4px; }
+.zt-power__head { display: flex; align-items: baseline; gap: 6px; }
+.zt-power__head .zt-title { font-size: 13px; color: var(--zt-ink); margin-right: auto; }
+.zt-power__head b { font-family: var(--zt-font-title); font-weight: 400; font-size: 18px; color: #E06A14; }
+.zt-power__of { font-size: 12px; color: #5E6B78; }
+.zt-power__track { position: relative; height: 26px; }
+.zt-power__ticks { position: absolute; left: 10px; right: 10px; top: 2px; bottom: 2px; pointer-events: none; }
+.zt-power__tick { position: absolute; top: 0; bottom: 0; width: 4px; margin-left: -2px; border: 1px solid var(--zt-ink); border-radius: 2px; }
+.zt-power__slider { position: absolute; inset: 0; width: 100%; margin: 0; background: transparent; -webkit-appearance: none; appearance: none; cursor: pointer; }
+.zt-power__slider::-webkit-slider-runnable-track { height: 10px; border-radius: 6px; background: linear-gradient(90deg, #FFE2B8, #FF8A2A); border: 2px solid var(--zt-ink); }
+.zt-power__slider::-moz-range-track { height: 10px; border-radius: 6px; background: linear-gradient(90deg, #FFE2B8, #FF8A2A); border: 2px solid var(--zt-ink); }
+.zt-power__slider::-webkit-slider-thumb { -webkit-appearance: none; width: 20px; height: 26px; margin-top: -10px; border-radius: 5px; background: #FFF8EE; border: 3px solid var(--zt-ink); box-shadow: 0 2px 0 var(--zt-ink); }
+.zt-power__slider::-moz-range-thumb { width: 16px; height: 22px; border-radius: 5px; background: #FFF8EE; border: 3px solid var(--zt-ink); }
+.zt-power__snaps { display: flex; flex-wrap: wrap; gap: 4px; }
+.zt-power__snap { display: inline-flex; align-items: center; gap: 4px; font-family: var(--zt-font-title); font-size: 11px; padding: 2px 7px 3px;
+  border: 2px solid var(--zt-ink); border-radius: 6px; background: var(--zt-panel); color: var(--zt-ink); cursor: pointer; }
+.zt-power__snap span { width: 9px; height: 9px; border: 1px solid var(--zt-ink); border-radius: 2px; }
+.zt-power__snap.is-food { box-shadow: 0 0 0 2px var(--zt-good); }
+.zt-power__snap.is-on { background: var(--zt-ink); color: var(--zt-white); }
+/* HP: tombol zona satu baris yang bisa digeser, supaya panel lempar tidak menutupi pemain */
+.zt-root.is-touch .zt-power__snaps { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+.zt-root.is-touch .zt-power__snaps::-webkit-scrollbar { display: none; }
+.zt-root.is-touch .zt-power__snap { flex: none; }
+.zt-root.is-touch.is-cine-throw .zt-throw__btn { min-height: 50px; font-size: 22px; }
+/* HP: Throw Power terlipat (tap judulnya untuk membuka) */
+.zt-power__caret { display: none; }
+.zt-root.is-touch .zt-power__caret { display: inline; font-size: 14px; color: var(--zt-ink); transition: transform .15s; }
+.zt-root.is-touch .zt-power.is-open .zt-power__caret { transform: rotate(180deg); }
+.zt-root.is-touch .zt-power__head { cursor: pointer; }
+.zt-root.is-touch .zt-power:not(.is-open) .zt-power__track, .zt-root.is-touch .zt-power:not(.is-open) .zt-power__snaps { display: none; }
+.zt-power, .zt-power__snaps { min-width: 0; max-width: 100%; }
+.zt-root.is-touch .zt-power { order: 3; }
+
+/* Mode lempar: panel lempar & Food Bag disembunyikan selama makanan terbang / hewan makan */
+.zt-root.is-throw-busy .zt-throw, .zt-root.is-throw-busy .zt-foodbag { display: none !important; }
+
 .zt-meter-result { white-space: nowrap; } /* "MAX · CHRISTMAS!" tidak boleh pecah dua baris menutupi meter */
-.zt-throwest { display: block; } /* satu kalimat petunjuk (dulu dua item GOOD/MAX berjajar) */
-.zt-throwest b { font-family: var(--zt-font-title); font-weight: 400; }
-.zt-throwest b.is-ok { color: var(--zt-good-d); }
-.zt-throwest b.is-off { color: var(--zt-danger); }
 
 /* Lemparan: petunjuk percepat */
 .zt-flight__hint { font-family: var(--zt-font-title); font-size: 12px; color: var(--zt-white); opacity: .85;

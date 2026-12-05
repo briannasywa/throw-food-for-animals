@@ -20,7 +20,7 @@ All numbers that drive progress (Power, zones, money). The **Easy** column is th
 
 | Attribute | Used for | Easy | Hard |
 |---|---|---|---|
-| `distPerPower` | Throw distance (m) per 1 Power | 1.6 | **1.0** |
+| `distPerPower` | Throw distance (m) per 1 Power | 0.833 (10/12) | **0.125 (1.5/12)** |
 | `meterSpeedMul` | Meter needle speed | 1× | 1× |
 | `pullUpRateMul` | Power per second from pull-ups | 1× | **0.08×** |
 | `pullUpMinStep` | Minimum pull-up rate rises by this much per level (`1 + (level − 1) × step` Power/s), so every upgrade counts while `pullUpRateMul` keeps the curve below 1/s | 0 (min. 1/s) | **0.15** |
@@ -82,7 +82,7 @@ Every zone has two foods. Food is bought once and used forever.
 
 | What | Formula | Where |
 |---|---|---|
-| Throw distance | `Power × distPerPower × meter × wind`, minimum 1 m. 1 world unit = 1 m. | `main.js` → `triggerThrow` |
+| Throw distance | `Throw Power × distPerPower × meter × wind`, minimum 1 m. 1 world unit = 1 m. Throw Power = slider value (1..Power, log scale), full Power by default | `main.js` → `triggerThrow` |
 | Meter | Needle 0–20, separate bands: POOR < 55% → ×0.5–0.9, GOOD 55–90% → ×1.2–1.5, MAX ≥ 90% → ×2.0. Needle speed is per second, not per frame. | `main.js` → `meterMultiplier` |
 | Wind | `1 + speed/11 × 0.10 × direction` (max ±10%), speed 0–11 m/s, changes every 5 s (55% tailwind). With these bands MAX always beats GOOD and GOOD always beats POOR, whatever the wind. | `main.js`, `robloxSeamlessWorld.js` |
 | Pull-up | `max(floor(1 + level^1.4 × 2) × pullUpRateMul, 1 + (level − 1) × pullUpMinStep) × rebirth × pet` per second of training, not rounded. **Paid once per 60 s of training** as whole Power; the fraction carries to the next minute (shown as Power/min); what is collected is kept when you stop and paid when the minute finishes in a later session | `gameState.js`, `main.js` |
@@ -100,16 +100,20 @@ Every zone has two foods. Food is bought once and used forever.
 
 Distance = Power × `distPerPower` × meter (GOOD ≈ ×1.35 middle of the band, MAX = ×2.0), with no wind.
 
+**0.20.0 (merge with main 0.19.0):** the Art Director kept the 0–30 m Lobby, so the team's 0.11.6 change (Lobby 0–200 m, `distPerPower` Easy 1.6 / Hard 1.0) was replaced by the values above. Side effect to tune later inside the 30 m layout: the first Hard throw (Power 10, GOOD) only flies about 1.7 m (Easy about 11 m).
+
+**0.16.0:** Lobby became 0–30 m and every later zone moved +18 m (Art Director). The Power numbers below were scaled by the new start distance (not re-simulated). Farm now needs about 2.4× the Power it needed before; far zones barely change (Galaxy +0.6%).
+
 | Zone (start) | Easy · GOOD | Easy · MAX | Hard · GOOD | Hard · MAX |
 |---|---|---|---|---|
-| Farm (201 m) | 93 | 63 | 149 | 101 |
-| Jungle (261 m) | 121 | 82 | 194 | 131 |
-| Toxic (386 m) | 179 | 121 | 286 | 193 |
-| Lava (596 m) | 276 | 187 | 442 | 298 |
-| Glow Sea (926 m) | 429 | 290 | 686 | 463 |
-| Christmas (1,426 m) | 661 | 446 | 1,057 | 713 |
-| Frost (2,096 m) | 971 | 655 | 1,553 | 1,048 |
-| Galaxy (3,006 m) | 1,392 | 940 | 2,227 | 1,503 |
+| Farm (31 m) | 29 | 19 | 186 | 124 |
+| Jungle (104 m) | 93 | 63 | 617 | 416 |
+| Toxic (229 m) | 204 | 138 | 1,358 | 916 |
+| Lava (439 m) | 391 | 264 | 2,602 | 1,756 |
+| Glow Sea (769 m) | 684 | 462 | 4,558 | 3,076 |
+| Christmas (1,269 m) | 1,128 | 762 | 7,521 | 5,076 |
+| Frost (1,939 m) | 1,724 | 1,164 | 11,491 | 7,756 |
+| Galaxy (2,849 m) | 2,533 | 1,710 | 16,884 | 11,396 |
 
 Pull-up Power per second by level (before rebirth and pet bonus):
 
@@ -137,15 +141,15 @@ Hard milestones (GOOD, typical run): Farm 5 min, Jungle 15 min, Toxic 26 min, La
 
 | Zone | Distance | Easy: base $/s (Common → Legendary/Mythic) | Hard: base $/s (`zoneIncomeGrowth` 4) |
 |---|---|---|---|
-| Lobby | 0–25 m | 3 · 6 · 15 · 35 | 3 · 6 · 15 · 35 |
-| Farm | 26–85 | 50 · 120 · 260 · 800 | 12 · 29 · 62 · 192 |
-| Jungle | 86–210 | 1.2K · 2.8K · 6.5K · 18K | 48 · 112 · 260 · 720 |
-| Toxic | 211–420 | 35K · 80K · 200K · 600K | 192 · 439 · 1.1K · 3.3K |
-| Lava | 421–750 | 1.2M · 3M · 8M · 25M | 768 · 1.9K · 5.1K · 16K |
-| Glow Sea | 751–1,250 | 45M · 120M · 300M · 900M | 3.1K · 8.2K · 20K · 61K |
-| Christmas | 1,251–1,920 | 1.5B · 4B · 10B · 30B | 12K · 33K · 82K · 246K |
-| Frost | 1,921–2,830 | 50B · 140B · 400B · 1.2T | 49K · 138K · 393K · 1.2M |
-| Galaxy | 2,831–5,000 | 5T · 15T · 50T · 200T (Mythic) | 197K · 590K · 2M · 7.9M (Mythic) |
+| Lobby | 0–30 m | 3 · 6 · 15 · 35 | 3 · 6 · 15 · 35 |
+| Farm | 31–103 | 50 · 120 · 260 · 800 | 12 · 29 · 62 · 192 |
+| Jungle | 104–228 | 1.2K · 2.8K · 6.5K · 18K | 48 · 112 · 260 · 720 |
+| Toxic | 229–438 | 35K · 80K · 200K · 600K | 192 · 439 · 1.1K · 3.3K |
+| Lava | 439–768 | 1.2M · 3M · 8M · 25M | 768 · 1.9K · 5.1K · 16K |
+| Glow Sea | 769–1,268 | 45M · 120M · 300M · 900M | 3.1K · 8.2K · 20K · 61K |
+| Christmas | 1,269–1,938 | 1.5B · 4B · 10B · 30B | 12K · 33K · 82K · 246K |
+| Frost | 1,939–2,848 | 50B · 140B · 400B · 1.2T | 49K · 138K · 393K · 1.2M |
+| Galaxy | 2,849–5,018 | 5T · 15T · 50T · 200T (Mythic) | 197K · 590K · 2M · 7.9M (Mythic) |
 
 Catch weights per rarity: 45/30/18/7 in most zones (Lobby 50/35/12/3, Galaxy 40/35/18/7).
 
@@ -211,3 +215,7 @@ Every local day, 3 of these 5 are picked (the same 3 for the whole day). Each pa
 - **Now:** 1 world unit = 1 m, so the number on screen matches what you see. Zone limits were divided by 12 (Galaxy now starts at 2,831 m) and `distPerPower` too, so the Power needed per zone stays the same. Long throws get a speed effect: the camera widens (FOV up to +16°) and wind lines rush past the food.
 - **Before:** 1 unit = 12 m. An 800 m throw only flew about 67 units, which felt close.
 - **Backup plan (b), not built:** keep the old meter numbers and stretch the world 12× instead (track about 60 km long). Rejected for now: much longer flights, a much longer track to build and render, and far-clip/fog would need rework.
+
+## Map layout (0.12.0, updated 0.16.0)
+
+Lobby is 0–30 m and Farm starts at 31 m (0.12.0: 0–12 / 13 m). Food is thrown from the new Throwing Zone (z −5..0) and the player can only walk in the courtyard and the Throwing Zone. Coordinates: [docs/map-layout.md](docs/map-layout.md).

@@ -126,6 +126,7 @@ export class GameState {
     this.storage = [];   // Inventory: hewan yang tidak muat di Pen (tidak menghasilkan uang)
     // Pembayaran per MENIT: uang & Power dikumpulkan tiap detik lalu dibayar sekaligus tiap 60 detik.
     this.incomePending = 0; this.incomeTick = 0; // uang dari Pen
+    this.throwPower = null; // Power yang dipakai untuk melempar (slider); null = Power penuh. Power asli tidak berkurang.
     this.powerPending = 0;  this.powerTick = 0;  // Power dari pull-up (detik latihan; sisa tidak hilang saat berhenti)
     this.storageSlots = 5; // 5 → 10 → 15 → 20 lewat upgrade di toko
     this.indexProgress = {}; // Animal ID -> Set of mutations unlocked
@@ -509,6 +510,11 @@ export class GameState {
     return isChristmas ? Math.floor(base * 1.5) : base;
   }
 
+  /** Power yang dipakai untuk lemparan berikutnya: pilihan slider, paling besar Power sekarang. */
+  getThrowPower() {
+    return Math.max(1, Math.min(this.power, this.throwPower ?? this.power));
+  }
+
   getRebirthMultiplier() {
     return 1 + (this.rebirthCount * D.rebirthBonus); // easy +50%, hard +25% per rebirth
   }
@@ -770,7 +776,7 @@ export class GameState {
       baseSlotCost: this.baseSlotCost,
       storage: this.storage,
       storageSlots: this.storageSlots,
-      incomePending: this.incomePending, incomeTick: this.incomeTick,
+      incomePending: this.incomePending, incomeTick: this.incomeTick, throwPower: this.throwPower,
       powerPending: this.powerPending, powerTick: this.powerTick,
       selectedFoodIndex: this.selectedFoodIndex,
       unlockedFoods: this.unlockedFoods,
@@ -856,6 +862,7 @@ export class GameState {
     this.storage.forEach(it => { const a = ZONES.flatMap(z => z.animals).find(x => x.id === it.id); if (a) { it.name = a.name; it.baseCps = a.baseCps; } });
     this.storageSlots = d.storageSlots ?? 5;
     this.incomePending = d.incomePending ?? 0; this.incomeTick = d.incomeTick ?? 0;
+    this.throwPower = d.throwPower ?? null;
     this.powerPending = d.powerPending ?? 0; this.powerTick = d.powerTick ?? 0;
     this.selectedFoodIndex = d.selectedFoodIndex ?? 0;
     this.unlockedFoods = d.unlockedFoods ?? [0];

@@ -130,6 +130,24 @@ def ginger_star(cookie, icing, button):
     # berdiri tegak menghadap depan (+z) supaya bentuk bintangnya terbaca: tukar sumbu y <-> z
     return [[b[0], b[2], b[1], b[3], b[5], b[4], b[6]] for b in bx]
 
+def legendary_bait(meat, meat2, meat3, bone, crown, gem, spark):
+    # "manga meat" emas bermahkota: daging bulat bertingkat, tulang menembus depan-belakang (sumbu z, supaya
+    # terbaca melintang di thumbnail), mahkota kecil di atas, kilau di sekitar
+    return [
+        B(0, 0, 0, 3.2, 2.4, 3.2, meat), B(0, 0, 0, 2.6, 3.0, 2.6, meat), B(0, 0, 0, 3.6, 1.6, 2.2, meat), B(0, 0, 0, 2.2, 1.6, 3.6, meat),
+        B(1.81, 0.45, -0.4, 0.05, 0.4, 1.0, meat2), B(1.81, 0.1, -0.85, 0.05, 0.3, 0.35, meat2), B(0.4, 0.55, 1.81, 0.9, 0.35, 0.05, meat2),
+        B(1.81, -0.45, 0.45, 0.05, 0.3, 0.8, meat3), B(-0.5, -0.45, 1.81, 0.7, 0.3, 0.05, meat3),
+        B(0, 0, -2.4, 0.6, 0.6, 1.6, bone), B(0, 0, 2.4, 0.6, 0.6, 1.6, bone),
+        B(0, 0.35, -3.3, 0.8, 0.7, 0.7, bone), B(0, -0.35, -3.3, 0.8, 0.7, 0.7, bone),
+        B(0, 0.35, 3.3, 0.8, 0.7, 0.7, bone), B(0, -0.35, 3.3, 0.8, 0.7, 0.7, bone),
+        B(0, 1.75, 0, 1.4, 0.5, 1.4, crown), B(0, 2.3, 0, 0.35, 0.65, 0.35, crown),
+        B(-0.5, 2.2, -0.5, 0.3, 0.45, 0.3, crown), B(0.5, 2.2, 0.5, 0.3, 0.45, 0.3, crown),
+        B(0.5, 2.2, -0.5, 0.3, 0.45, 0.3, crown), B(-0.5, 2.2, 0.5, 0.3, 0.45, 0.3, crown),
+        B(0.71, 1.75, 0, 0.05, 0.3, 0.35, gem), B(0, 1.75, 0.71, 0.35, 0.3, 0.05, gem),
+        B(1.6, 1.7, 1.2, 0.35, 0.35, 0.35, spark), B(-1.6, -1.3, 1.4, 0.3, 0.3, 0.3, spark),
+        B(1.2, -1.8, -1.4, 0.25, 0.25, 0.25, spark), B(-1.3, 1.8, -1.0, 0.25, 0.25, 0.25, spark),
+    ]
+
 FOODS = [
     dict(id='carrot', name='Carrot', colors={'body': '#FF8A2A', 'body2': '#E06A14', 'leaf': '#3FBF4F'}, boxes=carrot('body', 'body2', 'leaf')),
     dict(id='apple', name='Apple', colors={'skin': '#9BE36A', 'skin2': '#D8F7B8', 'stem': '#7A4A2A', 'leaf': '#2FA84F'}, boxes=apple('skin', 'skin2', 'stem', 'leaf')),
@@ -149,6 +167,9 @@ FOODS = [
     dict(id='gingerbread_star', name='Gingerbread Star', colors={'cookie': '#C9822E', 'icing': '#FFFFFF', 'button': '#E8384F'}, boxes=ginger_star('cookie', 'icing', 'button')),
     dict(id='frost_crystal', name='Frost Crystal', colors={'c1': '#B8F0FF', 'c2': '#FFFFFF', 'c3': '#7FA8C9'}, glow={'c1': 0.45, 'c2': 0.6}, boxes=crystal_cluster('c1', 'c2', 'c3')),
     dict(id='nebula_cake', name='Nebula Cake', colors={'sponge': '#5B3FB5', 'cream': '#FFD3F2', 'top': '#FF7BD8', 'star': '#FFE680', 'star2': '#9BEBFF'}, glow={'star': 0.8, 'star2': 0.8, 'top': 0.15}, boxes=cake_tier('sponge', 'cream', 'top', 'star', 'star2')),
+    # Legendary Bait (toko web3): id harus sama dengan LEGENDARY_BAIT.id di main.js
+    dict(id='web3_legendary', name='Legendary Bait', colors={'meat': '#FFC21A', 'meat2': '#FFE680', 'meat3': '#E39B00', 'bone': '#FFF4DC', 'crown': '#FFF27A', 'gem': '#E8384F', 'spark': '#FFFBE0'},
+         glow={'meat': 0.15, 'crown': 0.35, 'spark': 0.9}, boxes=legendary_bait('meat', 'meat2', 'meat3', 'bone', 'crown', 'gem', 'spark')),
 ]
 
 out = {'zone': 'food', 'theme': 'Makanan khusus zona (Basic & Enhanced). Original, dibuat dari kotak voxel; warna dari palet zona.', 'animals': []}

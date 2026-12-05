@@ -10,8 +10,8 @@ export { expect };
 export const ONBOARDED_KEY = 'zootoss-onboarded-v1';
 export const SAVE_KEY = 'ZooToss_SaveData_v1_hard';
 /** Station positions from src/robloxSeamlessWorld.js (worldStations). */
-export const PAD = { x: 0, z: 10 };
-export const SHOP = { x: 24, z: -22 };
+export const PAD = { x: 0, z: -2.5 }; // Throwing Zone (LAYOUT.throwZone.spotZ)
+export const SHOP = { x: 32, z: -28 }; // LAYOUT.shop
 
 export const test = base.extend({
   pageErrors: [async ({ context }, use) => {
