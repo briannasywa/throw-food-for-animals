@@ -9,6 +9,7 @@ import { buildCourtyardForest } from './courtyardForest.js';
 import { atmosphereAt, sunnyAtmosphere, FLIGHT_FOG } from './zoneAtmosphere.js';
 import { ChunkBatcher, disposeChunks } from './chunkBatcher.js';
 import { buildGym, buildShop, buildPen, PULLUP } from './courtyardProps.js';
+import { skinSpec } from './skins.js';
 
 // Layout dunia (1 unit = 1 m, +z = arah lintasan). Pemain hanya bisa berjalan di courtyard + Zona Throwing;
 // lintasan & zona hewan (z ≥ 0) hanya untuk makanan dan kamera.
@@ -561,7 +562,8 @@ export class RobloxSeamlessWorld {
     this.avatar.position.set(LAYOUT.start[0], 0, LAYOUT.start[1]); // mulai di courtyard, menghadap Zona Throwing
     // (dulu: copy dari playerPos = 0,0,0 yang kini ada di tepi Zona Throwing)
 
-    this.zookeeper = buildPlayerZookeeper();
+    this.zookeeper = buildPlayerZookeeper(); // Classic; main.js memasang skin tersimpan lewat setSkin()
+    this.skinId = 'classic';
     this.avatar.add(this.zookeeper.group);
 
     this.parts = this.zookeeper.parts || {};
@@ -569,6 +571,22 @@ export class RobloxSeamlessWorld {
 
     this.petCompanionsGroup = new THREE.Group();
     this.scene.add(this.petCompanionsGroup);
+  }
+
+  /** Ganti skin Zookeeper pemain (model dibangun ulang dari spec skin; rig & animasi sama). */
+  setSkin(id) {
+    if (this.skinId === id && this.zookeeper) return;
+    this.skinId = id;
+    const old = this.zookeeper;
+    this.zookeeper = buildPlayerZookeeper(0.3, skinSpec(id));
+    if (old) {
+      this.zookeeper.group.position.copy(old.group.position);
+      this.zookeeper.group.rotation.copy(old.group.rotation);
+      this.avatar.remove(old.group);
+      old.group.traverse((o) => { if (o.isMesh) o.geometry.dispose(); });
+    }
+    this.avatar.add(this.zookeeper.group);
+    this.parts = this.zookeeper.parts || {};
   }
 
   buildInWorldStations() {

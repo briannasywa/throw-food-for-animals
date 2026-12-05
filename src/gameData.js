@@ -268,3 +268,19 @@ export const RARITY_COLORS = {
   Legendary: '#FFC21A',
   Mythic: '#19E6C1'
 };
+
+// Skin Zookeeper (art-direction/voxel/characters/skins, model di src/voxel/characters/skins/*.json).
+// unlock: free = dari awal, cash = dibeli dengan uang (harga: gameState.skinCost), usdc = USDC (testnet).
+// Skin USDC menunggu kontrak toko v2 (kontrak sekarang hanya punya item Power Boost & Legendary Bait):
+// usdcItemId diisi begitu item-nya ada di kontrak; sampai itu tombolnya "Coming soon".
+export const SKINS = [
+  { id: 'classic', name: 'Classic Keeper', zone: 'lobby', unlock: 'free' },
+  { id: 'farm_overalls', name: 'Farm Overalls', zone: 'farm', unlock: 'cash' },
+  { id: 'jungle_ranger', name: 'Jungle Ranger', zone: 'jungle', unlock: 'cash' },
+  { id: 'toxic_hazmat', name: 'Toxic Hazmat', zone: 'toxic', unlock: 'usdc', usdc: '0.50', usdcItemId: null },
+  { id: 'lava_firefighter', name: 'Lava Firefighter', zone: 'lava', unlock: 'usdc', usdc: '0.50', usdcItemId: null },
+  { id: 'glowsea_diver', name: 'Glow Sea Diver', zone: 'glow_sea', unlock: 'usdc', usdc: '0.75', usdcItemId: null },
+  { id: 'christmas_elf', name: 'Christmas Elf', zone: 'christmas', unlock: 'usdc', usdc: '0.75', usdcItemId: null },
+  { id: 'frost_explorer', name: 'Frost Explorer', zone: 'frost', unlock: 'usdc', usdc: '1.00', usdcItemId: null },
+  { id: 'galaxy_astronaut', name: 'Galaxy Astronaut', zone: 'galaxy', unlock: 'usdc', usdc: '1.00', usdcItemId: null },
+];

@@ -5,7 +5,7 @@ import confetti from 'canvas-confetti';
 import { GameState, formatNum, foodCost, saveKeyOf, saveSummary, ACHIEVEMENT_BONUS } from './gameState.js';
 import { D, MODE, PRESETS } from './difficulty.js';
 import { cloud, CLOUD_CONFIGURED, decideSync } from './cloudSave.js';
-import { FOOD_TIERS, ZONES, MUTATION_DATA, foodZoneOf, foodsOfZone, foodRarityLabel } from './gameData.js';
+import { FOOD_TIERS, ZONES, MUTATION_DATA, SKINS, foodZoneOf, foodsOfZone, foodRarityLabel } from './gameData.js';
 import { RobloxSeamlessWorld, LAYOUT } from './robloxSeamlessWorld.js';
 import { sfx } from './audio.js';
 import { getAnimalThumb } from './animalThumbs.js';
@@ -237,7 +237,17 @@ app.innerHTML = `
   </div>
 
   ${modal('shop', 'Shop', `
-    <div class="zt-title zt-shop__section">Upgrades</div>
+    <!-- 3 tab (Upgrades / Items / Skins); tab terakhir diingat per perangkat. Status wallet USDC terlihat di semua tab. -->
+    <div class="zt-shop__top">
+      <div class="zt-seg zt-shop__tabs" id="shop-tabs" role="tablist">
+        <button id="shop-tab-upgrades" class="zt-seg__btn is-on" data-shop-tab="upgrades" role="tab">Upgrades</button>
+        <button id="shop-tab-items" class="zt-seg__btn" data-shop-tab="items" role="tab">Items</button>
+        <button id="shop-tab-skins" class="zt-seg__btn" data-shop-tab="skins" role="tab">Skins</button>
+      </div>
+      <div class="zt-shop__wallet"><span class="zt-tag zt-tag--rare">USDC · Base Sepolia testnet</span><span id="shop-wallet-status" class="zt-row__desc">Wallet not connected</span></div>
+    </div>
+
+    <div class="zt-shop__panel" data-shop-panel="upgrades">
     <div class="zt-row">
       <div class="zt-row__main">
         <div class="zt-title zt-row__title">Upgrade Pull-Up <span id="shop-pullup-lv" class="zt-muted">Lv.1</span></div>
@@ -259,6 +269,23 @@ app.innerHTML = `
       </div>
       <button id="btn-shop-upgrade-storage" class="zt-btn zt-btn--good">$5K</button>
     </div>
+    <div id="shop-row-boost" class="zt-row hidden">
+      <div class="zt-row__main">
+        <div class="zt-title zt-row__title">Boost Power</div>
+        <div class="zt-row__desc">Instant Power, as a % of your current Power.</div>
+        <div class="flex gap-2 mt-2">
+          <button id="btn-buy-power-pct5" class="zt-btn zt-btn--sm zt-btn--primary">+5% Power</button>
+          <button id="btn-buy-power-pct10" class="zt-btn zt-btn--sm zt-btn--primary">+10% Power</button>
+        </div>
+      </div>
+    </div>
+    <div class="zt-row">
+      <div class="zt-row__main">
+        <div class="zt-title zt-row__title flex items-center gap-2"><span>Power Boost</span><span class="zt-tag zt-tag--rare">USDC</span></div>
+        <div class="zt-row__desc">Permanent +${Math.round(D.web3PowerPct * 100)}% of your current Power (at least +${D.web3PowerMin})</div>
+      </div>
+      <button id="btn-buy-web3-power" class="zt-btn zt-btn--primary">${SHOP_ITEM_DEFAULT_PRICES[1]} USDC</button>
+    </div>
     <div class="zt-row">
       <div class="zt-row__main">
         <div class="zt-title zt-row__title">Rebirth <span id="shop-rebirth-count" class="zt-muted">0x</span></div>
@@ -266,13 +293,14 @@ app.innerHTML = `
       </div>
       <button id="btn-shop-rebirth" class="zt-btn zt-btn--accent">$50K</button>
     </div>
+    </div>
 
-    <div class="zt-title zt-shop__section">Items</div>
+    <div class="zt-shop__panel hidden" data-shop-panel="items">
     <div class="zt-row" style="background:#FFF0D6; border-color:#FFC21A;">
       <div class="zt-row__main">
         <div class="zt-title zt-row__title flex items-center gap-2">
           <span>Mystery Egg</span>
-          <span class="zt-tag zt-tag--legendary">Gacha</span>
+          <span class="zt-tag zt-tag--legendary">Mystery</span>
         </div>
         <div class="zt-row__desc">Spin for an animal from your farthest zone, <b id="shop-egg-farthest-zone">LOBBY</b>: 60% its top rarity, 30% the next one.</div>
       </div>
@@ -292,17 +320,6 @@ app.innerHTML = `
         </div>
       </div>
     </div>
-    <!-- Boost Power & Instant Cash hanya tampil saat layak dibeli (gameState.powerBuyWorthIt / cashSellWorthIt) -->
-    <div id="shop-row-boost" class="zt-row hidden">
-      <div class="zt-row__main">
-        <div class="zt-title zt-row__title">Boost Power</div>
-        <div class="zt-row__desc">Instant Power, as a % of your current Power.</div>
-        <div class="flex gap-2 mt-2">
-          <button id="btn-buy-power-pct5" class="zt-btn zt-btn--sm zt-btn--primary">+5% Power</button>
-          <button id="btn-buy-power-pct10" class="zt-btn zt-btn--sm zt-btn--primary">+10% Power</button>
-        </div>
-      </div>
-    </div>
     <div id="shop-row-cash" class="zt-row hidden">
       <div class="zt-row__main">
         <div class="zt-title zt-row__title">Instant Cash</div>
@@ -313,31 +330,25 @@ app.innerHTML = `
         </div>
       </div>
     </div>
+    <div class="zt-row">
+      <div class="zt-row__main">
+        <div class="zt-title zt-row__title flex items-center gap-2"><span>Legendary Bait ×5</span><span class="zt-tag zt-tag--rare">USDC</span><span id="legendary-baits-owned" class="zt-muted">(own 0)</span></div>
+        <div class="zt-row__desc">Each bait catches the top rarity of the zone it lands in</div>
+      </div>
+      <button id="btn-buy-web3-bait" class="zt-btn zt-btn--accent">${SHOP_ITEM_DEFAULT_PRICES[2]} USDC</button>
+    </div>
     <div id="shop-items-hint" class="zt-row__desc zt-shop__hint">More items appear here once your income can pay for them.</div>
+    </div>
 
-    <div class="zt-web3">
-      <div class="zt-web3__head">
-        <span class="zt-title zt-web3__title">USDC Shop</span>
-        <span class="zt-tag zt-tag--rare">Base Sepolia · testnet</span>
-      </div>
-      <div id="shop-wallet-status" class="zt-row__desc">Wallet not connected</div>
-      <div class="zt-row">
-        <div class="zt-row__main">
-          <div class="zt-title zt-row__title">Power Boost</div>
-          <div class="zt-row__desc">Permanent +${Math.round(D.web3PowerPct * 100)}% of your current Power (at least +${D.web3PowerMin})</div>
-        </div>
-        <button id="btn-buy-web3-power" class="zt-btn zt-btn--primary">${SHOP_ITEM_DEFAULT_PRICES[1]} USDC</button>
-      </div>
-      <div class="zt-row">
-        <div class="zt-row__main">
-          <div class="zt-title zt-row__title">Legendary Bait ×5 <span id="legendary-baits-owned" class="zt-muted">(own 0)</span></div>
-          <div class="zt-row__desc">Each bait catches the top rarity of the zone it lands in</div>
-        </div>
-        <button id="btn-buy-web3-bait" class="zt-btn zt-btn--accent">${SHOP_ITEM_DEFAULT_PRICES[2]} USDC</button>
-      </div>
-      <div class="zt-row__desc zt-web3__note">Purchases are kept on-chain: reconnect this wallet to get them back, even on another device.</div>
-      <div class="zt-row__desc zt-web3__note">Test funds: <a href="${FAUCETS.usdc}" target="_blank" rel="noopener noreferrer">USDC faucet</a> · <a href="${FAUCETS.eth}" target="_blank" rel="noopener noreferrer">ETH for gas</a></div>
-      <div id="shop-last-tx" class="zt-row__desc zt-web3__note hidden"></div>
+    <div class="zt-shop__panel hidden" data-shop-panel="skins">
+      <div id="shop-skins" class="zt-skins"></div>
+      <div class="zt-row__desc zt-shop__hint">USDC skins open with the next USDC Shop update. Tap Preview to try one on.</div>
+    </div>
+
+    <div class="zt-shop__foot">
+    <div class="zt-row__desc zt-web3__note">Purchases are kept on-chain: reconnect this wallet to get them back, even on another device.</div>
+    <div class="zt-row__desc zt-web3__note">Test funds: <a href="${FAUCETS.usdc}" target="_blank" rel="noopener noreferrer">USDC faucet</a> · <a href="${FAUCETS.eth}" target="_blank" rel="noopener noreferrer">ETH for gas</a></div>
+    <div id="shop-last-tx" class="zt-row__desc zt-web3__note hidden"></div>
     </div>
   `)}
 
@@ -524,6 +535,7 @@ app.innerHTML = `
 // Initialize Fullscreen 3D World
 const viewportContainer = document.querySelector('#full-map-viewport');
 const world = new RobloxSeamlessWorld(viewportContainer);
+world.setSkin(state.equippedSkin);
 // ---------- Mode HP (layar sentuh) ----------
 // Joystick untuk berjalan, geser layar untuk memutar kamera. Masuk area (pad lempar, pull-up, kandang, shop)
 // mengunci pemain di area itu sampai menekan Exit. Paksa di PC untuk tes: tambahkan ?mobile=1 di URL.
@@ -829,7 +841,7 @@ function updateUI() {
   const showCash = state.cashSellWorthIt();
   document.querySelector('#shop-row-boost').classList.toggle('hidden', !showBoost);
   document.querySelector('#shop-row-cash').classList.toggle('hidden', !showCash);
-  document.querySelector('#shop-items-hint').classList.toggle('hidden', showBoost && showCash);
+  document.querySelector('#shop-items-hint').classList.toggle('hidden', showCash);
 
   const pCost5 = state.powerBuyQuote(5).cost;
   const pCost10 = state.powerBuyQuote(10).cost;
@@ -1549,12 +1561,14 @@ function openModal(id) {
   MODALS.forEach(other => other !== id && closeModal(other, true));
   if (id === 'food') renderFoodBagModal();
   if (id === 'plot') renderPlotAnimals(); // selalu segar saat dibuka (slot kosong & isi Inventory bisa berubah)
+  if (id === 'shop') renderShopSkins();
   const m = document.querySelector(`#modal-${id}`);
   if (m) m.classList.remove('hidden');
   syncModalState();
 }
 
 function closeModal(id, silent = false) {
+  if (id === 'shop') endSkinPreview();
   const m = document.querySelector(`#modal-${id}`);
   if (m) m.classList.add('hidden');
   if (!silent) syncModalState();
@@ -1979,6 +1993,8 @@ function applyCloudSave(data) {
   state.applySaveData(data);
   estimateKey = ''; // meter & petunjuk lemparan ikut Power dari save ini
   onboarding.skipIfPlayed();
+  world.setSkin(state.equippedSkin);
+  renderShopSkins();
   updateUI();
   if (web3Manager.account) syncWeb3Purchases();
   showNotice('LOADED YOUR SAVE FROM THE CLOUD');
@@ -2209,11 +2225,11 @@ if (CLOUD_CONFIGURED) {
   });
 }
 
-// 1. TELUR AJAIB (GACHA CS2 EGG ROULETTE)
+// 1. TELUR AJAIB (MYSTERY EGG ROULETTE)
 let isGachaSpinning = false;
 let currentGachaOutcome = null;
 
-function setupGachaRoulette(targetZone) {
+function setupMysteryRoulette(targetZone) {
   const track = document.querySelector('#gacha-track');
   track.innerHTML = '';
   track.style.transition = 'none';
@@ -2226,7 +2242,7 @@ function setupGachaRoulette(targetZone) {
   const availableAnimals = targetZone.animals;
   const pool = [];
 
-  // CS2 style ribbon: buat ~60-70 kartu items berurutan
+  // Pita roulette: buat ~60-70 kartu item berurutan
   // Index 50 adalah target item pemenang
   const winnerIndex = 48;
   // Peluang pemenang: telur ajaib menargetkan hewan paling langka (rarity tertinggi di zone)
@@ -2281,7 +2297,7 @@ function setupGachaRoulette(targetZone) {
   return { winnerIndex, outcome: currentGachaOutcome };
 }
 
-function spinCS2Egg() {
+function spinMysteryEgg() {
   if (isGachaSpinning) return;
   const farZone = state.getFarthestZone();
   const eggCost = state.eggCost();
@@ -2292,12 +2308,12 @@ function spinCS2Egg() {
   }
   // Hasil diundi dan hewan langsung masuk ke save bersama potongan uangnya; putaran roulette hanya tampilan.
   // Dulu hewan baru ditambahkan 5 detik kemudian: menutup/reload tab saat berputar = uang hilang tanpa hewan.
-  const { winnerIndex, outcome } = setupGachaRoulette(farZone);
+  const { winnerIndex, outcome } = setupMysteryRoulette(farZone);
   state.money -= eggCost;
   state.addAnimal(outcome); // menyimpan save
   updateUI();
 
-  // Buka CS2 Overlay (dihitung sebagai modal: input game & camera lock ikut terkunci)
+  // Buka overlay roulette (dihitung sebagai modal: input game & camera lock ikut terkunci)
   closeModal('shop', true);
   const overlay = document.querySelector('#gacha-overlay');
   overlay.classList.remove('hidden');
@@ -2307,18 +2323,18 @@ function spinCS2Egg() {
   isGachaSpinning = true;
   sfx.playPop();
 
-  // CS2 Deceleration Spin
+  // Putaran roulette yang melambat
   // Card width 124px + 12px gap = 136px per item
   const itemWidth = 136;
   const containerWidth = document.querySelector('.zt-gacha-roulette-container').offsetWidth || 600;
   // Center needle di 50% lebar kontainer
   const centerOffset = containerWidth / 2 - 62;
-  // Jitter sedikit di dalam kartu agar terasa fisik CS2 asli
+  // Jitter sedikit di dalam kartu agar berhentinya terasa fisik
   const jitter = Math.floor(Math.random() * 40 - 20);
   const targetX = -(winnerIndex * itemWidth - centerOffset + jitter);
 
   const track = document.querySelector('#gacha-track');
-  // 5 detik spin dengan cubic bezier CS:GO / CS2 case unboxing
+  // 5 detik spin dengan easing cubic bezier
   setTimeout(() => {
     track.style.transition = 'transform 4.8s cubic-bezier(0.12, 0.8, 0.2, 1)';
     track.style.transform = `translateX(${targetX}px)`;
@@ -2354,13 +2370,87 @@ function spinCS2Egg() {
   }, 5000);
 }
 
-document.querySelector('#btn-shop-open-egg').onclick = () => spinCS2Egg();
-document.querySelector('#btn-gacha-spin').onclick = () => spinCS2Egg();
+document.querySelector('#btn-shop-open-egg').onclick = () => spinMysteryEgg();
+document.querySelector('#btn-gacha-spin').onclick = () => spinMysteryEgg();
 document.querySelector('#btn-gacha-close').onclick = () => {
   if (isGachaSpinning) return;
   document.querySelector('#gacha-overlay').classList.add('hidden');
   syncModalState();
 };
+
+// ---------- Shop: tab Upgrades / Items / Skins ----------
+// Tab terakhir diingat per perangkat (kunci localStorage 'zootoss-shop-tab').
+const SHOP_TABS = ['upgrades', 'items', 'skins'];
+function setShopTab(tab) {
+  if (!SHOP_TABS.includes(tab)) tab = 'upgrades';
+  document.querySelectorAll('[data-shop-tab]').forEach((b) => {
+    const on = b.dataset.shopTab === tab;
+    b.classList.toggle('is-on', on);
+    b.setAttribute('aria-selected', on ? 'true' : 'false');
+  });
+  document.querySelectorAll('[data-shop-panel]').forEach((p) => p.classList.toggle('hidden', p.dataset.shopPanel !== tab));
+  try { localStorage.setItem('zootoss-shop-tab', tab); } catch { /* storage diblokir */ }
+}
+document.querySelectorAll('[data-shop-tab]').forEach((b) => { b.onclick = () => { sfx.playPop(); setShopTab(b.dataset.shopTab); }; });
+{ let saved = null; try { saved = localStorage.getItem('zootoss-shop-tab'); } catch { /* storage diblokir */ } setShopTab(saved); }
+
+// ---------- Skins Zookeeper ----------
+// Classic gratis, Farm/Jungle dibeli pakai cash (harga di gameState.skinCost), sisanya USDC. Kontrak ZooTossShop
+// sekarang belum bisa menambah item, jadi skin USDC hanya bisa dicoba (Preview) sampai kontrak v2 siap.
+let previewSkin = null;
+function endSkinPreview() {
+  if (!previewSkin) return;
+  previewSkin = null;
+  world.setSkin(state.equippedSkin);
+  renderShopSkins();
+}
+const hexCss = (n) => `#${n.toString(16).padStart(6, '0')}`;
+function renderShopSkins() {
+  const box = document.querySelector('#shop-skins');
+  if (!box) return;
+  box.innerHTML = SKINS.map((s) => {
+    const zone = ZONES.find((z) => z.id === s.zone);
+    const owned = state.ownedSkins.includes(s.id);
+    const equipped = state.equippedSkin === s.id;
+    let actions;
+    if (equipped) actions = `<button class="zt-btn zt-btn--sm" disabled>Equipped</button>`;
+    else if (owned) actions = `<button class="zt-btn zt-btn--sm zt-btn--primary" data-skin-equip="${s.id}">Equip</button>`;
+    else if (s.unlock === 'cash') actions = `<button class="zt-btn zt-btn--sm zt-btn--primary" data-skin-buy="${s.id}">Buy $${formatNum(state.skinCost(s.id))}</button>`;
+    else actions = `<button class="zt-btn zt-btn--sm" data-skin-preview="${s.id}">${previewSkin === s.id ? 'Stop' : 'Preview'}</button>`
+      + `<button class="zt-btn zt-btn--sm zt-skin__soon" disabled title="Opens with the next USDC Shop update">Coming soon<span class="zt-skin__price">${s.usdc} USDC</span></button>`;
+    return `<div class="zt-skin${equipped || previewSkin === s.id ? ' is-on' : ''}" data-skin="${s.id}">
+      <img class="zt-skin__img" src="${getAnimalThumb(`skin_${s.id}`)}" alt="">
+      <div class="zt-skin__name zt-title">${s.name}</div>
+      <div class="zt-skin__zone"><i style="background:${hexCss(zone?.stripes?.[0] ?? 0xffffff)}"></i>${zone?.name ?? ''}</div>
+      <div class="zt-skin__actions">${actions}</div>
+    </div>`;
+  }).join('');
+}
+document.querySelector('#shop-skins').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b || b.disabled) return;
+  if (b.dataset.skinBuy) {
+    const id = b.dataset.skinBuy;
+    const cost = state.skinCost(id);
+    if (!state.buySkin(id)) { showNotice(`NOT ENOUGH CASH! NEED $${formatNum(cost)}`); return; }
+    previewSkin = null;
+    sfx.playLevelUp();
+    world.setSkin(state.equippedSkin);
+    showNotice(`NEW SKIN: ${SKINS.find((s) => s.id === id).name.toUpperCase()}!`);
+    updateUI();
+  } else if (b.dataset.skinEquip) {
+    previewSkin = null;
+    state.equipSkin(b.dataset.skinEquip);
+    sfx.playPop();
+    world.setSkin(state.equippedSkin);
+  } else if (b.dataset.skinPreview) {
+    const id = b.dataset.skinPreview;
+    sfx.playPop();
+    previewSkin = previewSkin === id ? null : id;
+    world.setSkin(previewSkin || state.equippedSkin);
+  }
+  renderShopSkins();
+});
 
 // 2. MAKANAN AJAIB (1, 5, 10 PCS)
 function buyMagicFood(qty, cost) {

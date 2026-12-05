@@ -236,8 +236,8 @@ export function tickAnimal(animal, t, opts) {
   }
 }
 
-export function createZookeeper(scale) {
-  const keeper = buildAnimal(zookeeperSpec);
+export function createZookeeper(scale, spec = zookeeperSpec) {
+  const keeper = buildAnimal(spec);
   keeper.group.scale.setScalar(scale);
   return keeper;
 }
@@ -251,7 +251,8 @@ export function buildVoxelAnimal(id, rarity, mutation = 'Normal') {
   return animal.group;
 }
 
-export function buildPlayerZookeeper(scale = 0.3) {
-  const keeper = createZookeeper(scale);
+/** Zookeeper pemain; spec = skin (src/skins.js), default Classic (zookeeper.json). */
+export function buildPlayerZookeeper(scale = 0.3, spec = zookeeperSpec) {
+  const keeper = createZookeeper(scale, spec);
   return { group: keeper.group, parts: keeper.parts, instance: keeper };
 }

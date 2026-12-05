@@ -1,4 +1,4 @@
-import { FOOD_TIERS, MUTATION_DATA, ZONES, RARITY_RANK, foodZoneOf, foodRarities } from './gameData.js';
+import { FOOD_TIERS, MUTATION_DATA, ZONES, RARITY_RANK, foodZoneOf, foodRarities, SKINS } from './gameData.js';
 import { D, MODE } from './difficulty.js';
 import { LEGACY_SHOP_ADDRESSES } from './web3Config.js';
 
@@ -168,6 +168,8 @@ export class GameState {
 
     this.equippedPets = []; // UIDs of equipped companion pets (max 2)
     this.autoSellRarity = 'None'; // 'None', 'Common', 'Common+Rare'
+    this.ownedSkins = ['classic']; // skin Zookeeper yang dimiliki (tetap setelah Rebirth)
+    this.equippedSkin = 'classic';
 
     this.load();
   }
@@ -407,6 +409,34 @@ export class GameState {
     const powerSpent = Math.max(5, Math.round(this.power * (percent / 100)));
     const cashGain = Math.round(Math.max(100, Math.round(powerSpent * 35 * this.getRebirthMultiplier())) * D.powerSellCashMul);
     return { powerSpent, cashGain };
+  }
+
+  /** Harga skin cash: penghasilan/detik hewan terendah zona skin × D.skinCostSeconds. null = bukan skin cash. */
+  skinCost(id) {
+    const skin = SKINS.find(k => k.id === id);
+    if (!skin || skin.unlock !== 'cash') return null;
+    const z = ZONES.find(zz => zz.id === skin.zone) || ZONES[0];
+    const secs = D.skinCostSeconds?.[id] ?? 1800;
+    return Math.max(1000, Math.round(z.animals[0].baseCps * D.incomeMul * secs));
+  }
+
+  /** Beli skin cash (langsung dipakai). false kalau sudah dimiliki, bukan skin cash, atau uang kurang. */
+  buySkin(id) {
+    if (this.ownedSkins.includes(id)) return false;
+    const cost = this.skinCost(id);
+    if (cost === null || this.money < cost) return false;
+    this.money -= cost;
+    this.ownedSkins.push(id);
+    this.equippedSkin = id;
+    this.save();
+    return true;
+  }
+
+  equipSkin(id) {
+    if (!this.ownedSkins.includes(id)) return false;
+    this.equippedSkin = id;
+    this.save();
+    return true;
   }
 
   /** Harga Mystery Egg: mode hard = penghasilan hewan teratas zona terjauh × D.eggCostSeconds. */
@@ -799,6 +829,7 @@ export class GameState {
       web3Legacy: this.web3Legacy,
       web3PowerBuys: this.web3PowerBuys,
       equippedPets: this.equippedPets,
+      ownedSkins: this.ownedSkins, equippedSkin: this.equippedSkin,
       autoSellRarity: this.autoSellRarity
     };
   }
@@ -892,6 +923,10 @@ export class GameState {
     });
     if (d.equippedPets) this.equippedPets = d.equippedPets.filter(uid => this.inventory.some(a => a.uid === uid));
     if (d.autoSellRarity) this.autoSellRarity = d.autoSellRarity;
+    // Skin: hanya id yang dikenal; Classic selalu dimiliki; skin terpakai harus dimiliki
+    const known = new Set(SKINS.map(k => k.id));
+    this.ownedSkins = ['classic', ...(d.ownedSkins || []).filter(id => known.has(id) && id !== 'classic')];
+    this.equippedSkin = this.ownedSkins.includes(d.equippedSkin) ? d.equippedSkin : 'classic';
     this.daily = d.daily ?? null;
     this.indexClaimed = d.indexClaimed ?? [];
     this.web3Synced = d.web3Synced ?? {};

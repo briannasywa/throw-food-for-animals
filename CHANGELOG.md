@@ -23,7 +23,9 @@ Use only the sections you need: `Added`, `Changed`, `Fixed`, `Removed`. Bump the
 - The courtyard sits in a forest: dense voxel trees right outside the fence, taller trees behind them and soft forest hills in the distance.
 - Each zone has its own sky and mist while your food flies through it, and Galaxy has a starry sky.
 - The Legendary Bait has its own model: a golden, crowned meat-on-the-bone with sparkles.
+- Zookeeper skins in the new Skins tab of the Shop: buy Farm Overalls and Jungle Ranger with cash and wear them right away. Six more zone skins (USDC) can be tried on with Preview and open with the next USDC Shop update.
 ### Changed
+- The Shop has three tabs: Upgrades, Items and Skins. USDC items sit with the rest, the wallet status shows on every tab, and the Shop remembers your last tab.
 - New map: a bigger courtyard (110 × 90 m) with a fence all around; Gym, Shop and Pen moved to fit. You walk only in the courtyard and the Throwing Zone; the track and animal zones are for your food.
 - The Lobby is 0–30 m and Farm starts at 31 m (Galaxy 2,849–5,018 m). This replaces the 200 m Lobby, and throw distances are back to the values that fit it.
 - The track is 36 m wide from the Lobby on, and tall cliff walls line every zone, so there is no empty sky beside the track.
