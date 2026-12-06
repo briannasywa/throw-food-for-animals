@@ -10,7 +10,8 @@ import { D } from './difficulty.js';
 import { ZONES, FOOD_TIERS, MUTATION_DATA, SKINS } from './gameData.js';
 import { GameState, ACHIEVEMENTS, todayKey } from './gameState.js';
 import {
-  TEAM_SIZE, ENERGY_PER_DAY, CHAMPION_WINS, RECENT_OPPONENTS, fighterOf, fighterScore, simulateBattle, trophyChange,
+  TEAM_SIZE, ENERGY_PER_DAY, CHAMPION_WINS, RECENT_OPPONENTS, fighterOf, fighterScore, trophyChange,
+  createBattle, resolveTurn, autoPlay,
   wildOpponent,
 } from './battleRules.js';
 import {
@@ -35,6 +36,33 @@ const int = (v) => (Number.isFinite(Number(v)) ? Math.trunc(Number(v)) : NaN);
 const isUid = (v) => typeof v === 'number' && Number.isFinite(v);
 
 // ---------- battle (src/battleRules.js) ----------
+/** Battle selesai: trofi, hadiah (menang: 3 menit penghasilan Pen), kemenangan tiap hewan tim, lawan terakhir. */
+function finishBattle(s, win, forfeit = false) {
+  const live = s.battleLive;
+  s.battleLive = null;
+  const trophyDelta = trophyChange(win, s.battle.trophies, live.opp.trophies);
+  s.battle.trophies = Math.max(0, s.battle.trophies + trophyDelta);
+  s.battle.best = Math.max(s.battle.best || 0, s.battle.trophies);
+  s.battle.recent = [live.opp.id, ...(s.battle.recent || []).filter(x => x !== live.opp.id)].slice(0, RECENT_OPPONENTS);
+  let cash = 0;
+  const champions = [];
+  if (win) {
+    s.battle.wins += 1;
+    cash = Math.max(50, Math.floor(s.getCurrentCps() * 60 * 3));
+    s.money += cash;
+    s.totalEarned += cash;
+    const owned = new Set([...s.inventory, ...s.storage].map(a => a.uid));
+    live.sides[0].team.forEach(({ uid }) => {
+      if (!owned.has(uid)) return; // hewan dijual saat battle berjalan
+      const wins = (s.animalWins[uid] || 0) + 1;
+      s.animalWins[uid] = wins;
+      if (wins === CHAMPION_WINS) champions.push(uid);
+    });
+  } else {
+    s.battle.losses += 1;
+  }
+  return { win, forfeit, trophyDelta, trophies: s.battle.trophies, cash, champions, energy: s.battle.energy, turns: live.turn };
+}
 /** Battle tersisa hari ini (energi diisi ulang saat tanggal pemain berganti; tanggal tidak bisa mundur). */
 export function battleEnergy(s) {
   const today = todayKey(s.timeZone);
@@ -339,48 +367,50 @@ const ACTIONS = {
   },
 
   /**
-   * Satu battle. Lawan (ctx.opponent: { id, name, trophies, team: [{ id, mutation }] }) dipilih server dari tim
-   * pertahanan pemain lain; tanpa itu (mode lokal / tidak ada lawan cocok) = tim liar dari zona terjauh pemain.
+   * Mulai battle bergiliran (memakai 1 battle hari ini). Lawan (ctx.opponent: { id, name, trophies, team: [{ id,
+   * mutation }] }) dipilih server dari tim pertahanan pemain lain; tanpa itu (mode lokal / tidak ada lawan cocok)
+   * = tim liar dari zona terjauh pemain. Battle yang belum selesai dilanjutkan, bukan diganti.
    */
-  battle(s, p, ctx) {
+  battleStart(s, p, ctx) {
+    if (s.battleLive && !s.battleLive.over) return { live: s.battleLive, resumed: true };
     refreshEnergy(s);
     if (!(s.battle.energy > 0)) throw new ActionError('no_energy');
     const uids = pickTeam(s, p.uids);
     if (!uids.length) throw new ActionError('no_team');
-    const mine = uids.map(uid => fighterOf(s.inventory.find(a => a.uid === uid)));
+    const mine = uids.map(uid => s.inventory.find(a => a.uid === uid));
     let opp = ctx.opponent;
-    let theirs = (opp?.team || []).map(fighterOf).filter(Boolean).slice(0, TEAM_SIZE);
+    let theirs = (opp?.team || []).filter(a => fighterOf(a)).slice(0, TEAM_SIZE);
     if (!theirs.length) {
       opp = wildOpponent(s.getFarthestZone(), s.battle.trophies, ctx.rng);
-      theirs = opp.team.map(fighterOf);
+      theirs = opp.team;
     }
-    const sim = simulateBattle(mine, theirs, ctx.rng);
-    const win = sim.winner === 0;
-    const trophyDelta = trophyChange(win, s.battle.trophies, opp.trophies);
-    s.battle.trophies = Math.max(0, s.battle.trophies + trophyDelta);
-    s.battle.best = Math.max(s.battle.best || 0, s.battle.trophies);
     s.battle.energy -= 1;
     s.battle.team = uids;
-    s.battle.recent = [opp.id, ...(s.battle.recent || []).filter(x => x !== opp.id)].slice(0, RECENT_OPPONENTS);
-    let cash = 0;
-    const champions = [];
-    if (win) {
-      s.battle.wins += 1;
-      cash = Math.max(50, Math.floor(s.getCurrentCps() * 60 * 3)); // 3 menit penghasilan Pen
-      s.money += cash;
-      s.totalEarned += cash;
-      uids.forEach(uid => {
-        const wins = (s.animalWins[uid] || 0) + 1;
-        s.animalWins[uid] = wins;
-        if (wins === CHAMPION_WINS) champions.push(uid);
-      });
-    } else {
-      s.battle.losses += 1;
+    s.battleLive = createBattle(mine, theirs, opp);
+    return { live: s.battleLive };
+  },
+
+  /**
+   * Satu giliran battle: move = 'strike' | 'element' | 'skill' | { switch: i } | 'auto' (AI memilihkan).
+   * all: true = mainkan sisa battle dengan AI (Skip). Hasil akhir (final) dikreditkan saat battle selesai.
+   */
+  battleTurn(s, p, ctx) {
+    const live = s.battleLive;
+    if (!live || live.over) throw new ActionError('no_battle');
+    let events;
+    try {
+      events = p.all === true ? autoPlay(live, ctx.rng) : resolveTurn(live, p.move, ctx.rng);
+    } catch (err) {
+      if (err?.code) throw new ActionError('bad_move', err.code);
+      throw err;
     }
-    return {
-      win, trophyDelta, trophies: s.battle.trophies, cash, champions, energy: s.battle.energy, rounds: sim.rounds,
-      team: mine, opponent: { name: opp.name, trophies: opp.trophies, bot: Boolean(opp.bot), team: theirs }, log: sim.log,
-    };
+    return { events, over: live.over, final: live.over ? finishBattle(s, live.winner === 0) : null };
+  },
+
+  /** Menyerah: dihitung kalah. */
+  battleForfeit(s) {
+    if (!s.battleLive || s.battleLive.over) throw new ActionError('no_battle');
+    return { events: [], over: true, final: finishBattle(s, false, true) };
   },
 
   setName(s, p) {
@@ -555,6 +585,7 @@ export function sanitizeSaveData(raw, now = Date.now()) {
   s.battle.best = Math.max(s.battle.best, s.battle.trophies);
   const pickOwned = (src, max) => Object.fromEntries(Object.entries(src && typeof src === 'object' ? src : {})
     .filter(([uid, v]) => owned.has(uid) && Number.isInteger(v) && v > 0 && v <= max));
+  s.battleLive = null; // battle yang sedang berjalan di save yang tidak bertanda tangan dibatalkan
   s.animalWins = pickOwned(d.animalWins, wins);
   s.nftTokens = pickOwned(d.nftTokens, 1e12);
   s.isTraining = false;

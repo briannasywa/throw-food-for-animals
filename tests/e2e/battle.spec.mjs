@@ -1,31 +1,71 @@
-// Battle Arena (0.22.0) in online mode: the server picks the opponent and computes the fight; the browser plays it.
+// Battle Arena in online mode (turn-based in the 3D arena since 0.25.0): the server picks the opponent, keeps the
+// battle and resolves every turn; the browser sends the chosen move and plays the events.
 import { test, expect, waitForGame, ONBOARDED_KEY, throwUntilCatch } from './fixtures.mjs';
 
-test('battle: pick a team, fight, get trophies and use a battle', async ({ page }) => {
+async function openWithAnimal(page) {
   await page.addInitScript((key) => { try { localStorage.setItem(key, '1'); } catch { /* ignore */ } }, ONBOARDED_KEY);
   await page.goto('/?mode=hard');
   await waitForGame(page);
   await expect(page.locator('#modal-net')).toBeHidden({ timeout: 60_000 });
   await throwUntilCatch(page);
+}
+const moveReady = (page) => expect(page.locator('[data-bmove="strike"]')).toBeEnabled({ timeout: 60_000 });
 
+test('battle: start in the 3D arena, play turns, finish and get the result', async ({ page }) => {
+  await openWithAnimal(page);
   await page.keyboard.press('KeyV');
   await expect(page.locator('#modal-battle')).toBeVisible();
   await expect(page.locator('#bt-energy')).toHaveText('10/10');
   await expect(page.locator('#bt-team .zt-fighter')).toHaveCount(1); // automatic team: the one animal in the Pen
 
   await page.locator('#bt-fight').click();
-  await expect(page.locator('#bt-arena')).toBeVisible();
-  await expect(page.locator('#bt-opp-name')).not.toHaveText('Opponent');
-  await page.locator('#bt-skip').click();
-  await expect(page.locator('#bt-result')).toBeVisible();
-  await expect(page.locator('#bt-result')).toContainText(/Victory|Defeat/);
+  await expect(page.locator('#battle-hud')).toBeVisible();
+  await expect(page.locator('#modal-battle')).toBeHidden();
+  expect(await page.evaluate(() => window.__zt.world.inBattle)).toBe(true);
+  // the live battle is in the server state and uses one battle
+  const live = await page.evaluate(() => window.__zt.state.battleLive);
+  expect(live.sides[0].team.length).toBe(1);
+  expect(await page.evaluate(() => window.__zt.state.battle.energy)).toBe(9);
 
-  const b = await page.evaluate(() => window.__zt.state.battle);
-  expect(b.energy).toBe(9);
+  // one turn by hand (keyboard 1 = Strike): the turn counter moves on the server
+  await moveReady(page);
+  await page.keyboard.press('Digit1');
+  await expect.poll(() => page.evaluate(() => window.__zt.state.battleLive?.turn ?? 99), { timeout: 60_000 }).toBeGreaterThan(0);
+
+  // then let Auto play and skip to the end
+  if (await page.locator('#bh-result').isHidden()) {
+    await moveReady(page);
+    await page.locator('#bh-auto').click();
+    await page.locator('#bh-skip').click({ timeout: 60_000 }).catch(() => {}); // the battle may already be over
+  }
+  await expect(page.locator('#bh-result')).toBeVisible({ timeout: 90_000 });
+  await expect(page.locator('#bh-result-title')).toHaveText(/Victory!|Defeat/);
+  const b = await page.evaluate(() => ({ ...window.__zt.state.battle, live: window.__zt.state.battleLive }));
+  expect(b.live).toBeNull();
   expect(b.wins + b.losses).toBe(1);
-  expect(b.team.length).toBe(1);
 
-  await page.locator('#bt-back').click();
-  await expect(page.locator('#bt-setup')).toBeVisible();
+  await page.locator('#bh-continue').click();
+  await expect(page.locator('#battle-hud')).toBeHidden();
+  await expect(page.locator('#modal-battle')).toBeVisible();
   await expect(page.locator('#bt-energy')).toHaveText('9/10');
+  expect(await page.evaluate(() => window.__zt.world.inBattle)).toBe(false);
+});
+
+test('battle: a reload resumes the same fight (the server keeps it)', async ({ page }) => {
+  await openWithAnimal(page);
+  await page.keyboard.press('KeyV');
+  await page.locator('#bt-fight').click();
+  await moveReady(page);
+  const before = await page.evaluate(() => window.__zt.state.battleLive.opp.name);
+
+  await page.reload();
+  await waitForGame(page);
+  await expect(page.locator('#modal-net')).toBeHidden({ timeout: 60_000 });
+  await page.waitForFunction(() => window.__zt.state.serverAuth === 1 && window.__zt.state.battleLive, null, { timeout: 60_000 });
+  await page.keyboard.press('KeyV');
+  await expect(page.locator('#bt-fight')).toHaveText('Resume your battle');
+  await page.locator('#bt-fight').click();
+  await expect(page.locator('#battle-hud')).toBeVisible();
+  expect(await page.evaluate(() => window.__zt.state.battleLive.opp.name)).toBe(before);
+  expect(await page.evaluate(() => window.__zt.state.battle.energy)).toBe(9); // resuming did not use another battle
 });

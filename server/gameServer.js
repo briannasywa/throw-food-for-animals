@@ -181,11 +181,11 @@ export function createGameServer({ store, verifyUser, chain = null, secret, nft 
     return null; // runAction memakai tim liar
   }
 
-  async function battle(uid, params, ctx) {
-    const opponent = await pickOpponent(uid, (await loadState(uid)).state);
-    const out = await withState(uid, (s) => runAction(s, 'battle', params, { ...ctx, now: now(), opponent }));
-    await saveTeam(uid, out.state);
-    return out;
+  /** Mulai battle: server mencarikan lawan (kecuali ada battle yang belum selesai: itu yang dilanjutkan). */
+  async function battleStart(uid, params, ctx) {
+    const { state } = await loadState(uid);
+    const opponent = state.battleLive && !state.battleLive.over ? null : await pickOpponent(uid, state);
+    return withState(uid, (s) => runAction(s, 'battleStart', params, { ...ctx, now: now(), opponent }));
   }
 
   // ---------- NFT Champion ----------
@@ -336,7 +336,7 @@ export function createGameServer({ store, verifyUser, chain = null, secret, nft 
       if (action === 'web3Sync') out = await web3Sync(user.id, user);
       else if (action === 'transferPrepare') out = { state: (await loadState(user.id)).state, result: { ticket: makeTicket(user.id) } };
       else if (action === 'transferClaim') out = await transferClaim(user.id, params);
-      else if (action === 'battle') out = await battle(user.id, params, ctx);
+      else if (action === 'battleStart') out = await battleStart(user.id, params, ctx);
       else if (action === 'nftVoucher') out = await nftVoucher(user, params);
       else if (action === 'nftSync') out = await nftSync(user, params);
       else {
@@ -353,7 +353,8 @@ export function createGameServer({ store, verifyUser, chain = null, secret, nft 
         await updateLeaderboard(user.id, out.state);
       }
       // Tim pertahanan: saat dimuat (tim otomatis untuk pemain yang belum pernah battle), ganti tim, ganti nama
-      if (['sync', 'battleSetTeam', 'setName'].includes(action)) await saveTeam(user.id, out.state);
+      // … dan saat battle selesai (trofi berubah)
+      if (['sync', 'battleSetTeam', 'setName'].includes(action) || r.final) await saveTeam(user.id, out.state);
       return json({ state: out.state.toSaveData(), result: out.result || {}, serverTime: now() });
     } catch (err) {
       if (err instanceof ActionError) {

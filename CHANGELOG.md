@@ -16,6 +16,16 @@ Format (newest on top):
 
 Use only the sections you need: `Added`, `Changed`, `Fixed`, `Removed`. Bump the version in `package.json` to match the top entry.
 
+## 0.25.0 — 2026-12-06
+### Added
+- Battles are now turn-based and happen in a 3D arena in the courtyard: your animal and the opponent's face each other, and each turn you pick a move.
+- Four choices per turn: Strike (never misses), your animal's element move (stronger, 6 uses), its role skill (Guard, Smash, Dash or Breather), or Switch to another animal in your team.
+- Auto plays your turns for you, and Skip to end finishes the fight at once.
+- A battle you leave unfinished (reload, closed tab) is kept: open Battle and press Resume your battle.
+- Forfeit leaves a battle; it counts as a loss.
+### Changed
+- A battle now takes a minute or two instead of a few seconds. Trophies, the 10 battles a day, rewards and Champions work as before.
+
 ## 0.24.1 — 2026-12-05
 ### Fixed
 - The Skins tab no longer says USDC skins "open with the next update"; it explains that they go to the account signed in with your wallet.

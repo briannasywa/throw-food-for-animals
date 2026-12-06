@@ -111,7 +111,7 @@ Run them in the SQL Editor, one at a time.
     - progress survives a reload, and edits made in the browser are ignored;
     - made-up actions are refused;
     - the "Connection Lost" overlay appears and the game reconnects;
-    - a battle: automatic team, fight playback, result, one battle used.
+    - a turn-based battle in the 3D arena: start, a turn by keyboard, Auto + Skip, result, and resuming the same fight after a reload.
 
 Locally the e2e tests use the installed Chrome; CI downloads Chromium. Make **Tests** a required check in GitHub → Settings → Branches → `main`, so a red build can't be merged. Merging to `main` deploys to production.
 
