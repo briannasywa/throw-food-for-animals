@@ -9,21 +9,24 @@ import { buildCourtyardForest } from './courtyardForest.js';
 import { atmosphereAt, sunnyAtmosphere, FLIGHT_FOG } from './zoneAtmosphere.js';
 import { ChunkBatcher, disposeChunks } from './chunkBatcher.js';
 import { buildGym, buildShop, buildPen, PULLUP } from './courtyardProps.js';
-import { BattleStage } from './battleStage.js';
+import { BattleStage, ARENA } from './battleStage.js';
 import { skinSpec } from './skins.js';
 
 // Layout dunia (1 unit = 1 m, +z = arah lintasan). Pemain hanya bisa berjalan di courtyard + Zona Throwing;
 // lintasan & zona hewan (z ≥ 0) hanya untuk makanan dan kamera.
 export const LAYOUT = {
   throwZone: { x0: -12, x1: 12, z0: -5, z1: 0, spotZ: -2.5 },   // Zona Throwing (zona 0), lebar = lintasan
-  courtyard: { x0: -55, x1: 55, z0: -95, z1: -5 },             // lantai courtyard (dulu 84 × 65)
-  walk: { x: 53, zBack: -93, zFront: -5, throwX: 11 },          // batas jalan pemain
+  // Sejak 0.26.0 courtyard diperpanjang 45 m ke belakang (z0 −95 → −140) untuk arena battle di belakang kandang.
+  courtyard: { x0: -55, x1: 55, z0: -140, z1: -5 },            // lantai courtyard 110 × 135
+  walk: { x: 53, zBack: -138, zFront: -5, throwX: 11 },         // batas jalan pemain
   treeRing: 12,                                                // ruang cincin pohon di luar pagar (m)
   nearThrow: 103,                                              // ≤ 103 m (Lobby & Farm, 0.16.0) = lemparan dekat: kamera tetap di belakang pemain
   // environment-spec v1 §2.2 + revisi AD: lintasan 36 m mulai dari Lobby (persegi panjang, 0–30 m).
   // Zona Throwing & bukaan pagar tetap 24 m, jadi di z = 0 ada anak tangga 6 m kiri-kanan.
   track: { width: 36, groundWidth: 900 },
-  gym: [-32, -28], shop: [32, -28], penGateZ: -45, start: [0, -14],
+  // Kandang di tengah (x = 0), memanjang ke belakang sampai z −85 di ukuran maksimum; arena battle di belakangnya
+  // (z −98..−126, src/battleStage.js → ARENA).
+  gym: [-32, -28], shop: [32, -28], penX: 0, penGateZ: -45, start: [0, -14],
 };
 
 // Titik nol jarak lemparan: tepi depan Zona Throwing (z = 0). "Jarak d meter" = z dunia ORIGIN_Z + d, jadi lemparan
@@ -185,9 +188,11 @@ export class RobloxSeamlessWorld {
     // Dedicated Village/Courtyard Behind the Throw Line (-Z Area)
     this.worldStations = [
       { id: 'throw', name: 'Throw Line', pos: new THREE.Vector3(0, 0, LAYOUT.throwZone.spotZ), radius: 7, actionKey: 'SPACE', actionLabel: 'THROW FOOD', desc: 'Press Space or tap to throw' },
-      { id: 'plot', name: 'Animal Pen', pos: new THREE.Vector3(0, 0, -42), radius: 18, actionKey: 'P', actionLabel: 'MANAGE PEN', desc: 'Equip and view your animals' },
+      { id: 'plot', name: 'Animal Pen', pos: new THREE.Vector3(LAYOUT.penX, 0, -42), radius: 18, actionKey: 'P', actionLabel: 'MANAGE PEN', desc: 'Equip and view your animals' },
       { id: 'gym', name: 'Training Grounds', pos: new THREE.Vector3(LAYOUT.gym[0], 0, LAYOUT.gym[1]), radius: 8, actionKey: 'E', actionLabel: 'TRAIN PULL-UPS', desc: 'Auto-train your Power' },
       { id: 'shop', name: 'Shop Booth', pos: new THREE.Vector3(LAYOUT.shop[0], 0, LAYOUT.shop[1]), radius: 8, actionKey: 'T', actionLabel: 'OPEN SHOP', desc: 'Upgrades, pen slots and selling' },
+      // Arena battle (sejak 0.26.0 jadi stasiun: menu Battle dibuka dari sini, bukan dari tombol Menu)
+      { id: 'battle', name: 'Battle Arena', pos: new THREE.Vector3(ARENA.x, 0, ARENA.z), radius: 17, actionKey: 'V', actionLabel: 'BATTLE', desc: "Fight other players' teams" },
     ];
 
     this.throwPoseTimer = 0;
@@ -639,7 +644,7 @@ export class RobloxSeamlessWorld {
 
     // 4. Kandang: gerbang di z = -29, memanjang ke belakang; ukuran ikut slot (setPenSize)
     this.plotGroup = new THREE.Group();
-    this.plotGroup.position.set(0, 0, LAYOUT.penGateZ);
+    this.plotGroup.position.set(LAYOUT.penX, 0, LAYOUT.penGateZ);
     this.plotAnimals = new THREE.Group();
     this.plotGroup.add(this.plotAnimals);
     this.penAnimals = new Map(); // uid -> { mesh, target, wait, phase, blobR }
@@ -794,8 +799,10 @@ export class RobloxSeamlessWorld {
       const st = this.worldStations.find(s => s.id === 'plot');
       const d = (this.plotGroup.position.z - st.pos.z) * 2;
       const w = this.penWidth || 28;
-      return fit(new THREE.Vector3(0, 0, st.pos.z), w + 4, d + 4, 58);
+      return fit(new THREE.Vector3(st.pos.x, 0, st.pos.z), w + 4, d + 4, 58);
     }
+    // Arena battle dibidik serong dari arah halaman (seperti toko)
+    if (id === 'battle') return fit(new THREE.Vector3(ARENA.x, 2, ARENA.z), ARENA.w + 2, ARENA.d + 2, 40, -32);
     // Mode lempar: di belakang pemain, menghadap lintasan (Lobby & Farm terlihat)
     if (id === 'throw') {
       const z = LAYOUT.throwZone.spotZ;
@@ -1060,7 +1067,7 @@ export class RobloxSeamlessWorld {
     this.plotGroup.add(this.penStatic);
     // Titik & jangkauan prompt "MANAGE PEN" mengikuti ukuran kandang
     const st = this.worldStations.find(s => s.id === 'plot');
-    st.pos.set(0, 0, this.plotGroup.position.z - pen.d / 2);
+    st.pos.set(this.plotGroup.position.x, 0, this.plotGroup.position.z - pen.d / 2);
     st.radius = Math.max(pen.w, pen.d) / 2 + 2;
     for (const a of this.penAnimals.values()) {
       this.clampToPen(a.mesh.position);

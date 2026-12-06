@@ -740,3 +740,64 @@ html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
 /* Kontainer utama tidak boleh ter-scroll (overflow: hidden masih bisa digeser lewat fokus / scrollIntoView ke elemen
    di luar layar, mis. kartu tangkapan yang diparkir di kanan): clip mematikannya sama sekali. */
 .zt-root { overflow: clip; }
+
+/* ---------- Battle teman (0.26.0): room + PIN, hitung mundur giliran, chat & stiker ---------- */
+.zt-friend { display: flex; flex-direction: column; gap: 8px; }
+.zt-friend__row { display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; }
+.zt-friend__or { font-size: 12px; font-weight: 700; color: #5E6B78; text-transform: uppercase; }
+.zt-friend__input { flex: 1 1 130px; min-width: 0; font: inherit; font-family: var(--zt-font-title); font-size: 18px; letter-spacing: .12em; text-align: center;
+  padding: 8px 10px; border: 2px solid var(--zt-ink); border-radius: 10px; background: var(--zt-white); color: var(--zt-ink); user-select: text; }
+.zt-friend__input::placeholder { font-family: var(--zt-font-ui); font-size: 14px; letter-spacing: 0; color: #8A94A3; }
+.zt-friend__wait { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px; border: 2px dashed var(--zt-ink); border-radius: 12px;
+  background: #FFF7DA; text-align: center; }
+.zt-friend__label { font-size: 12px; font-weight: 700; color: #5E6B78; text-transform: uppercase; letter-spacing: .06em; }
+.zt-friend__pin { font-size: 44px; line-height: 1.05; letter-spacing: .08em; color: var(--zt-ink); user-select: text; }
+
+.zt-btimer { min-width: 46px; padding: 3px 8px; border: 2px solid var(--zt-ink); border-radius: 999px; background: var(--zt-white);
+  font-family: var(--zt-font-title); font-size: 14px; line-height: 1.3; text-align: center; color: var(--zt-ink); }
+.zt-btimer.is-low { background: var(--zt-danger); color: var(--zt-white); }
+.zt-bpanel__foot { align-items: center; }
+.zt-bresult__actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.zt-bresult__actions .zt-btn:disabled { filter: grayscale(.7); opacity: .7; cursor: not-allowed; }
+/* Battle teman selesai: chat tetap bisa dipakai (tombol Leave ada di panel hasil) */
+.zt-bhud.is-room.is-over .zt-bpanel__foot { display: flex; }
+.zt-bhud.is-room.is-over #bh-forfeit, .zt-bhud.is-room.is-over #bh-timer { display: none; }
+
+.zt-bpanel { position: relative; }
+.zt-bchat__btn { position: relative; }
+.zt-bchat__dot { position: absolute; top: -6px; right: -6px; width: 13px; height: 13px; border-radius: 50%; background: var(--zt-danger); border: 2px solid var(--zt-ink); }
+.zt-bchat { position: absolute; left: 0; bottom: calc(100% + 8px); z-index: 3; width: min(330px, 100%); padding: 8px 10px 10px;
+  display: flex; flex-direction: column; gap: 6px; }
+/* Layar lebar: panel chat di tepi kiri layar (di samping arena), supaya tidak menutupi hewan pemain.
+   Panel jurus selebar 780px di tengah, jadi tepi kirinya (100vw − 780px) / 2 dari tepi layar. */
+@media (min-width: 1100px) { .zt-bchat { left: calc(402px - 50vw); } }
+.zt-bchat__head { display: flex; align-items: center; gap: 6px; }
+.zt-bchat__title { flex: 1; font-size: 16px; color: var(--zt-ink); }
+.zt-bchat__log { height: 104px; overflow-y: auto; padding: 6px 8px; border: 2px solid var(--zt-ink); border-radius: 10px; background: var(--zt-white);
+  display: flex; flex-direction: column; gap: 3px; font-size: 13px; font-weight: 600; color: var(--zt-ink); user-select: text; overscroll-behavior: contain; }
+.zt-bchat__log:empty::before { content: 'Say hi, or send a sticker.'; color: #8A94A3; }
+.zt-bchat__line { overflow-wrap: anywhere; }
+.zt-bchat__line b { margin-right: 5px; font-weight: 700; color: var(--zt-danger-d, #B4232F); }
+.zt-bchat__line.is-mine b { color: var(--zt-primary-d, #1C5FD0); }
+.zt-bchat__line.is-sticker span { font-size: 20px; line-height: 1; vertical-align: middle; }
+.zt-bchat__stickers { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; }
+.zt-bchat__sticker { height: 34px; padding: 0; border: 2px solid var(--zt-ink); border-radius: 9px; background: var(--zt-white); font-size: 19px; line-height: 1; cursor: pointer; }
+.zt-bchat__sticker:hover { background: #FFF1B8; }
+.zt-bchat__sticker:active { transform: translateY(1px); }
+.zt-bchat__form { display: flex; gap: 6px; }
+.zt-bchat__form .zt-lb__input { padding: 6px 9px; font-size: 14px; user-select: text; }
+
+.zt-bbubble { position: absolute; transform: translate(-50%, -100%); max-width: 200px; padding: 6px 10px 7px; border: 2px solid var(--zt-ink); border-radius: 14px;
+  background: var(--zt-white); color: var(--zt-ink); font-family: var(--zt-font-ui); font-size: 14px; font-weight: 700; line-height: 1.25; text-align: center;
+  overflow-wrap: anywhere; box-shadow: 0 3px 0 rgba(27, 34, 51, .35); animation: zt-bbubble 3.6s ease-out forwards; }
+.zt-bbubble::after { content: ''; position: absolute; left: 50%; bottom: -8px; width: 12px; height: 12px; margin-left: -6px; background: var(--zt-white);
+  border-right: 2px solid var(--zt-ink); border-bottom: 2px solid var(--zt-ink); transform: rotate(45deg); }
+.zt-bbubble.is-sticker { padding: 4px 10px 6px; font-size: 40px; line-height: 1.1; }
+@keyframes zt-bbubble { 0% { opacity: 0; margin-top: 12px; scale: .6; } 8% { opacity: 1; margin-top: 0; scale: 1.06; } 14% { scale: 1; } 85% { opacity: 1; } 100% { opacity: 0; margin-top: -14px; } }
+@media (max-width: 640px) {
+  .zt-friend__pin { font-size: 36px; }
+  .zt-bchat { width: 100%; }
+  .zt-bchat__log { height: 84px; }
+  .zt-bbubble { max-width: 150px; font-size: 13px; }
+  .zt-bbubble.is-sticker { font-size: 32px; }
+}

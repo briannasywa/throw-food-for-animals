@@ -90,5 +90,11 @@ Every visitor gets a guest account, so a bot could create many. `src/captcha.js`
   - Champion NFTs need a server-signed voucher, issued only to the account's own Web3 wallet.
 
   Details in [battle.md](battle.md). `NFT_SIGNER_KEY` is a key that only signs vouchers; if it leaks, rotate it with `setSigner`.
+- **Friend battles** (0.26.0):
+  - The room is kept and resolved by the server; a pick is not sent to the other player before the turn is resolved.
+  - They change no save, so they cannot be used to trade wins.
+  - Chat is plain text between the two players of a room. It is cleaned and length-capped on the server and never rendered as HTML, but there is **no word filter and no report button**: a player can only mute the other one. Chat is not stored after the room is deleted (rooms are removed when both players leave, or after 30 idle minutes).
+  - A PIN has 6 digits. Wrong tries are limited to 8 per minute per player per server instance, so guessing an open room is slow but not impossible; the stake is one friendly match.
+  - The browser asks for the room about once a second per player in a friend battle. That is one function call and one database read each time.
 - **Easy mode** (`?mode=easy`, dev only) is local, saved in the browser, and has no leaderboard.
 - **Dependencies:** `npm audit --omit=dev` reports only low-severity `elliptic` advisories, through ethers v5 in the browser. MetaMask signs every transaction, so the game never signs with `elliptic`. `ws` is pinned to a fixed version (`overrides` in `package.json`), and the server no longer loads ethers. Moving the browser to ethers v6 would clear the rest.

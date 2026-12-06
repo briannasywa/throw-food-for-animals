@@ -12,26 +12,35 @@ export const SAVE_KEY = 'ZooToss_SaveData_v1_hard';
 /** Station positions from src/robloxSeamlessWorld.js (worldStations). */
 export const PAD = { x: 0, z: -2.5 }; // Throwing Zone (LAYOUT.throwZone.spotZ)
 export const SHOP = { x: 32, z: -28 }; // LAYOUT.shop
+export const ARENA = { x: 0, z: -110 }; // battle arena station (src/battleStage.js → ARENA)
+
+/**
+ * Watch a browser context: page errors and console errors are collected in `errors`, Google Fonts and the Vite HMR
+ * socket are answered locally. Used for the test's own context and for extra ones (a second player).
+ */
+export async function guardContext(context, errors) {
+  const watch = (page) => {
+    page.on('pageerror', (err) => errors.push(`pageerror @ ${page.url()}: ${err.stack || err.message}`));
+    page.on('console', (msg) => {
+      if (msg.type() !== 'error') return;
+      const { url, lineNumber } = msg.location();
+      errors.push(`console.error @ ${page.url()}: ${msg.text()}${url ? ` (${url}:${lineNumber})` : ''}`);
+    });
+  };
+  context.pages().forEach(watch);
+  context.on('page', watch);
+  await context.route(/^https:\/\/fonts\.(googleapis|gstatic)\.com\//,
+    (route) => route.fulfill({ status: 200, contentType: 'text/css', body: '' }));
+  // Vite HMR socket: answered locally and never forwarded to the dev server, so a source file saved while the
+  // tests run (other people working in src/) cannot full-reload a page mid-test. Dependency optimization is
+  // settled before the tests by global-setup.mjs, which keeps the real socket.
+  await context.routeWebSocket(/^wss?:\/\/localhost:\d+\//, () => {});
+}
 
 export const test = base.extend({
   pageErrors: [async ({ context }, use) => {
     const errors = [];
-    const watch = (page) => {
-      page.on('pageerror', (err) => errors.push(`pageerror @ ${page.url()}: ${err.stack || err.message}`));
-      page.on('console', (msg) => {
-        if (msg.type() !== 'error') return;
-        const { url, lineNumber } = msg.location();
-        errors.push(`console.error @ ${page.url()}: ${msg.text()}${url ? ` (${url}:${lineNumber})` : ''}`);
-      });
-    };
-    context.pages().forEach(watch);
-    context.on('page', watch);
-    await context.route(/^https:\/\/fonts\.(googleapis|gstatic)\.com\//,
-      (route) => route.fulfill({ status: 200, contentType: 'text/css', body: '' }));
-    // Vite HMR socket: answered locally and never forwarded to the dev server, so a source file saved while the
-    // tests run (other people working in src/) cannot full-reload a page mid-test. Dependency optimization is
-    // settled before the tests by global-setup.mjs, which keeps the real socket.
-    await context.routeWebSocket(/^wss?:\/\/localhost:\d+\//, () => {});
+    await guardContext(context, errors);
     await use(errors);
     expect(errors, 'page errors / console errors during the test').toEqual([]);
   }, { auto: true }],

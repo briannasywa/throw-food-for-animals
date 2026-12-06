@@ -1,4 +1,4 @@
-# Battle Arena & Champion NFTs (0.22.0, turn-based since 0.25.0)
+# Battle Arena & Champion NFTs (0.22.0, turn-based since 0.25.0, friend battles since 0.26.0)
 
 Players fight other players' animals in a **turn-based battle in a 3D arena**:
 - **Team:** the attacker picks up to 3 animals from their Pen. One animal per side is active.
@@ -6,7 +6,15 @@ Players fight other players' animals in a **turn-based battle in a 3D arena**:
 - **Server-run:** the game server keeps the battle and resolves every turn; the browser only sends the chosen move and plays the events.
 - **Champions:** an animal that wins `CHAMPION_WINS` battles becomes a Champion, and its owner can mint it as an ERC-721 NFT on Base Sepolia.
 
-Open it with **Menu → Battle**, or the **V** key on desktop. Starting a fight moves the camera to the arena in the back-right corner of the courtyard.
+The Battle panel opens **at the Battle Arena**, the station behind the Pen at the back of the courtyard, like the Shop and the Pen (since 0.26.0 there is no Battle button in the Menu; see [map-layout.md](map-layout.md)).
+- **Desktop:** walk onto the arena and press **V** or click the prompt.
+- **Phones:** the panel opens when you walk in.
+
+Starting a fight moves the camera to the arena. A battle left unfinished shows a reminder when the game opens.
+
+There are two kinds of battle:
+- **Ranked** (the rest of this page): against another player's saved team played by the AI, for trophies, cash and Champion wins.
+- **Friend battle:** against a friend who is online, through a room with a PIN. See [Friend battles](#friend-battles-rooms-with-a-pin).
 
 ## Rules ([`src/battleRules.js`](../src/battleRules.js))
 
@@ -61,7 +69,7 @@ The tuning knobs are the constants at the top of `battleRules.js`: `ENERGY_PER_D
 - **In the browser:** `main.js` plays the events one by one in the 3D arena ([`src/battleStage.js`](../src/battleStage.js)): attack lunge, hit sparks in the attacker's element colour, miss, Guard shield, heal ring, knock-out, switch. A turn's result is applied to the state after its animation.
 - **Keys:** 1–4 pick a move, Esc forfeits (with a confirmation), Enter continues after the result.
 
-## Matchmaking ([`server/gameServer.js`](../server/gameServer.js))## Matchmaking ([`server/gameServer.js`](../server/gameServer.js))
+## Matchmaking ([`server/gameServer.js`](../server/gameServer.js))
 
 - **Defense teams:** every player's defense team is a row in `battle_teams` (`name`, `trophies`, `team` = up to 3 `{ id, mutation }`). It is written when the player loads the game (automatic team: their 3 strongest Pen animals), changes the team, battles, or renames.
 - **Choosing an opponent:** a random team within ±150 trophies, widening to ±400 and then ±1,200 if needed. The player's own team and their last 5 opponents are skipped. If none is found, the opponent is a **wild team** of 3 animals from the attacker's farthest zone.
@@ -72,6 +80,51 @@ The tuning knobs are the constants at the top of `battleRules.js`: `ENERGY_PER_D
 - Defenders' trophies never change, so losing on purpose against someone does not help them.
 - Only the server runs the fight, with its own dice and from the fight it stored. Moves are validated (uses left, legal switch). The attacking team must be animals in the attacker's Pen.
 - The energy limit lives in the server save.
+
+## Friend battles (rooms with a PIN)
+
+Two players who are both online fight each other live, turn by turn, with chat and stickers. Code: [`server/rooms.js`](../server/rooms.js) (rooms), [`src/roomRules.js`](../src/roomRules.js) (limits and the sticker list), and the same turn engine as ranked battles.
+
+### For the player
+1. Player A opens Battle at the arena and presses **Create room**. The game shows a 6-digit PIN.
+2. Player B opens Battle, types the PIN under **Play with a friend**, and presses **Join**.
+3. Both are moved to the arena. Each turn both pick a move; the turn plays when both have picked.
+4. After the result, **Rematch** starts a new battle when both press it. **Leave** closes the room.
+
+| | |
+|---|---|
+| **Team** | The team set in the Battle panel when the room is created or joined (up to 3 Pen animals). |
+| **Turn clock** | `TURN_SECONDS` = 30 s. A player who has not picked by then gets a move from the AI. The clock starts once the room owner is in the arena. |
+| **Friendly** | Nothing is written to either save: no trophies, cash, daily battles or Champion wins. This stops two accounts from feeding each other wins. |
+| **Leaving** | Leaving during the battle (the **Leave** button, Esc) gives the match to the other player. So does going silent for 45 s (closed tab, lost connection). A reload returns to the same battle. |
+| **Waiting room** | Expires after 10 minutes. Creating a new room closes the player's previous one. Starting a ranked battle cancels a waiting room. |
+| **Chat** | Text up to `CHAT_MAX` = 80 characters, or one of the 12 stickers. Messages appear above the sender's animal and in the chat panel (**C** on desktop). **Mute** hides the other player's messages. |
+| **Ties** | At the 40-turn limit the team with more HP left (in %) wins; an exact tie goes to the player who joined the room. |
+
+### How it works
+
+| Action | What the server does |
+|---|---|
+| `roomCreate { uids }` | Reads the team from the caller's Pen, removes their older rooms, and stores a new room under a random PIN. |
+| `roomJoin { pin, uids }` | Adds the caller as the second player and starts the battle. A wrong PIN counts toward a limit of 8 wrong tries per minute. |
+| `roomState { pin, seq, chatN }` | Returns the room as this player sees it. The browser calls it about once a second; it also keeps the player marked as present and applies the turn clock. |
+| `roomMove { pin, move, turn }` | Stores the pick. When both players have picked, the turn is resolved with the server's dice. |
+| `roomChat { pin, text }` or `{ pin, sticker }` | Adds a message (one per 0.7 s per player; the last 30 are kept). |
+| `roomRematch { pin }` | Asks for another battle; it starts when both players asked. |
+| `roomLeave { pin }` | Cancels a waiting room, forfeits a running battle, or says goodbye after the result. The room is deleted once both players left. |
+
+- **One row per room:** the whole room (teams, battle state, picks, chat) is one row in `battle_rooms`, written only by the game server. Each write checks the row's `version`, so two players writing at the same moment cannot lose each other's change.
+- **Each player is side 0:** the server mirrors the battle and its events for the player who joined, so the browser code is the same for both.
+- **No state in the save:** room answers carry no save, and the browser asks for them outside the normal action queue (`client.query` in [`src/gameClient.js`](../src/gameClient.js)).
+- **Catching up:** the server keeps the last 4 resolved turns. A browser that fell further behind jumps to the current state without animation.
+- **In the browser:** the PIN of the current room is kept in `sessionStorage`, so a reload goes back to the battle.
+
+### Why this is hard to abuse
+- A player's pick is never sent to the other player before the turn is resolved; the browser only learns that the other player has picked.
+- Moves are validated like in ranked battles, against the battle the server stored, and only for the current turn.
+- Only the two players of a room can read it or write to it. Anyone else gets "no room with that PIN", the same answer as for a PIN that does not exist. Other players' user ids are never sent.
+- Chat text is cleaned on the server (control and text-direction characters removed, length capped) and shown as plain text, never as HTML. Stickers are sent as an id from a fixed list.
+- Players cannot read or write `battle_rooms` directly (no grants, RLS on).
 
 ## Champion NFT
 
@@ -95,6 +148,8 @@ The server's signature is checked byte for byte against the Solidity test vector
 1. **SQL:** run [`supabase/migrations/20261207090000_battles.sql`](../supabase/migrations/20261207090000_battles.sql) in the Supabase SQL Editor, after the 0.21.0 file. Until then:
    - battles work against wild teams only;
    - the Trophies board says it is not set up.
+
+   Then run [`supabase/migrations/20261208090000_battle_rooms.sql`](../supabase/migrations/20261208090000_battle_rooms.sql) (0.26.0). Until then, "Play with a friend" answers that friend battles are not available; everything else works.
 2. **Signer key:** create a **new** key that only signs vouchers. It holds no funds and is not the owner or deployer wallet, e.g. `cast wallet new`.
    - Put its private key in Vercel → Settings → Environment Variables as `NFT_SIGNER_KEY` (Sensitive, Production + Preview).
    - Keep its address for step 3.

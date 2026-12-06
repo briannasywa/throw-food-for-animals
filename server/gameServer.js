@@ -11,6 +11,7 @@
 //                save(uid, mode, data, prevVersion) → 'ok' | 'conflict'   (prevVersion null = baris baru),
 //                upsertLeaderboard(uid, row) }
 //              version = penanda versi baris (Supabase: kolom updated_at); save hanya berhasil kalau belum berubah.
+//              Battle teman (sejak 0.26.0): roomGet / roomInsert / roomUpdate / roomDelete / roomCleanup, lihat rooms.js.
 //   verifyUser (token) → { id, web3Address?, loadWeb3Address?() } | null   (alamat wallet dari identitas Web3 akun)
 //   chain      { inventory(shopAddress, wallet) → { powerUnits, baitUnits, powerPerBuy } }  (opsional)
 //   secret     kunci HMAC untuk tiket pemindahan progres guest → akun wallet
@@ -24,6 +25,7 @@ import { SHOP_CONTRACT_ADDRESS, PREVIOUS_SHOP_ADDRESSES } from '../src/web3Confi
 import { CHAMPION_WINS, TEAM_SIZE, teamSnapshot } from '../src/battleRules.js';
 import { USDC_SKINS } from '../src/gameData.js';
 import { animalKey, signChampion } from './nft.js';
+import { createRooms, ROOM_ACTIONS } from './rooms.js';
 
 export const MODE = 'hard'; // mode online; Easy hanya untuk uji lokal (tanpa server)
 const MAX_BODY = 8 * 1024;
@@ -301,9 +303,12 @@ export function createGameServer({ store, verifyUser, chain = null, secret, nft 
     return moved;
   }
 
+  // ---------- battle teman (room + PIN, lihat server/rooms.js) ----------
+  const rooms = createRooms({ store, loadState, displayName, now, rng, log });
+
   // ---------- HTTP ----------
   async function handle(request) {
-    if (request.method === 'GET') return json({ ok: true, mode: MODE, actions: [...new Set([...ACTION_NAMES, ...SERVER_ACTIONS])] });
+    if (request.method === 'GET') return json({ ok: true, mode: MODE, actions: [...new Set([...ACTION_NAMES, ...SERVER_ACTIONS, ...ROOM_ACTIONS])] });
     if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
 
     const auth = request.headers.get('authorization') || '';
@@ -332,6 +337,11 @@ export function createGameServer({ store, verifyUser, chain = null, secret, nft 
     const ctx = { now: now(), rng, timeZone: validTimeZone(body?.timeZone) };
 
     try {
+      // Room battle teman: tidak menyentuh save pemain, jadi jawabannya tanpa state
+      if (ROOM_ACTIONS.includes(action)) {
+        const out = await rooms.handle(user, action, params);
+        return json({ result: out.result, serverTime: now() });
+      }
       let out;
       if (action === 'web3Sync') out = await web3Sync(user.id, user);
       else if (action === 'transferPrepare') out = { state: (await loadState(user.id)).state, result: { ticket: makeTicket(user.id) } };
@@ -372,10 +382,34 @@ export function createGameServer({ store, verifyUser, chain = null, secret, nft 
 }
 
 /** Penyimpanan di memori: untuk tes & dev lokal (GAME_STORE=memory). */
-export function memoryStore() {
+export function memoryStore(clock = () => Date.now()) {
   const rows = new Map();
   const leaderboard = new Map();
   return {
+    // Room battle teman: pin → { host, guest, data, version, updatedAt }
+    rooms: new Map(),
+    async roomGet(pin) {
+      const r = this.rooms.get(pin);
+      return r ? { host: r.host, guest: r.guest, data: structuredClone(r.data), version: r.version } : null;
+    },
+    async roomInsert(pin, { host, data }) {
+      if (this.rooms.has(pin)) return 'conflict';
+      this.rooms.set(pin, { host, guest: null, data: structuredClone(data), version: 1, updatedAt: clock() });
+      return 'ok';
+    },
+    async roomUpdate(pin, { data, guest }, prevVersion) {
+      const r = this.rooms.get(pin);
+      if (!r || r.version !== prevVersion) return 'conflict';
+      r.data = structuredClone(data);
+      if (guest !== undefined) r.guest = guest;
+      r.version += 1;
+      r.updatedAt = clock();
+      return 'ok';
+    },
+    async roomDelete(pin) { this.rooms.delete(pin); },
+    async roomCleanup(host, olderThanMs) {
+      for (const [pin, r] of this.rooms) if (r.host === host || r.updatedAt < olderThanMs) this.rooms.delete(pin);
+    },
     rows, leaderboard,
     versions: new Map(),
     async load(uid, mode) {

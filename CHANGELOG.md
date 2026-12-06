@@ -16,6 +16,16 @@ Format (newest on top):
 
 Use only the sections you need: `Added`, `Changed`, `Fixed`, `Removed`. Bump the version in `package.json` to match the top entry.
 
+## 0.26.0 — 2026-12-06
+### Added
+- Play with a friend: in the Battle menu, Create room gives you a 6-digit PIN. Your friend types it in under "Play with a friend", and the two of you battle live, turn by turn.
+- Chat and stickers during a friend battle: messages pop up above the sender's animal and are kept in the chat panel (C opens it on desktop). You can mute your friend's messages.
+- Friend battles have 30 seconds per turn (after that the game picks a move for you) and a Rematch button. They are friendly matches: no trophies, cash or daily battles are used.
+- A reminder when you open the game with an unfinished battle: go to the arena to resume it.
+### Changed
+- The Battle Arena is bigger and now stands behind the Pen, in a courtyard that reaches further back. The Pen stays in the middle.
+- Battle now opens at the Battle Arena: walk onto it and press V (or tap the prompt; on phones it opens when you walk in). The Battle button in the Menu is gone.
+
 ## 0.25.0 — 2026-12-06
 ### Added
 - Battles are now turn-based and happen in a 3D arena in the courtyard: your animal and the opponent's face each other, and each turn you pick a move.

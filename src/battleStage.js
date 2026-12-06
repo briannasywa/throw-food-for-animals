@@ -1,6 +1,6 @@
 // Zoo Toss — panggung battle 3D (sejak 0.25.0).
 //
-// Arena voxel permanen di sudut kanan-belakang courtyard. Selama battle, hewan aktif tiap sisi berdiri berhadapan:
+// Arena voxel permanen di belakang kandang, di tengah courtyard bagian belakang. Selama battle, hewan aktif tiap sisi berdiri berhadapan:
 // sisi 0 (pemain) dekat kamera membelakangi layar, sisi 1 (lawan) di seberang menghadap kamera. Modul ini hanya
 // tampilan: jalannya battle dihitung aturan game (src/battleRules.js, server di mode online) dan main.js memutar
 // kejadiannya lewat anim() / swap().
@@ -8,13 +8,14 @@ import * as THREE from 'three';
 import { ChunkBatcher } from './chunkBatcher.js';
 import { buildVoxelAnimal, animateAnimal, ANIMAL_SPECS, specHeight, specFootprint } from './voxelAnimals.js';
 
-/** Pusat arena di dunia (courtyard x −55..55, z −95..−5; kandang paling lebar sampai x ±28). */
-export const ARENA = { x: 41, z: -68, w: 22, d: 18 };
-const PAD_Z = 4.6;                       // jarak pad tiap sisi dari garis tengah
+/** Pusat & ukuran arena di dunia (courtyard x −55..55, z −140..−5; kandang di depannya sampai z −85). */
+export const ARENA = { x: 0, z: -112, w: 32, d: 28 };
+const PAD_Z = 6.4;                       // jarak pad tiap sisi dari garis tengah
+const PAD = 8.4;                         // sisi pad tiap petarung
 const SIDE_Z = [PAD_Z, -PAD_Z];          // z lokal: pemain di depan (dekat kamera), lawan di belakang
 const FACE = [Math.PI, 0];               // model menghadap +Z; pemain menghadap lawan (−Z)
-const TARGET_HEIGHT = 3.3;               // tinggi petarung di arena (hewan raksasa sedikit lebih besar)
-const MAX_WIDTH = 4.6;                   // lebar jejak maksimum (hewan pendek & lebar tidak membesar melewati pad)
+const TARGET_HEIGHT = 4.2;               // tinggi petarung di arena (hewan raksasa sedikit lebih besar)
+const MAX_WIDTH = 6.0;                   // lebar jejak maksimum (hewan pendek & lebar tidak membesar melewati pad)
 const IDLE = { walking: false };
 const C = {
   ink: '#1B2233', cream: '#FFF4DC', sand: '#F2D9A6', sandD: '#E3C489', white: '#FFFFFF',
@@ -67,30 +68,30 @@ export class BattleStage {
     box(C.white, w, 0.06, 0.4, 0, 0.23, 0);                  // garis tengah
     // pad: bingkai gelap, warna sisi, titik putih di tengah
     [[PAD_Z, C.blue, C.blueD], [-PAD_Z, C.red, C.redD]].forEach(([z, c, cd]) => {
-      box(C.ink, 6.6, 0.06, 6.6, 0, 0.23, z);
-      box(cd, 6.2, 0.06, 6.2, 0, 0.25, z);
-      box(c, 5.2, 0.06, 5.2, 0, 0.27, z);
-      box(C.white, 1.2, 0.06, 1.2, 0, 0.29, z);
+      box(C.ink, PAD + 0.5, 0.06, PAD + 0.5, 0, 0.23, z);
+      box(cd, PAD, 0.06, PAD, 0, 0.25, z);
+      box(c, PAD - 1.3, 0.06, PAD - 1.3, 0, 0.27, z);
+      box(C.white, 1.6, 0.06, 1.6, 0, 0.29, z);
     });
     // tiang bendera di empat sudut (biru di sisi pemain, merah di sisi lawan)
     for (const sx of [-1, 1]) {
       for (const [sz, c] of [[1, C.blue], [-1, C.red]]) {
         const x = sx * (w / 2 - 0.6), z = sz * (d / 2 - 0.6);
-        box(C.wood, 0.5, 5.2, 0.5, x, 2.6, z);
-        box(C.ink, 0.7, 0.3, 0.7, x, 5.3, z);
-        box(c, 0.16, 1.5, 2.2, x, 4.3, z - sz * 1.3);
+        box(C.wood, 0.6, 6.6, 0.6, x, 3.3, z);
+        box(C.ink, 0.85, 0.35, 0.85, x, 6.75, z);
+        box(c, 0.18, 2.0, 3.0, x, 5.5, z - sz * 1.75);
       }
     }
     // papan di belakang sisi lawan: dua kotak warna tim mengapit tanda silang (VS)
     const bz = -d / 2 - 0.5;
-    box(C.wood, 0.5, 6.2, 0.5, -5.2, 3.1, bz);
-    box(C.wood, 0.5, 6.2, 0.5, 5.2, 3.1, bz);
-    box(C.ink, 11.6, 3.2, 0.4, 0, 5.1, bz);
-    box(C.cream, 11, 2.6, 0.3, 0, 5.1, bz + 0.12);
-    box(C.blue, 2.6, 1.6, 0.2, -3.4, 5.1, bz + 0.3);
-    box(C.red, 2.6, 1.6, 0.2, 3.4, 5.1, bz + 0.3);
-    box(C.orange, 0.5, 1.9, 0.2, 0, 5.1, bz + 0.3);
-    box(C.yellow, 1.9, 0.5, 0.2, 0, 5.1, bz + 0.3);
+    box(C.wood, 0.7, 8.4, 0.7, -7.4, 4.2, bz);
+    box(C.wood, 0.7, 8.4, 0.7, 7.4, 4.2, bz);
+    box(C.ink, 16.4, 4.4, 0.5, 0, 7.0, bz);
+    box(C.cream, 15.6, 3.6, 0.4, 0, 7.0, bz + 0.14);
+    box(C.blue, 3.8, 2.2, 0.25, -4.8, 7.0, bz + 0.36);
+    box(C.red, 3.8, 2.2, 0.25, 4.8, 7.0, bz + 0.36);
+    box(C.orange, 0.7, 2.6, 0.25, 0, 7.0, bz + 0.36);
+    box(C.yellow, 2.6, 0.7, 0.25, 0, 7.0, bz + 0.36);
     b.build(this.group, 'arena-static');
     this.group.traverse((o) => { if (o.isMesh) o.receiveShadow = true; });
   }
@@ -102,14 +103,14 @@ export class BattleStage {
     const portrait = aspect < 1;
     const back = portrait ? Math.min(2.2, 1 / Math.max(0.42, aspect)) : 1;
     return {
-      pos: new THREE.Vector3(ARENA.x + (portrait ? 6.4 : 7.2), 7.2 + 4.5 * (back - 1), ARENA.z + PAD_Z + 11 * back),
-      look: new THREE.Vector3(ARENA.x - 0.4, portrait ? -5.5 : -2.2, ARENA.z - 1.0),
+      pos: new THREE.Vector3(ARENA.x + (portrait ? 8.6 : 9.8), 9.6 + 6 * (back - 1), ARENA.z + PAD_Z + 14.5 * back),
+      look: new THREE.Vector3(ARENA.x - 0.5, portrait ? -7.2 : -2.9, ARENA.z - 1.3),
     };
   }
 
   /** Tempat pemain (Zookeeper) berdiri selama battle: di belakang hewannya, menghadap lawan. */
   trainerSpot() {
-    return { x: ARENA.x - 7.6, z: ARENA.z + PAD_Z + 1.2, rotY: Math.PI * 0.86 };
+    return { x: ARENA.x - 10.4, z: ARENA.z + PAD_Z + 1.6, rotY: Math.PI * 0.86 };
   }
 
   _build(animal) {
@@ -214,7 +215,7 @@ export class BattleStage {
         const k = Math.min(1, a.t / DUR[a.kind]);
         if (a.kind === 'attack') {
           const s = Math.sin(Math.PI * k);
-          z += dir * s * (PAD_Z * 2 - 3.2);
+          z += dir * s * (PAD_Z * 2 - 4.2);
           y += s * 0.7;
         } else if (a.kind === 'hit') {
           x = Math.sin(a.t * 60) * 0.22 * (1 - k);

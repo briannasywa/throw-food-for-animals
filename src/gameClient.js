@@ -55,7 +55,8 @@ export function createGameClient({ state, online, getToken = async () => null, o
   }
 
   // ---------- mode online ----------
-  async function post(action, params) {
+  /** Kirim satu permintaan ke server game. needState = jawaban harus berisi save (aksi game); false = hasil saja. */
+  async function post(action, params, needState = true) {
     if (paused) throw new OfflineError('paused');
     const token = await getToken();
     if (!token) throw new OfflineError('no_session');
@@ -73,7 +74,7 @@ export function createGameClient({ state, online, getToken = async () => null, o
     let body = null;
     try { body = await res.json(); } catch { /* bukan JSON */ }
     if (res.ok && body?.error) throw new ActionError(body.error, body.detail); // ditolak aturan game
-    if (res.ok && body?.state) {
+    if (res.ok && (needState ? body?.state : body?.result)) {
       if (Number.isFinite(body.serverTime)) offset = body.serverTime - (sentAt + Date.now()) / 2;
       lastOk = Date.now();
       onStatus('online');
@@ -154,6 +155,16 @@ export function createGameClient({ state, online, getToken = async () => null, o
   }
 
   /**
+   * Permintaan yang tidak mengubah save (room battle teman: server/rooms.js). Tidak lewat antrean aksi dan tidak
+   * memasang state, jadi boleh dipanggil berkala (tiap ±1 dtk) tanpa menahan aksi lain. Hanya ada di mode online.
+   * @returns {Promise<object>} result dari server. Gagal: ActionError atau OfflineError.
+   */
+  async function query(action, params = {}) {
+    if (!online) throw new ActionError('room_unavailable');
+    return (await post(action, params, false)).result;
+  }
+
+  /**
    * Perkiraan gaji & Power latihan sampai detik ini (dipanggil tiap detik untuk tampilan).
    * Mode lokal: ini pembayaran sungguhan dan disimpan. Mode online: hanya tampilan, server tetap yang menghitung.
    */
@@ -170,6 +181,7 @@ export function createGameClient({ state, online, getToken = async () => null, o
     now,
     act,
     actDeferred,
+    query,
     predict,
     flush,
     get busy() { return Boolean(pendingCommit); },

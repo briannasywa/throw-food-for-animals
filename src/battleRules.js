@@ -191,10 +191,12 @@ export function aiMove(live, s, rng = Math.random) {
  *   | { t: 'hit', s, ts, dmg, crit, eff, guard, hp } | { t: 'heal', s, amount, hp } | { t: 'faint', s }
  *   | { t: 'send', s, to } | { t: 'end', winner, timeout? }        (s = sisi pelaku, ts = sisi target)
  */
-export function resolveTurn(live, move, rng = Math.random) {
+export function resolveTurn(live, move, rng = Math.random, foeMove = undefined) {
   if (live.over) return [];
   const ev = [];
-  const moves = [move === 'auto' ? aiMove(live, 0, rng) : checkMove(live, 0, move), aiMove(live, 1, rng)];
+  // foeMove: aksi sisi 1 dari pemain kedua (battle teman, server/rooms.js); tanpa itu / 'auto' = AI
+  const pick = (s, m) => (m === undefined || m === 'auto' ? aiMove(live, s, rng) : checkMove(live, s, m));
+  const moves = [pick(0, move), pick(1, foeMove)];
   const tie = [rng(), rng()];
   const guard = [false, false];
   const skip = [false, false]; // sisi yang hewannya ganti / tumbang di giliran ini tidak menyerang lagi
@@ -272,6 +274,12 @@ export function resolveTurn(live, move, rng = Math.random) {
   return ev;
 }
 
+/** Aksi ini sah untuk sisi s sekarang? Melempar BattleError kalau tidak (dipakai saat pemain mengirim aksi). */
+export function validateMove(live, s, move) {
+  if (move === 'auto') return move;
+  return checkMove(live, s, move);
+}
+
 /** Mainkan sisa battle dengan AI di kedua sisi (tombol Auto → Skip). @returns {object[]} semua kejadian */
 export function autoPlay(live, rng = Math.random) {
   const all = [];
@@ -279,7 +287,7 @@ export function autoPlay(live, rng = Math.random) {
   return all;
 }
 
-/** Perubahan trofi penyerang: menang melawan yang lebih tinggi = lebih banyak; kalah dari yang lebih rendah = lebih sakit. *//** Perubahan trofi penyerang: menang melawan yang lebih tinggi = lebih banyak; kalah dari yang lebih rendah = lebih sakit. */
+/** Perubahan trofi penyerang: menang melawan yang lebih tinggi = lebih banyak; kalah dari yang lebih rendah = lebih sakit. */
 export function trophyChange(win, mine, theirs) {
   const diff = (theirs || 0) - (mine || 0);
   const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
