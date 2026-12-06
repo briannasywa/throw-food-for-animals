@@ -27,6 +27,18 @@ async function secondPlayer(browser, baseURL, pageErrors) {
 const pinOf = async (page) => (await page.locator('#fr-pin-show').textContent()).replace(/[^0-9]/g, '');
 const inRoomBattle = (page) => expect(page.locator('#battle-hud.is-room')).toBeVisible({ timeout: 30_000 });
 const moveReady = (page) => expect(page.locator('[data-bmove="strike"]')).toBeEnabled({ timeout: 60_000 });
+/** What is wrong with the chat bubble on that side (0 = mine, 1 = the friend's): '' when it is fine. */
+const bubbleProblem = (page, side) => page.evaluate((sd) => {
+  const el = document.querySelector(`.zt-bbubble[data-side="${sd}"]`);
+  if (!el) return 'no bubble';
+  const r = el.getBoundingClientRect();
+  const box = (q) => [q.left, q.top, q.right, q.bottom].map(Math.round).join(',');
+  const card = [...document.querySelectorAll('#battle-hud .zt-bcard')].map((c) => c.getBoundingClientRect())
+    .find((c) => r.left < c.right && r.right > c.left && r.top < c.bottom && r.bottom > c.top);
+  if (card) return `bubble ${box(r)} covers the name card ${box(card)}`;
+  if (r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight) return `bubble ${box(r)} leaves the ${innerWidth}×${innerHeight} screen`;
+  return '';
+}, side);
 /** Everything a ranked battle would change (cash is left out: the Pen pays income every minute anyway). */
 const battleRecord = (page) => page.evaluate(() => {
   const { battle, battleLive, animalWins } = window.__zt.state;
@@ -79,18 +91,28 @@ test('friend battle: create a room, join with the PIN, play, chat, rematch and l
   await expect(host.locator('#bh-foe-hptext')).not.toHaveText(foeHp, { timeout: 30_000 }); // Strike never misses
   await expect(guest.locator('#bh-foe-hptext')).not.toHaveText(foeHp, { timeout: 30_000 });
 
-  // chat: text is shown as text (never as HTML), above the sender's animal and in the chat panel
+  // chat: text is shown as text (never as HTML), above the sender's animal and in the chat panel.
+  // The guest reads it on a phone-sized screen, where the friend's card sits right above both animals:
+  // a bubble must never cover a name / HP card (since 0.26.1), neither when it appears nor after it drifts up.
+  await guest.setViewportSize({ width: 390, height: 844 });
   await host.keyboard.press('KeyC');
   await expect(host.locator('#bh-chat')).toBeVisible();
   await host.locator('#bh-chat-input').fill('gl <b>hf</b>');
   await host.locator('#bh-chat-input').press('Enter');
   await expect(guest.locator('.zt-bbubble')).toHaveText('gl <b>hf</b>', { timeout: 15_000 });
   await expect(guest.locator('.zt-bbubble b')).toHaveCount(0);
+  expect(await bubbleProblem(guest, 1)).toBe('');
+  await guest.waitForTimeout(1500);
+  expect(await bubbleProblem(guest, 1)).toBe('');
   await expect(guest.locator('#bh-chat-dot')).toBeVisible(); // unread mark while the panel is closed
   await guest.locator('#bh-chat-btn').click();
   await expect(guest.locator('#bh-chat-dot')).toBeHidden();
   await expect(guest.locator('#bh-chat-log .zt-bchat__line')).toHaveText(/gl <b>hf<\/b>/);
   await guest.locator('[data-sticker="gg"]').click();
+  await expect(guest.locator('.zt-bbubble[data-side="0"]')).toBeVisible({ timeout: 15_000 });
+  expect(await bubbleProblem(guest, 0)).toBe('');
+  await guest.waitForTimeout(1500);
+  expect(await bubbleProblem(guest, 0)).toBe('');
   await expect(host.locator('.zt-bbubble.is-sticker')).toBeVisible({ timeout: 15_000 });
   await expect(host.locator('#bh-chat-log .zt-bchat__line.is-sticker')).toHaveCount(1);
   // Esc in the chat box closes the chat, it does not open the "leave" dialog
@@ -98,6 +120,7 @@ test('friend battle: create a room, join with the PIN, play, chat, rematch and l
   await expect(host.locator('#bh-chat')).toBeHidden();
   await expect(host.locator('#modal-confirm')).toBeHidden();
   await guest.locator('#bh-chat-close').click();
+  await guest.setViewportSize({ width: 1280, height: 720 });
 
   // play to the end
   for (let i = 0; i < 80 && (await host.locator('#bh-result').isHidden()); i++) {

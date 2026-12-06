@@ -12,6 +12,11 @@ The Battle panel opens **at the Battle Arena**, the station behind the Pen at th
 
 Starting a fight moves the camera to the arena. A battle left unfinished shows a reminder when the game opens.
 
+The battle screen has three layouts (`src/style.css`):
+- **Wide screens:** the opponent's card top left, your card above the move panel, four moves in one row.
+- **Narrow screens** (640 px wide or less): the same, with the moves in two rows.
+- **Short screens** (480 px high or less, such as a phone held sideways; since 0.26.1): both cards in the top corners, the message and the bottom buttons in one row, four moves in one row. Before 0.26.1 the bottom buttons were below the edge of the screen there.
+
 There are two kinds of battle:
 - **Ranked** (the rest of this page): against another player's saved team played by the AI, for trophies, cash and Champion wins.
 - **Friend battle:** against a friend who is online, through a room with a PIN. See [Friend battles](#friend-battles-rooms-with-a-pin).
@@ -98,7 +103,7 @@ Two players who are both online fight each other live, turn by turn, with chat a
 | **Friendly** | Nothing is written to either save: no trophies, cash, daily battles or Champion wins. This stops two accounts from feeding each other wins. |
 | **Leaving** | Leaving during the battle (the **Leave** button, Esc) gives the match to the other player. So does going silent for 45 s (closed tab, lost connection). A reload returns to the same battle. |
 | **Waiting room** | Expires after 10 minutes. Creating a new room closes the player's previous one. Starting a ranked battle cancels a waiting room. |
-| **Chat** | Text up to `CHAT_MAX` = 80 characters, or one of the 12 stickers. Messages appear above the sender's animal and in the chat panel (**C** on desktop). **Mute** hides the other player's messages. |
+| **Chat** | Text up to `CHAT_MAX` = 80 characters, or one of the 12 stickers. Messages appear above the sender's animal and in the chat panel (**C** on desktop). A bubble never covers a name / HP card: on phones the friend's bubble moves beside their card and your own moves below it, and two bubbles keep clear of each other (`placeBubble` in `src/main.js`, since 0.26.1). **Mute** hides the other player's messages. |
 | **Ties** | At the 40-turn limit the team with more HP left (in %) wins; an exact tie goes to the player who joined the room. |
 
 ### How it works

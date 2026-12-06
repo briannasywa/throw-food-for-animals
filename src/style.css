@@ -787,12 +787,15 @@ html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
 .zt-bchat__form { display: flex; gap: 6px; }
 .zt-bchat__form .zt-lb__input { padding: 6px 9px; font-size: 14px; user-select: text; }
 
-.zt-bbubble { position: absolute; transform: translate(-50%, -100%); max-width: 200px; padding: 6px 10px 7px; border: 2px solid var(--zt-ink); border-radius: 14px;
+/* left/top = titik tengah-bawah balon (ujung ekor). translate + transform-origin di titik itu: saat balon "meletup"
+   (scale 1.06) ia membesar dari ekornya, paling jauh 3% lebar ke tiap sisi, jadi jarak 8px di placeBubble (main.js) cukup. */
+.zt-bbubble { position: absolute; translate: -50% -100%; transform-origin: 50% 100%; width: max-content; max-width: 200px; padding: 6px 10px 7px; border: 2px solid var(--zt-ink); border-radius: 14px;
   background: var(--zt-white); color: var(--zt-ink); font-family: var(--zt-font-ui); font-size: 14px; font-weight: 700; line-height: 1.25; text-align: center;
   overflow-wrap: anywhere; box-shadow: 0 3px 0 rgba(27, 34, 51, .35); animation: zt-bbubble 3.6s ease-out forwards; }
-.zt-bbubble::after { content: ''; position: absolute; left: 50%; bottom: -8px; width: 12px; height: 12px; margin-left: -6px; background: var(--zt-white);
+.zt-bbubble::after { content: ''; position: absolute; left: calc(50% + var(--tail, 0px)); bottom: -8px; width: 12px; height: 12px; margin-left: -6px; background: var(--zt-white);
   border-right: 2px solid var(--zt-ink); border-bottom: 2px solid var(--zt-ink); transform: rotate(45deg); }
 .zt-bbubble.is-sticker { padding: 4px 10px 6px; font-size: 40px; line-height: 1.1; }
+.zt-bbubble.is-over::after { display: none; }
 @keyframes zt-bbubble { 0% { opacity: 0; margin-top: 12px; scale: .6; } 8% { opacity: 1; margin-top: 0; scale: 1.06; } 14% { scale: 1; } 85% { opacity: 1; } 100% { opacity: 0; margin-top: -14px; } }
 @media (max-width: 640px) {
   .zt-friend__pin { font-size: 36px; }
@@ -800,4 +803,32 @@ html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
   .zt-bchat__log { height: 84px; }
   .zt-bbubble { max-width: 150px; font-size: 13px; }
   .zt-bbubble.is-sticker { font-size: 32px; }
+}
+
+/* ---------- Layar pendek (HP mendatar, tinggi ≤ 480px; 0.26.1): HUD battle yang muat di layar ----------
+   Dulu kartu + panel jurus lebih tinggi dari layar, sehingga baris bawah panel (Auto / Chat / Forfeit) di luar layar.
+   Blok ini harus di bawah aturan max-width: 640px supaya menang di HP kecil yang mendatar. */
+@media (max-height: 480px) {
+  .zt-bhud { padding: 6px 8px; gap: 4px; }
+  /* dua kartu di pojok atas (lawan kiri, pemain kanan); arena terlihat di antaranya */
+  .zt-bcard { width: min(240px, 34vw); padding: 5px 9px 7px; gap: 3px; }
+  .zt-bcard--me { position: absolute; top: 6px; right: 8px; margin-top: 0; }
+  .zt-bcard__name { font-size: 15px; }
+  .zt-bcard__hp { height: 12px; }
+  /* panel: pesan + tombol bawah di satu baris, keempat jurus di satu baris */
+  .zt-bpanel { margin-top: auto; padding: 6px 8px; gap: 4px 8px; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+  .zt-bpanel__msg { grid-column: 1; grid-row: 1; min-height: 16px; font-size: 14px; text-align: left; }
+  .zt-bpanel__foot { grid-column: 2; grid-row: 1; }
+  .zt-bpanel__moves { grid-column: 1 / -1; grid-row: 2; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+  .zt-bpanel__switch { grid-column: 1 / -1; grid-row: 3; }
+  .zt-bmove { min-height: 44px; padding: 5px 4px 8px; }
+  .zt-bmove__name { font-size: 14px; }
+  .zt-bmove__sub { font-size: 9.5px; }
+  .zt-bresult { top: 44%; max-height: calc(100% - 16px); overflow-y: auto; padding: 10px 14px; gap: 5px; }
+  .zt-bresult__title { font-size: 28px; }
+  /* chat: daftar pesan lebih pendek, stiker satu baris */
+  .zt-bchat { width: min(440px, 100%); padding: 6px 8px 8px; gap: 4px; }
+  .zt-bchat__log { height: 46px; }
+  .zt-bchat__stickers { grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 3px; }
+  .zt-bchat__sticker { height: 30px; font-size: 16px; }
 }
