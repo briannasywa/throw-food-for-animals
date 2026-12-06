@@ -17,6 +17,24 @@ function devApi(env) {
         process.env.GAME_STORE ??= 'memory';
         process.env.GAME_TEST_AUTH ??= '1';
       }
+      // Server uji lokal saja: colekan room battle teman sebagai Server-Sent Events. Di production peran ini dipegang
+      // Supabase Realtime (src/cloudSave.js → listenTopic, api/game.js → roomNotify).
+      if (env.VITE_GAME_TEST_AUTH === '1') {
+        server.middlewares.use('/__dev/room-events', async (req, res) => {
+          try {
+            const topic = new URL(req.url || '/', 'http://localhost').searchParams.get('topic') || '';
+            const mod = await server.ssrLoadModule('/api/game.js');
+            res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
+            res.write(': connected\n\n');
+            const off = mod.devRoomListen(topic, (payload) => res.write(`data: ${JSON.stringify(payload)}\n\n`));
+            req.on('close', off);
+          } catch (err) {
+            server.config.logger.error(`[dev-api] room events: ${err?.stack || err}`);
+            res.statusCode = 500;
+            res.end();
+          }
+        });
+      }
       server.middlewares.use(async (req, res, next) => {
         const m = /^\/api\/([a-z0-9-]+)\/?(?:\?|$)/i.exec(req.url || '');
         if (!m) return next();

@@ -285,6 +285,33 @@ class CloudSave {
     return !error;
   }
 
+  /**
+   * Dengarkan "colekan" di satu topik Realtime (Broadcast): kabar bahwa room battle teman berubah (server/rooms.js).
+   * Isi colekan tidak dipercaya; pemanggil hanya memakainya sebagai tanda untuk bertanya ke server game.
+   * @param {string} topic                           nama topik dari server (acak, hanya untuk dua pemain room)
+   * @param {(payload: object) => void} onPoke
+   * @param {(live: boolean) => void} [onStatus]     true = tersambung (kabar datang seketika), false = terputus
+   * @returns {Promise<() => void>} berhenti mendengarkan
+   */
+  async listenTopic(topic, onPoke, onStatus = () => {}) {
+    if (TEST_AUTH) {
+      // Server uji lokal: Server-Sent Events dari vite.config.js menggantikan Supabase Realtime.
+      // window.__ztNoPush = true (dipasang tes) meniru Realtime yang tidak tersambung: game bertanya tiap detik.
+      if (globalThis.__ztNoPush) { onStatus(false); return () => {}; }
+      const es = new EventSource(`/__dev/room-events?topic=${encodeURIComponent(topic)}`);
+      es.onopen = () => onStatus(true);
+      es.onerror = () => onStatus(false);
+      es.onmessage = (e) => { let p = {}; try { p = JSON.parse(e.data) || {}; } catch { /* colekan tanpa isi */ } onPoke(p); };
+      return () => es.close();
+    }
+    const client = await this._getClient();
+    if (!client) return () => {};
+    const channel = client.channel(topic, { config: { broadcast: { self: false } } })
+      .on('broadcast', { event: 'poke' }, (m) => onPoke(m?.payload || {}))
+      .subscribe((status) => onStatus(status === 'SUBSCRIBED'));
+    return () => { Promise.resolve(client.removeChannel(channel)).catch(() => {}); };
+  }
+
   async signOut() {
     if (TEST_AUTH) {
       try { localStorage.removeItem('zootoss-test-user'); localStorage.removeItem('zootoss-test-wallet'); } catch { /* abaikan */ }

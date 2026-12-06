@@ -1,4 +1,4 @@
-# Battle Arena & Champion NFTs (0.22.0, turn-based since 0.25.0, friend battles since 0.26.0)
+# Battle Arena & Champion NFTs (0.22.0, turn-based since 0.25.0, friend battles since 0.26.0, instant since 0.27.0)
 
 Players fight other players' animals in a **turn-based battle in a 3D arena**:
 - **Team:** the attacker picks up to 3 animals from their Pen. One animal per side is active.
@@ -112,7 +112,7 @@ Two players who are both online fight each other live, turn by turn, with chat a
 |---|---|
 | `roomCreate { uids }` | Reads the team from the caller's Pen, removes their older rooms, and stores a new room under a random PIN. |
 | `roomJoin { pin, uids }` | Adds the caller as the second player and starts the battle. A wrong PIN counts toward a limit of 8 wrong tries per minute. |
-| `roomState { pin, seq, chatN }` | Returns the room as this player sees it. The browser calls it about once a second; it also keeps the player marked as present and applies the turn clock. |
+| `roomState { pin, seq, chatN }` | Returns the room as this player sees it. The browser calls it whenever it is poked (see [Instant news](#instant-news-since-0270)) and every few seconds besides; it also keeps the player marked as present and applies the turn clock. |
 | `roomMove { pin, move, turn }` | Stores the pick. When both players have picked, the turn is resolved with the server's dice. |
 | `roomChat { pin, text }` or `{ pin, sticker }` | Adds a message (one per 0.7 s per player; the last 30 are kept). |
 | `roomRematch { pin }` | Asks for another battle; it starts when both players asked. |
@@ -123,6 +123,22 @@ Two players who are both online fight each other live, turn by turn, with chat a
 - **No state in the save:** room answers carry no save, and the browser asks for them outside the normal action queue (`client.query` in [`src/gameClient.js`](../src/gameClient.js)).
 - **Catching up:** the server keeps the last 4 resolved turns. A browser that fell further behind jumps to the current state without animation.
 - **In the browser:** the PIN of the current room is kept in `sessionStorage`, so a reload goes back to the battle.
+
+### Instant news (since 0.27.0)
+
+Before 0.27.0 each browser asked the server for the room once a second, so a friend's move or chat line showed up to a second late.
+
+- **Poke:** whenever a room changes in a way the other player can see, the server sends a small message, a *poke*, to the room's Supabase Realtime topic (`roomNotify` in [`api/game.js`](../api/game.js), a Broadcast sent over REST). That covers a friend joining, a pick, a resolved turn, chat, rematch and leaving.
+- **Reaction:** both browsers listen to that topic (`listenTopic` in [`src/cloudSave.js`](../src/cloudSave.js)). A poke means "ask the server now", and the browser calls `roomState` at once.
+- **Nothing to trust in a poke:** it carries only the turn number, the chat count, the room status and which side caused it. All room data still comes from `roomState`, which checks who is asking. A poke caused by the player's own request is ignored, because that request's answer already holds the news.
+- **Secret topic:** Broadcast channels are public to anyone who knows their name, so the name is random (`zt-room-` + 128 bits) and is only handed to the two players, in their room view (`topic`). Knowing it lets someone see *when* a room changes, or make the two browsers ask the server once more; nothing else.
+- **Turn clock:** each browser also asks right when the turn time runs out, so a timed-out turn is played without waiting.
+- **Safety net:** while pokes arrive, the browser still asks every 4 seconds (5 while waiting for a friend), which also keeps the player marked as present. It goes back to asking every second when:
+  - the Realtime connection is not up;
+  - the server says its last poke could not be sent (`push: false` in the room view);
+  - the player's own move or chat is not followed by a poke within 2.5 seconds.
+- **No SQL needed:** Broadcast uses no table. The project must have Realtime enabled and public channels allowed, which is the default.
+- **Local test server:** there is no Supabase there, so pokes travel as Server-Sent Events from the dev server (`/__dev/room-events` in [`vite.config.js`](../vite.config.js)).
 
 ### Why this is hard to abuse
 - A player's pick is never sent to the other player before the turn is resolved; the browser only learns that the other player has picked.

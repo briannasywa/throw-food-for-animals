@@ -7,7 +7,11 @@
 //   BASE_SEPOLIA_RPC_URL                           opsional, default https://sepolia.base.org
 //   NFT_SIGNER_KEY                                 private key penanda tangan voucher NFT Champion (alamatnya =
 //                                                  `signer` di kontrak ZooTossChampions). Kosong = mint NFT mati.
+//   SUPABASE_PUBLISHABLE_KEY / VITE_PUBLIC_SUPABASE_PUBLISHABLE_KEY (atau …_ANON_KEY)
+//                                                  kunci publik: dipakai mengirim colekan Realtime room battle teman
+//                                                  (kanal Broadcast publik; tanpa ini dipakai kunci server)
 // Uji lokal tanpa Supabase (tidak berlaku di Vercel): GAME_STORE=memory GAME_TEST_AUTH=1.
+//   GAME_TEST_SLOW_ROOMS=1: batas waktu room battle teman dilonggarkan (tes e2e di mesin lambat).
 
 import { createClient } from '@supabase/supabase-js';
 import { createGameServer, memoryStore } from '../server/gameServer.js';
@@ -18,6 +22,10 @@ const ON_VERCEL = Boolean(process.env.VERCEL);
 const URL = process.env.SUPABASE_URL || process.env.VITE_PUBLIC_SUPABASE_URL || '';
 const KEY = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || '';
 const SECRET = process.env.GAME_TICKET_SECRET || process.env.SUPABASE_JWT_SECRET || KEY;
+// Colekan Realtime tidak butuh hak khusus (kanal publik, tanpa isi rahasia): kunci publik didahulukan
+const REALTIME_KEY = process.env.SUPABASE_PUBLISHABLE_KEY || process.env.VITE_PUBLIC_SUPABASE_PUBLISHABLE_KEY
+  || process.env.SUPABASE_ANON_KEY || process.env.VITE_PUBLIC_SUPABASE_ANON_KEY || KEY;
+export const ROOM_POKE_EVENT = 'poke';
 
 /** Alamat wallet dari identitas Web3 (seluruh isinya ditulis Supabase Auth saat Sign in with Ethereum: provider_id,
  * identity_data.sub / custom_claims.address). user_metadata TIDAK dipakai: pemain bisa mengubahnya lewat auth.updateUser. */
@@ -30,7 +38,8 @@ export function web3AddressOf(user) {
   return null;
 }
 
-function supabaseStore(admin) {
+/** Penyimpanan di Supabase (service role). Diekspor untuk tes. */
+export function supabaseStore(admin) {
   return {
     async load(uid, mode) {
       const { data, error } = await admin.from('saves').select('data, updated_at').eq('user_id', uid).eq('mode', mode).maybeSingle();
@@ -38,17 +47,19 @@ function supabaseStore(admin) {
       return data ? { data: data.data, version: data.updated_at } : null;
     },
     async save(uid, mode, d, prevVersion) {
+      // Mengembalikan versi baris sesudah ditulis (updated_at baru), supaya aksi berikutnya bisa langsung menulis
+      // tanpa memuat ulang (cache save di server/gameServer.js).
       if (prevVersion === null) {
-        const { error } = await admin.from('saves').insert({ user_id: uid, mode, data: d });
+        const { data: row, error } = await admin.from('saves').insert({ user_id: uid, mode, data: d }).select('updated_at').single();
         if (error?.code === '23505') return 'conflict';
         if (error) throw error;
-        return 'ok';
+        return { version: row?.updated_at ?? null };
       }
       // Hanya menimpa kalau baris belum ditulis lagi sejak dimuat: updated_at diisi trigger di tiap penulisan
       const { data: rows, error } = await admin.from('saves').update({ data: d })
-        .eq('user_id', uid).eq('mode', mode).eq('updated_at', prevVersion).select('mode');
+        .eq('user_id', uid).eq('mode', mode).eq('updated_at', prevVersion).select('updated_at');
       if (error) throw error;
-      return rows?.length ? 'ok' : 'conflict';
+      return rows?.length ? { version: rows[0].updated_at ?? null } : 'conflict';
     },
     async upsertLeaderboard(uid, row) {
       const { error } = await admin.from('leaderboard').upsert({ user_id: uid, ...row, updated_at: new Date().toISOString() });
@@ -96,6 +107,29 @@ function supabaseStore(admin) {
       const old = await admin.from('battle_rooms').delete().lt('updated_at', new Date(olderThanMs).toISOString());
       if (old.error) throw old.error;
     },
+    // Colekan ke topik Realtime room (Broadcast lewat REST: fungsi ini tidak membuka websocket). Dibatasi 1,5 dtk
+    // supaya Realtime yang lambat tidak menahan jawaban ke pemain; gagal = browser bertanya berkala seperti biasa.
+    async roomNotify(topic, payload) {
+      const res = await fetch(`${URL}/realtime/v1/api/broadcast`, {
+        method: 'POST',
+        headers: { apikey: REALTIME_KEY, authorization: `Bearer ${REALTIME_KEY}`, 'content-type': 'application/json' },
+        body: JSON.stringify({ messages: [{ topic, event: ROOM_POKE_EVENT, payload }] }),
+        signal: AbortSignal.timeout(1500),
+      });
+      if (!res.ok) throw new Error(`realtime broadcast ${res.status}`);
+    },
+  };
+}
+
+// Server dev lokal saja (GAME_STORE=memory): colekan room diteruskan ke pendengar di proses ini, yang oleh
+// vite.config.js disajikan ke browser sebagai Server-Sent Events (/__dev/room-events). Pengganti Realtime untuk tes.
+const devListeners = new Map(); // topik → Set<fungsi>
+export function devRoomListen(topic, fn) {
+  if (!devListeners.has(topic)) devListeners.set(topic, new Set());
+  devListeners.get(topic).add(fn);
+  return () => {
+    devListeners.get(topic)?.delete(fn);
+    if (!devListeners.get(topic)?.size) devListeners.delete(topic);
   };
 }
 
@@ -113,8 +147,12 @@ function getServer() {
   if (!ON_VERCEL && process.env.GAME_STORE === 'memory') {
     // Dev / tes lokal saja: token tidak diverifikasi (isi JWT dibaca apa adanya)
     const decode = (t) => { try { return JSON.parse(Buffer.from(t.split('.')[1], 'base64url').toString('utf8')); } catch { return null; } };
+    const store = memoryStore();
+    store.onNotify = (topic, payload) => devListeners.get(topic)?.forEach((fn) => fn(payload));
+    const slow = process.env.GAME_TEST_SLOW_ROOMS === '1' ? 10 * 60_000 : undefined;
     server = createGameServer({
-      store: memoryStore(),
+      store,
+      roomLimits: slow ? { turnMs: slow, awayMs: slow, hostEnterMs: slow } : undefined,
       verifyUser: async (token) => {
         if (process.env.GAME_TEST_AUTH !== '1') return null;
         const p = decode(token);

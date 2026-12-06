@@ -57,7 +57,9 @@ export default defineConfig({
     {
       command: `npx vite --port ${SERVER_PORT} --strictPort`,
       url: `http://localhost:${SERVER_PORT}`,
-      env: { VITE_GAME_TEST_AUTH: '1' },
+      // GAME_TEST_SLOW_ROOMS: friend battle clocks (30 s per turn, 45 s away) are stretched to 10 minutes, so slow
+      // machines (software WebGL, two browsers per test) cannot run into them. The real limits have unit tests.
+      env: { VITE_GAME_TEST_AUTH: '1', GAME_TEST_SLOW_ROOMS: '1' },
       reuseExistingServer: !CI,
       timeout: 120_000,
       stdout: 'ignore',
