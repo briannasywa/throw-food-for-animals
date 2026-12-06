@@ -3728,10 +3728,77 @@ function roomBubble(side, text, sticker) {
   el.className = `zt-bbubble${sticker ? ' is-sticker' : ''}`;
   el.dataset.side = String(side);
   el.textContent = text;
-  el.style.left = `${Math.max(100, Math.min(layer.clientWidth - 100, p.x))}px`;
-  el.style.top = `${Math.max(70, p.y - 26)}px`;
   layer.appendChild(el);
+  placeBubble(el, layer, side, p, sticker);
   setTimeout(() => el.remove(), 3600);
+}
+
+/**
+ * Tempat balon chat (left/top elemen = titik tengah-bawah balon, lihat .zt-bbubble di style.css). Dicoba berurutan:
+ *  1. di atas hewan pengirimnya, utuh di dalam layar;
+ *  2. kalau di sana menutupi kartu nama/HP di bagian atas layar (HP tegak: kartu lawan tepat di atas kedua hewan):
+ *     di samping kartu itu. Balon lawan selalu boleh; balon sendiri hanya kalau ekornya masih menunjuk hewannya;
+ *  3. selain itu di bawah kartu, dan balon sendiri digeser menjauh dari hewan lawan.
+ * Kartu di bagian bawah layar: balon naik ke atasnya.
+ */
+function placeBubble(el, layer, side, p, sticker) {
+  const GAP = 8, TAIL = 10, RISE = 14; // GAP > letupan balon (3% × lebar maks 200px); RISE: balon naik pelan selama tampil
+  const box = layer.getBoundingClientRect();
+  const W = layer.clientWidth;
+  const cards = [...document.querySelectorAll('#battle-hud .zt-bcard')].map((c) => {
+    const r = c.getBoundingClientRect();
+    return { l: r.left - box.left, r: r.right - box.left, t: r.top - box.top, b: r.bottom - box.top };
+  });
+  const isTop = (c) => c.t <= box.height / 2;
+  let s = { w: el.offsetWidth, h: el.offsetHeight }; // ukuran tata letak: tidak ikut animasi scale
+  const clampX = (x) => Math.max(s.w / 2 + GAP, Math.min(W - s.w / 2 - GAP, x));
+  const above = () => Math.max(s.h + GAP + RISE, p.y - 26); // tidak terpotong tepi atas layar
+  const spans = (cx, c) => cx - s.w / 2 < c.r + GAP && cx + s.w / 2 > c.l - GAP;
+  const blockers = (cx, bottom) => cards.filter((c) => spans(cx, c) && bottom - s.h - RISE < c.b + GAP && bottom + TAIL > c.t - GAP);
+  let cx = clampX(p.x);
+  let bottom = above();
+  let over = false; // balon menimpa hewannya sendiri: ekor disembunyikan
+  const hit = blockers(cx, bottom);
+  const card = hit.find(isTop);
+  if (hit.length && !card) {
+    bottom = Math.max(s.h + GAP + RISE, Math.min(...hit.map((c) => c.t)) - GAP - TAIL);
+  } else if (card) {
+    const right = W - GAP - (card.r + GAP), left = card.l - 2 * GAP;
+    const room = Math.max(right, left);
+    let beside = false;
+    if (room >= (sticker ? 72 : 96)) {
+      if (room < s.w) { el.style.maxWidth = `${Math.floor(room)}px`; s = { w: el.offsetWidth, h: el.offsetHeight }; }
+      const bx = right >= left ? card.r + GAP + s.w / 2 : card.l - GAP - s.w / 2;
+      const pointsAtAnimal = Math.abs(p.x - bx) <= s.w / 2 - 16;
+      if ((side === 1 || pointsAtAnimal) && !blockers(bx, above()).length) { cx = bx; bottom = above(); beside = true; }
+      else if (el.style.maxWidth) { el.style.maxWidth = ''; s = { w: el.offsetWidth, h: el.offsetHeight }; }
+    }
+    if (!beside) {
+      cx = clampX(p.x);
+      const other = side === 0 ? world.battleScreenPos(1) : null;
+      if (other) cx = clampX(Math.min(cx, other.x - 34 - s.w / 2));
+      const under = cards.filter((c) => isTop(c) && spans(cx, c));
+      bottom = Math.max(card.b, ...under.map((c) => c.b)) + GAP + RISE + s.h;
+      over = bottom > p.y - 8;
+    }
+  }
+  // Dua balon sekaligus: geser ke samping balon sisi lain, atau turun ke bawahnya, selama tidak menutupi kartu
+  const o = layer.querySelector(`.zt-bbubble[data-side="${1 - side}"]`);
+  if (o) {
+    const ox = parseFloat(o.style.left), ob = parseFloat(o.style.top), ow = o.offsetWidth, oh = o.offsetHeight;
+    const touches = (x, b) => x - s.w / 2 < ox + ow / 2 + GAP && x + s.w / 2 > ox - ow / 2 - GAP && b - s.h < ob + TAIL && b + TAIL > ob - oh;
+    if (touches(cx, bottom)) {
+      const nx = clampX(cx <= ox ? ox - ow / 2 - GAP - s.w / 2 : ox + ow / 2 + GAP + s.w / 2);
+      const nb = ob + TAIL + GAP + RISE + s.h;
+      if (!touches(nx, bottom) && !blockers(nx, bottom).length) cx = nx;
+      else if (!blockers(cx, nb).length) { bottom = nb; over = bottom > p.y - 8; }
+    }
+  }
+  el.style.left = `${cx}px`;
+  el.style.top = `${bottom}px`;
+  const reach = Math.max(0, s.w / 2 - 16);
+  el.style.setProperty('--tail', `${Math.max(-reach, Math.min(reach, p.x - cx))}px`);
+  el.classList.toggle('is-over', over);
 }
 
 /** Kirim chat ({ text }) atau stiker ({ sticker }). @returns {boolean} false kalau terlalu cepat / tidak ada teman */

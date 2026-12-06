@@ -16,6 +16,12 @@ Format (newest on top):
 
 Use only the sections you need: `Added`, `Changed`, `Fixed`, `Removed`. Bump the version in `package.json` to match the top entry.
 
+## 0.26.1 — 2026-12-06
+### Fixed
+- Battles on a phone held sideways: the bottom buttons (Auto, Forfeit, Chat, Leave) were below the edge of the screen and could not be tapped. The battle screen now fits: both cards sit in the top corners and the four moves share one row.
+- Friend battles on phones: a chat bubble no longer covers the name and HP card. Your friend's bubble now sits beside their card and yours just below it.
+- Long chat messages are no longer cut off at the top of the screen or squeezed at its edge, and two bubbles shown at the same time no longer cover each other.
+
 ## 0.26.0 — 2026-12-06
 ### Added
 - Play with a friend: in the Battle menu, Create room gives you a 6-digit PIN. Your friend types it in under "Play with a friend", and the two of you battle live, turn by turn.

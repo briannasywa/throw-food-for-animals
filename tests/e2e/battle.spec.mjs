@@ -80,4 +80,17 @@ test('battle: a reload resumes the same fight (the server keeps it)', async ({ p
   await expect(page.locator('#battle-hud')).toBeVisible();
   expect(await page.evaluate(() => window.__zt.state.battleLive.opp.name)).toBe(before);
   expect(await page.evaluate(() => window.__zt.state.battle.energy)).toBe(9); // resuming did not use another battle
+
+  // Every battle control stays on screen on a phone held sideways (short screen) and on a small upright phone.
+  // Before 0.26.1 the bottom row (Auto / Forfeit, Chat / Leave in a friend battle) was below the screen edge sideways.
+  for (const size of [{ width: 750, height: 342 }, { width: 568, height: 320 }, { width: 320, height: 568 }]) {
+    await page.setViewportSize(size);
+    await moveReady(page);
+    for (const sel of ['#bh-auto', '#bh-forfeit', '#bh-msg', '.zt-bcard--foe', '.zt-bcard--me']) {
+      await expect(page.locator(sel), `${sel} at ${size.width}×${size.height}`).toBeInViewport({ ratio: 1 });
+    }
+    const moves = page.locator('#bh-moves .zt-bmove');
+    await expect(moves).toHaveCount(4);
+    for (let i = 0; i < 4; i++) await expect(moves.nth(i), `move ${i + 1} at ${size.width}×${size.height}`).toBeInViewport({ ratio: 1 });
+  }
 });
