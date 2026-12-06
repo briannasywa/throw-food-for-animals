@@ -1,6 +1,6 @@
 // Battle Arena in online mode (turn-based in the 3D arena since 0.25.0): the server picks the opponent, keeps the
 // battle and resolves every turn; the browser sends the chosen move and plays the events.
-import { test, expect, waitForGame, ONBOARDED_KEY, throwUntilCatch } from './fixtures.mjs';
+import { test, expect, waitForGame, ONBOARDED_KEY, throwUntilCatch, teleportTo, ARENA } from './fixtures.mjs';
 
 async function openWithAnimal(page) {
   await page.addInitScript((key) => { try { localStorage.setItem(key, '1'); } catch { /* ignore */ } }, ONBOARDED_KEY);
@@ -9,12 +9,24 @@ async function openWithAnimal(page) {
   await expect(page.locator('#modal-net')).toBeHidden({ timeout: 60_000 });
   await throwUntilCatch(page);
 }
+/** Battle opens only at the arena station: walk (teleport) there and press V. */
+async function openBattleAtArena(page) {
+  await page.keyboard.press('Escape'); // leave throw mode, if any
+  await teleportTo(page, ARENA, 'battle');
+  await expect(page.locator('#context-action')).toHaveText('BATTLE');
+  await page.keyboard.press('KeyV');
+  await expect(page.locator('#modal-battle')).toBeVisible();
+}
 const moveReady = (page) => expect(page.locator('[data-bmove="strike"]')).toBeEnabled({ timeout: 60_000 });
 
 test('battle: start in the 3D arena, play turns, finish and get the result', async ({ page }) => {
   await openWithAnimal(page);
+  // away from the arena, V does nothing and the Menu has no Battle button any more
+  await page.keyboard.press('Escape');
   await page.keyboard.press('KeyV');
-  await expect(page.locator('#modal-battle')).toBeVisible();
+  await expect(page.locator('#modal-battle')).toBeHidden();
+  await expect(page.locator('[data-mm="battle"]')).toHaveCount(0);
+  await openBattleAtArena(page);
   await expect(page.locator('#bt-energy')).toHaveText('10/10');
   await expect(page.locator('#bt-team .zt-fighter')).toHaveCount(1); // automatic team: the one animal in the Pen
 
@@ -53,7 +65,7 @@ test('battle: start in the 3D arena, play turns, finish and get the result', asy
 
 test('battle: a reload resumes the same fight (the server keeps it)', async ({ page }) => {
   await openWithAnimal(page);
-  await page.keyboard.press('KeyV');
+  await openBattleAtArena(page);
   await page.locator('#bt-fight').click();
   await moveReady(page);
   const before = await page.evaluate(() => window.__zt.state.battleLive.opp.name);
@@ -62,7 +74,7 @@ test('battle: a reload resumes the same fight (the server keeps it)', async ({ p
   await waitForGame(page);
   await expect(page.locator('#modal-net')).toBeHidden({ timeout: 60_000 });
   await page.waitForFunction(() => window.__zt.state.serverAuth === 1 && window.__zt.state.battleLive, null, { timeout: 60_000 });
-  await page.keyboard.press('KeyV');
+  await openBattleAtArena(page);
   await expect(page.locator('#bt-fight')).toHaveText('Resume your battle');
   await page.locator('#bt-fight').click();
   await expect(page.locator('#battle-hud')).toBeVisible();

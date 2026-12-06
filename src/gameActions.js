@@ -84,7 +84,7 @@ export function autoTeam(s) {
  * Tim battle: uid yang dikirim (maks 3, semuanya harus di Pen), atau tim tersimpan, atau tim otomatis.
  * uid yang tidak ada di Pen = permintaan palsu (bad_team).
  */
-function pickTeam(s, raw) {
+export function pickTeam(s, raw) {
   const inPen = (uid) => s.inventory.some(a => a.uid === uid);
   if (raw !== undefined && raw !== null) {
     if (!Array.isArray(raw) || raw.length > TEAM_SIZE) throw new ActionError('bad_params');

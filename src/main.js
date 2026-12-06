@@ -8,6 +8,7 @@ import { cloud, SERVER_GAME } from './cloudSave.js';
 import { createGameClient, HEARTBEAT_MS } from './gameClient.js';
 import { PAYOUT_SECONDS, NICK_RE, battleEnergy, autoTeam } from './gameActions.js';
 import { ELEMENTS, ROLES, TEAM_SIZE, ENERGY_PER_DAY, CHAMPION_WINS, fighterOf, fighterScore, movesOf } from './battleRules.js';
+import { STICKERS, CHAT_MAX, CHAT_KEEP, CHAT_GAP_MS, isPin, cleanPin, formatPin, stickerById, cleanChat } from './roomRules.js';
 import { RARITY_ORDER, LEGENDARY_BAIT, meterMultiplier, zoneOfDistance, zoneOfAnimal } from './gameRules.js';
 import { FOOD_TIERS, ZONES, MUTATION_DATA, SKINS, foodZoneOf, foodsOfZone, foodRarityLabel } from './gameData.js';
 import { RobloxSeamlessWorld, LAYOUT } from './robloxSeamlessWorld.js';
@@ -136,7 +137,7 @@ app.innerHTML = `
     <button id="btn-open-quests" class="zt-btn zt-btn--primary">Quests${hk('Q')}</button>
     <button id="btn-open-index" class="zt-btn zt-btn--accent">Index${hk('I')}</button>
     <button id="btn-open-rank" class="zt-btn zt-btn--good">Rank${hk('R')}</button>
-    <button id="btn-open-battle" class="zt-btn zt-btn--danger">Battle${hk('V')}</button>
+
     <button id="btn-open-changelog" class="zt-btn zt-btn--plain" title="What's new (C)">Changelog${hk('C')}</button>
     <button id="btn-toggle-camlock" class="zt-btn zt-btn--plain zt-btn--icon" aria-label="Camera lock" title="Camera lock (L)">${CAMLOCK_ICON}${hk('L')}</button>
     <button id="btn-mobile-menu" class="zt-btn zt-btn--plain zt-menu__burger" aria-label="Menu" title="Menu (Tab)">${BURGER_ICON}<span>Menu</span>${hk('Tab')}</button>
@@ -237,19 +238,38 @@ app.innerHTML = `
     </div>
     <div id="bh-float" class="zt-bfloat"></div>
     <div class="zt-panel zt-bpanel">
+      <!-- Battle teman (0.26.0): chat & stiker. Pesan juga muncul sebagai balon di atas hewan pengirimnya. -->
+      <div id="bh-chat" class="zt-panel zt-bchat hidden">
+        <div class="zt-bchat__head">
+          <span class="zt-title zt-bchat__title">Chat</span>
+          <button id="bh-chat-mute" class="zt-btn zt-btn--plain zt-btn--sm" type="button">Mute</button>
+          <button id="bh-chat-close" class="zt-btn zt-btn--danger zt-btn--sm" type="button" aria-label="Close chat">✕</button>
+        </div>
+        <div id="bh-chat-log" class="zt-bchat__log" aria-live="polite"></div>
+        <div id="bh-chat-stickers" class="zt-bchat__stickers"></div>
+        <form id="bh-chat-form" class="zt-bchat__form">
+          <input id="bh-chat-input" class="zt-lb__input" maxlength="${CHAT_MAX}" placeholder="Say something…" autocomplete="off" enterkeyhint="send" aria-label="Chat message">
+          <button class="zt-btn zt-btn--primary zt-btn--sm" type="submit">Send</button>
+        </form>
+      </div>
       <div id="bh-msg" class="zt-bpanel__msg"></div>
       <div id="bh-moves" class="zt-bpanel__moves"></div>
       <div id="bh-switch" class="zt-bpanel__switch hidden"></div>
       <div class="zt-bpanel__foot">
+        <span id="bh-timer" class="zt-btimer hidden" title="Time left to pick a move"></span>
         <button id="bh-auto" class="zt-btn zt-btn--plain zt-btn--sm">Auto: Off</button>
         <button id="bh-skip" class="zt-btn zt-btn--plain zt-btn--sm hidden">Skip to end</button>
+        <button id="bh-chat-btn" class="zt-btn zt-btn--primary zt-btn--sm zt-bchat__btn hidden">Chat<i id="bh-chat-dot" class="zt-bchat__dot hidden"></i></button>
         <button id="bh-forfeit" class="zt-btn zt-btn--plain zt-btn--sm">Forfeit</button>
       </div>
     </div>
     <div id="bh-result" class="zt-panel zt-bresult hidden">
       <div id="bh-result-title" class="zt-title zt-outline zt-bresult__title">Victory!</div>
       <div id="bh-result-body" class="zt-bresult__body"></div>
-      <button id="bh-continue" class="zt-btn zt-btn--primary">Continue</button>
+      <div class="zt-bresult__actions">
+        <button id="bh-rematch" class="zt-btn zt-btn--accent hidden">Rematch</button>
+        <button id="bh-continue" class="zt-btn zt-btn--primary">Continue</button>
+      </div>
     </div>
   </div>
 
@@ -431,7 +451,7 @@ app.innerHTML = `
         <button class="zt-btn zt-btn--primary" data-mm="quests">Quests${hk('Q')}</button>
         <button class="zt-btn zt-btn--accent" data-mm="index">Index${hk('I')}</button>
         <button class="zt-btn zt-btn--good" data-mm="rank">Rank${hk('R')}</button>
-        <button class="zt-btn zt-btn--danger" data-mm="battle">Battle${hk('V')}</button>
+
         <button class="zt-btn zt-btn--plain" data-mm="bgm" id="mmenu-bgm">Music: On</button>
         <button class="zt-btn zt-btn--plain" data-mm="sfx" id="mmenu-sfx">SFX: On</button>
         <button class="zt-btn zt-btn--plain zt-mmenu__pc" data-mm="camlock" id="mmenu-camlock">Camera lock: Off</button>
@@ -461,6 +481,8 @@ app.innerHTML = `
         <div id="bt-team" class="zt-battle__team"></div>
         <button id="bt-fight" class="zt-btn zt-btn--danger zt-btn--lg zt-battle__fight">Find opponent &amp; fight</button>
         <div class="zt-battle__hint">Turn-based: each turn pick Strike, your element move, your skill, or switch animals.<br>${'Water › Fire › Ice › Nature › Toxic › Water'} (×1.5 damage) · Cosmic is neutral</div>
+        <div class="zt-title zt-shop__section">Play with a friend</div>
+        <div id="bt-friend" class="zt-friend"></div>
         <div class="zt-title zt-shop__section">Pick from your Pen</div>
         <div id="bt-pen" class="zt-battle__pen"></div>
         <div class="zt-title zt-shop__section">Champions</div>
@@ -656,6 +678,7 @@ document.querySelector('#context-action-bar').onclick = () => {
   else if (world.currentStation?.id === 'gym') togglePullUp();
   else if (world.currentStation?.id === 'shop') openModal('shop');
   else if (world.currentStation?.id === 'plot') openModal('plot');
+  else if (world.currentStation?.id === 'battle') { openBattle(); openModal('battle'); }
 };
 
 // ---------- notifikasi & konfirmasi ----------
@@ -704,6 +727,10 @@ const ACTION_ERROR_TEXT = {
   bad_name: 'NAME: 3–16 LETTERS, NUMBERS, SPACE _ . -', too_fast: 'TOO FAST · SLOW DOWN', rate_limited: 'TOO FAST · SLOW DOWN',
   no_energy: 'NO BATTLES LEFT TODAY · MORE AT MIDNIGHT', no_team: 'PUT AN ANIMAL IN YOUR PEN FIRST',
   no_battle: 'THIS BATTLE IS ALREADY OVER', bad_move: 'THAT MOVE CANNOT BE USED NOW',
+  no_uses: 'NO USES LEFT FOR THAT MOVE', bad_switch: 'THAT ANIMAL CANNOT BE SENT IN',
+  room_not_found: 'NO ROOM WITH THAT PIN · CHECK IT WITH YOUR FRIEND', room_full: 'THAT ROOM ALREADY HAS TWO PLAYERS',
+  room_unavailable: 'FRIEND BATTLES ARE NOT AVAILABLE RIGHT NOW', bad_pin: 'ENTER THE 6-DIGIT PIN',
+  friend_left: 'YOUR FRIEND LEFT THE ROOM',
   bad_team: 'PICK YOUR TEAM FROM YOUR PEN', not_champion: 'THIS ANIMAL IS NOT A CHAMPION YET',
   already_minted: 'THIS CHAMPION IS ALREADY AN NFT', skin_locked: 'THIS SKIN OPENS WITH THE NEXT USDC SHOP UPDATE',
   busy: 'SERVER BUSY · TRY AGAIN', wallet_required: 'SIGN IN WITH YOUR WALLET (MENU → ACCOUNT) TO GET USDC ITEMS',
@@ -1325,12 +1352,13 @@ const AREAS = {
   gym: { title: 'Pull-Up' },
   plot: { title: 'My Pen', actions: [['Manage Pen', 'zt-btn--good', () => openModal('plot')]] },
   shop: { title: 'Shop', actions: [['Open Shop', 'zt-btn--primary', () => openModal('shop')]] },
+  battle: { title: 'Battle Arena', actions: [['Open Battle', 'zt-btn--danger', () => { openBattle(); openModal('battle'); }]] },
 };
 // Titik keluar: di luar jangkauan area supaya tidak langsung masuk lagi
 function areaExitPoint(id) {
   const st = world.worldStations.find(s => s.id === id);
   if (id === 'throw') return [0, -9, Math.PI]; // mundur ke courtyard, di belakang Zona Throwing
-  if (id === 'plot') return [0, st.pos.z + st.radius + 1.5, 0];
+  if (id === 'plot') return [st.pos.x, st.pos.z + st.radius + 1.5, 0];
   return [st.pos.x, st.pos.z + st.radius + 1.5, 0];
 }
 
@@ -1356,6 +1384,7 @@ function enterArea(id) {
   });
   document.querySelector('#area-bar').classList.remove('hidden');
   if (id === 'shop') openModal('shop');
+  if (id === 'battle') { openBattle(); openModal('battle'); } // seperti toko: menunya langsung terbuka
 }
 
 function exitArea() {
@@ -1502,7 +1531,7 @@ function exitCinematic() {
   if (cineMode === 'throw') { exitThrowMode(); return; }
   if (cineMode === 'training') togglePullUp();
   else if (cineMode === 'biome') { world.stopBiomeView(); hideCinematic(); }
-  else if (cineMode === 'battle') { if (bt?.over) exitBattle(); else forfeitBattle(); } // Esc = menyerah (dengan konfirmasi)
+  else if (cineMode === 'battle') { if (bt?.over) closeBattle(); else forfeitBattle(); } // Esc = menyerah (dengan konfirmasi)
 }
 document.querySelector('#cine-exit').onclick = () => { sfx.playPop(); exitCinematic(); };
 
@@ -1702,13 +1731,17 @@ document.addEventListener('pointerlockchange', () => {
 // ---------- Hotkey ----------
 // Space Throw · F Food Bag · Q Quests · I Index · R Rank · M Sound · L Camera lock · Esc tutup menu
 // Di stasiun: E latihan · T toko · P kandang. WASD/panah/Shift diurus robloxSeamlessWorld.js.
-const STATION_KEYS = { KeyE: ['gym', () => togglePullUp()], KeyT: ['shop', () => toggleModal('shop')], KeyP: ['plot', () => toggleModal('plot')] };
+// Battle (V) hanya bisa dibuka di arena battle (stasiun), tidak lagi dari tombol Menu (sejak 0.26.0)
+const STATION_KEYS = {
+  KeyE: ['gym', () => togglePullUp()], KeyT: ['shop', () => toggleModal('shop')], KeyP: ['plot', () => toggleModal('plot')],
+  KeyV: ['battle', () => toggleModal('battle', () => openBattle())],
+};
 const MENU_KEYS = {
   KeyF: () => toggleModal('food'),
   KeyQ: () => toggleModal('quests', renderQuestsModal),
   KeyI: () => toggleModal('index', () => { indexHasNew = false; updateDots(); renderIndexModal(); }),
   KeyR: () => toggleModal('rank', () => openRecords()),
-  KeyV: () => toggleModal('battle', () => openBattle()),
+
   KeyC: () => toggleModal('changelog', renderChangelogModal),
   Tab: () => toggleModal('menu', renderMobileMenu),
   KeyB: () => toggleModal('storage', () => { storagePickMode = false; renderStorageModal(); }),
@@ -1748,7 +1781,8 @@ window.addEventListener('keydown', (e) => {
   if (cineMode === 'battle') {                               // selama battle: 1–4 = jurus, Enter = lanjut setelah selesai
     const i = ['Digit1', 'Digit2', 'Digit3', 'Digit4'].indexOf(e.code);
     if (i >= 0) battleHotkey(i);
-    else if (e.code === 'Enter' && bt?.over) exitBattle();
+    else if (e.code === 'Enter' && bt?.over) closeBattle();
+    else if (e.code === 'KeyC' && bt?.room) { e.preventDefault(); toggleRoomChat(); } // battle teman: C = chat
     return;
   }
   if (cineMode === 'training' && e.code !== 'KeyE') return;  // selama latihan hanya E (berhenti) / Esc
@@ -1760,7 +1794,7 @@ window.addEventListener('keydown', (e) => {
 document.querySelector('#btn-open-quests').onclick = () => { renderQuestsModal(); openModal('quests'); };
 document.querySelector('#btn-open-index').onclick = () => { indexHasNew = false; updateDots(); renderIndexModal(); openModal('index'); };
 document.querySelector('#btn-open-rank').onclick = () => { openRecords(); openModal('rank'); };
-document.querySelector('#btn-open-battle').onclick = () => { openBattle(); openModal('battle'); };
+
 document.querySelector('#btn-open-changelog').onclick = () => { renderChangelogModal(); openModal('changelog'); };
 
 // ---------- Ganti difficulty (Easy = testing dev, Hard = demo) ----------
@@ -2134,6 +2168,12 @@ function onServerReady() {
   if (!state.nickname && NICK_RE.test(oldNick)) play('setName', { name: oldNick }, { quiet: true });
   if (web3Manager.account) syncWeb3Purchases();
   updateUI();
+  remindLiveBattle();
+  resumeRoom();
+}
+/** Battle yang belum selesai (reload / tab ditutup) dilanjutkan dari arena: ingatkan pemain sekali saat game dibuka. */
+function remindLiveBattle() {
+  if (state.battleLive && !state.battleLive.over) showNotice('YOUR BATTLE IS WAITING · GO TO THE BATTLE ARENA TO RESUME');
 }
 
 /** Sambung ke server: login guest (atau sesi tersimpan), pindahkan progres guest kalau baru login, lalu muat. */
@@ -2362,6 +2402,7 @@ document.querySelector('#btn-tab-play-here').onclick = () => {
 };
 
 if (ONLINE) connectToServer();
+else setTimeout(remindLiveBattle, 1500); // mode lokal: save sudah dimuat dari localStorage
 
 // 1. TELUR AJAIB (MYSTERY EGG ROULETTE)
 let isGachaSpinning = false;
@@ -3029,6 +3070,7 @@ function renderBattle() {
     };
   });
   renderChampions();
+  renderFriend();
 }
 
 /** Hewan dengan kemenangan: progres ke Champion, lalu Mint NFT. */
@@ -3071,6 +3113,7 @@ async function startBattle() {
     if (battleEnergy(state) <= 0) { showNotice(ACTION_ERROR_TEXT.no_energy); return; }
   }
   clearTimeout(btSaveTimer);
+  if (room) dropRoom(); // room teman yang masih menunggu dibatalkan: satu battle sekaligus
   const fight = document.querySelector('#bt-fight');
   fight.disabled = true;
   fight.textContent = resume ? 'Loading…' : 'Finding an opponent…';
@@ -3088,13 +3131,21 @@ const unitOf = (side) => bt.live.sides[side].team[bt.live.sides[side].active];
 const sideName = (side) => (side === 0 ? 'You' : bt.live.opp.name);
 const waitMs = (ms) => new Promise((res) => setTimeout(res, ms));
 
-function enterBattle(live) {
+/** @param {object} live  battle dari server. @param {{ room?: boolean }} [opts]  room = battle teman (lawan pemain langsung) */
+function enterBattle(live, { room: inRoom = false } = {}) {
   if (cineMode === 'throw') exitThrowMode();
   if (activeArea) exitArea();
+  // Battle teman bisa mulai saat pemain sedang di tempat lain (teman masuk room, atau reload): setelah selesai,
+  // menu Battle hanya dibuka lagi kalau battle ini memang dimulai dari menu itu.
+  const fromMenu = isShown('#modal-battle');
   MODALS.forEach((id) => closeModal(id, true));
-  bt = { live: structuredClone(live), busy: false, auto: false, over: false };
+  bt = { live: structuredClone(live), busy: false, auto: false, over: false, room: inRoom, fromMenu };
   cineMode = 'battle';
   document.querySelector('.zt-root').classList.add('is-cinematic', 'is-battle');
+  document.querySelector('#battle-hud').classList.toggle('is-room', inRoom);
+  bhEl('rematch').classList.add('hidden');
+  bhEl('continue').textContent = 'Continue';
+  toggleRoomChat(false);
   document.querySelector('.zt-root').scrollTo(0, 0);
   if (camLock) world.setCameraLock(false);
   world.startBattle(unitOf(0), unitOf(1));
@@ -3106,8 +3157,18 @@ function enterBattle(live) {
   syncModalState();
 }
 
+/** Tutup battle yang sudah selesai (battle teman: sekaligus pamit dari room). */
+function closeBattle() {
+  if (bt?.room) leaveRoomBattle();
+  else exitBattle();
+}
+
 function exitBattle() {
   world.stopBattle();
+  clearInterval(roomClock);
+  toggleRoomChat(false);
+  bhEl('float').replaceChildren();
+  const reopen = !bt || bt.fromMenu;
   bt = null;
   cineMode = null;
   document.querySelector('.zt-root').classList.remove('is-cinematic', 'is-battle');
@@ -3115,8 +3176,7 @@ function exitBattle() {
   if (camLock) world.setCameraLock(!anyModalOpen());
   syncModalState();
   updateUI();
-  openBattle();
-  openModal('battle');
+  if (reopen) { openBattle(); openModal('battle'); }
 }
 
 function setBattleMsg(text) { bhEl('msg').textContent = text; }
@@ -3137,12 +3197,15 @@ function renderBattleHud() {
     bhEl(`${key}-team`).innerHTML = bt.live.sides[side].team
       .map((m, i) => `<i class="${m.hp <= 0 ? 'is-out' : i === bt.live.sides[side].active ? 'is-on' : ''}"></i>`).join('');
   }
-  bhEl('foe-owner').textContent = bt.live.opp.bot ? bt.live.opp.name : `${bt.live.opp.name} · ${formatNum(bt.live.opp.trophies)} 🏆`;
+  const inRoom = Boolean(bt.room);
+  const away = inRoom && !bt.over && room?.view?.foe && !room.view.foe.here;
+  bhEl('foe-owner').textContent = inRoom ? `${bt.live.opp.name} · Friend match${away ? ' · away' : ''}`
+    : bt.live.opp.bot ? bt.live.opp.name : `${bt.live.opp.name} · ${formatNum(bt.live.opp.trophies)} 🏆`;
 
   const me = unitOf(0);
   const mf = fighterOf(me);
   const left = { strike: null, element: me.el, skill: me.sk };
-  const locked = bt.busy || bt.over || bt.auto;
+  const locked = bt.busy || bt.over || bt.auto || (inRoom && Boolean(room?.moved)); // battle teman: sudah memilih = menunggu lawan
   const bench = bt.live.sides[0].team.some((m, i) => i !== bt.live.sides[0].active && m.hp > 0);
   bhEl('moves').innerHTML = movesOf(mf).map((m, i) => {
     const uses = left[m.key];
@@ -3155,8 +3218,12 @@ function renderBattleHud() {
       <kbd class="zt-hk is-always">4</kbd><span class="zt-bmove__name">Switch</span><span class="zt-bmove__sub">Send another animal (uses your turn)</span></button>`;
   bhEl('auto').textContent = `Auto: ${bt.auto ? 'On' : 'Off'}`;
   bhEl('auto').disabled = bt.over;
-  bhEl('skip').classList.toggle('hidden', !bt.auto || bt.over);
-  bhEl('forfeit').disabled = bt.busy || bt.over;
+  bhEl('auto').classList.toggle('hidden', inRoom); // melawan teman: tidak ada Auto / Skip
+  bhEl('skip').classList.toggle('hidden', inRoom || !bt.auto || bt.over);
+  bhEl('chat-btn').classList.toggle('hidden', !inRoom);
+  bhEl('forfeit').textContent = inRoom ? 'Leave' : 'Forfeit';
+  bhEl('forfeit').disabled = inRoom ? bt.over : bt.busy || bt.over;
+  if (inRoom) tickRoomClock();
 }
 
 function renderBattleSwitch() {
@@ -3251,6 +3318,7 @@ async function playBattleEvents(events, fast = false) {
 
 /** Kirim satu giliran (atau sisa battle dengan AI kalau all), putar kejadiannya, lalu pasang state dari server. */
 async function battleMove(move, all = false) {
+  if (bt?.room) { roomMove(move); return; }
   if (!bt || bt.busy || bt.over) return;
   bt.busy = true;
   bhEl('switch').classList.add('hidden');
@@ -3304,6 +3372,7 @@ function showBattleFinal(final) {
 }
 
 async function forfeitBattle() {
+  if (bt?.room) { leaveRoomBattle(); return; }
   if (!bt || bt.busy || bt.over) return;
   const ok = await confirmDialog({
     title: 'Forfeit?',
@@ -3355,7 +3424,451 @@ bhEl('auto').onclick = () => {
 };
 bhEl('skip').onclick = () => { if (bt?.auto && !bt.busy) { sfx.playPop(); battleMove('auto', true); } };
 bhEl('forfeit').onclick = () => { sfx.playPop(); forfeitBattle(); };
-bhEl('continue').onclick = () => { sfx.playPop(); exitBattle(); };
+bhEl('continue').onclick = () => { sfx.playPop(); closeBattle(); };
+
+// ----- Battle teman (sejak 0.26.0): room + PIN, langsung melawan pemain lain, dengan chat & stiker -----
+// Server (server/rooms.js) menyimpan room dan menghitung giliran. Browser menanyakan keadaannya tiap ±1 dtk
+// (client.query('roomState')), mengirim pilihan aksi / chat, dan memutar kejadian giliran di arena yang sama.
+// Pertandingan persahabatan: save pemain tidak berubah (tanpa trofi, uang, jatah battle harian).
+const ROOM_PIN_KEY = 'zootoss-room-pin'; // sessionStorage: supaya reload di tengah battle teman langsung melanjutkan
+let room = null;      // room yang sedang diikuti: { pin, view, got, chatN, game, batches, pumping, moved, ... }
+let roomClock = null; // interval hitung mundur giliran
+
+const rememberRoomPin = (pin) => {
+  try { if (pin) sessionStorage.setItem(ROOM_PIN_KEY, pin); else sessionStorage.removeItem(ROOM_PIN_KEY); } catch { /* storage diblokir */ }
+};
+const foeName = () => room?.view?.foe?.name || 'your friend';
+
+/** Mulai mengikuti room (baru dibuat, baru dimasuki, atau dilanjutkan setelah reload). */
+function setRoom(view) {
+  stopRoom();
+  room = {
+    pin: view.pin, view, got: view.seq, chatN: 0, game: view.game, batches: [], pumping: false, moved: false, snap: false,
+    alive: true, timer: 0, fresh: true, muted: false, unread: 0, chatAt: 0, finalGame: null,
+  };
+  rememberRoomPin(view.pin);
+  bhEl('chat-log').replaceChildren();
+  bhEl('chat-dot').classList.add('hidden');
+  bhEl('chat-mute').textContent = 'Mute';
+  onRoomView(view);
+  if (room) { room.fresh = false; pollRoom(); }
+}
+
+function stopRoom() {
+  if (room) { room.alive = false; clearTimeout(room.timer); }
+  room = null;
+  rememberRoomPin(null);
+}
+
+/** Lepas room dan beri tahu server (room yang menunggu dibatalkan / menyerah / pamit setelah selesai). */
+function dropRoom() {
+  const r = room;
+  stopRoom();
+  if (r) client.query('roomLeave', { pin: r.pin }).catch(() => {});
+}
+
+function pollRoom() {
+  const r = room;
+  if (!r?.alive) return;
+  r.timer = setTimeout(async () => {
+    if (!r.alive) return;
+    try {
+      const out = await client.query('roomState', { pin: r.pin, seq: r.got, chatN: r.chatN });
+      if (r.alive) onRoomView(out.room);
+    } catch (err) {
+      if (r.alive && err?.code === 'room_not_found') { roomGone(); return; }
+      // jaringan putus / terlalu cepat: dicoba lagi di putaran berikutnya
+    }
+    pollRoom();
+  }, r.view.status === 'playing' ? 1000 : 1500);
+}
+
+/** Room sudah tidak ada di server (kedaluwarsa, atau kedua pemain sudah keluar). */
+function roomGone() {
+  const inBattle = Boolean(bt?.room);
+  stopRoom();
+  showNotice(inBattle ? 'THE ROOM WAS CLOSED' : 'YOUR ROOM EXPIRED · CREATE A NEW ONE');
+  if (inBattle) exitBattle();
+  else renderFriend();
+}
+
+/** Game sedang bisa dipindah ke arena? (lemparan terbang, gacha, dialog konfirmasi ditunggu dulu) */
+function roomFreeToEnter() {
+  if (world.isThrowing || isGachaSpinning || isShown('#gacha-overlay') || confirmResolve || trainingPending) return false;
+  if (cineMode === 'training') { togglePullUp(); return false; }
+  if (cineMode === 'biome') exitCinematic();
+  return true;
+}
+
+/** Keadaan room terbaru dari server (jawaban roomState / roomMove / roomChat / …). */
+function onRoomView(view) {
+  const r = room;
+  if (!r?.alive || !view || view.pin !== r.pin) return;
+  if (view.game < r.view.game || (view.game === r.view.game && view.seq < r.view.seq)) return; // jawaban lama yang terlambat
+  r.view = view;
+  for (const c of view.chat) if (c.n > r.chatN) { r.chatN = c.n; showRoomChat(c); }
+  if (view.status === 'waiting') { renderFriend(); return; }
+  if (!bt) {
+    if (roomFreeToEnter()) enterRoomBattle(view); // kalau belum bisa: dicoba lagi di jawaban berikutnya
+    return;
+  }
+  if (!bt.room) return;
+  if (view.game !== r.game) { restartRoomBattle(view); return; }
+  for (const b of view.events) {
+    if (b.seq <= r.got) continue;
+    r.got = b.seq;
+    if (b.game === r.game) r.batches.push(b);
+  }
+  if (view.seq > r.got) { r.got = view.seq; r.batches = []; r.snap = true; } // tertinggal jauh: langsung ke keadaan terbaru
+  pumpRoom();
+}
+
+function enterRoomBattle(view) {
+  const r = room;
+  Object.assign(r, { game: view.game, got: view.seq, batches: [], snap: false, moved: view.moved[0], finalGame: null });
+  enterBattle(view.live, { room: true });
+  if (!r.fresh && view.host) showNotice(`${String(view.foe?.name || 'FRIEND').toUpperCase()} JOINED · BATTLE!`);
+  clearInterval(roomClock);
+  roomClock = setInterval(tickRoomClock, 250);
+  if (view.status === 'over') showRoomFinal(view);
+  else roomPrompt();
+  renderBattleHud();
+}
+
+/** Main lagi (kedua pemain menekan Rematch): battle baru di room yang sama. */
+function restartRoomBattle(view) {
+  const r = room;
+  Object.assign(r, { game: view.game, got: view.seq, batches: [], snap: false, moved: view.moved[0], finalGame: null });
+  bt.live = structuredClone(view.live);
+  bt.over = false;
+  bt.busy = false;
+  document.querySelector('#battle-hud').classList.remove('is-over');
+  bhEl('result').classList.add('hidden');
+  bhEl('switch').classList.add('hidden');
+  world.battleStage.start(unitOf(0), unitOf(1));
+  sfx.playPop();
+  showNotice('REMATCH!');
+  roomPrompt();
+  renderBattleHud();
+}
+
+/** Putar giliran yang sudah dihitung server satu per satu, lalu samakan dengan keadaan server. */
+async function pumpRoom() {
+  const r = room;
+  if (!r?.alive || !bt?.room || r.pumping) return;
+  r.pumping = true;
+  try {
+    while (r.alive && bt?.room && r.batches.length) {
+      const b = r.batches.shift();
+      bt.busy = true;
+      bhEl('switch').classList.add('hidden');
+      renderBattleHud();
+      await playBattleEvents(b.ev);
+      if (bt) bt.busy = false;
+    }
+    if (!r.alive || !bt?.room) return;
+    const v = r.view;
+    if (v.game !== r.game || v.seq !== r.got) return;
+    bt.live = structuredClone(v.live);
+    if (r.snap) {
+      r.snap = false;
+      world.battleStage.start(unitOf(0), unitOf(1));
+      [0, 1].forEach((side) => { if (unitOf(side).hp <= 0) world.battleStage.anim(side, 'out'); });
+    }
+    r.moved = v.moved[0];
+    if (v.status === 'over') showRoomFinal(v);
+    else roomPrompt();
+    renderBattleHud();
+  } finally {
+    r.pumping = false;
+  }
+}
+
+/** Baris pesan di panel jurus: giliran siapa yang ditunggu. */
+function roomPrompt() {
+  if (!bt?.room || !room || bt.busy || bt.over) return;
+  const v = room.view;
+  if (!v.deadline && !room.moved) setBattleMsg(`Pick your move · waiting for ${foeName()} to enter the arena…`);
+  else if (room.moved) setBattleMsg(`Waiting for ${foeName()}…`);
+  else if (v.moved[1]) setBattleMsg(`${foeName()} is ready · pick your move!`);
+  else setBattleMsg(`What will ${fighterOf(unitOf(0)).name} do?`);
+}
+
+/** Hitung mundur giliran (jam server; lewat batas = AI memilihkan). */
+function tickRoomClock() {
+  const el = bhEl('timer');
+  const v = room?.view;
+  const on = Boolean(bt?.room && !bt.over && !bt.busy && v?.deadline);
+  el.classList.toggle('hidden', !on);
+  if (!on) return;
+  const left = Math.max(0, Math.ceil((v.deadline - client.now()) / 1000));
+  el.textContent = `${left}s`;
+  el.classList.toggle('is-low', left <= 5);
+}
+
+async function roomMove(move) {
+  const r = room;
+  if (!r?.alive || !bt?.room || bt.busy || bt.over || r.moved) return;
+  r.moved = true;
+  bhEl('switch').classList.add('hidden');
+  renderBattleHud();
+  roomPrompt();
+  try {
+    const out = await client.query('roomMove', { pin: r.pin, move, turn: bt.live.turn, seq: r.got, chatN: r.chatN });
+    if (r.alive) onRoomView(out.room);
+  } catch (err) {
+    if (!r.alive || !bt?.room) return;
+    if (err?.code === 'room_not_found') { roomGone(); return; }
+    // stale_turn / already_moved / no_battle: giliran itu sudah dihitung; jawaban roomState berikutnya menyamakan
+    if (!['stale_turn', 'already_moved', 'no_battle'].includes(err?.code)) { r.moved = false; showActionError(err); }
+    renderBattleHud();
+    roomPrompt();
+  }
+}
+
+function showRoomFinal(v) {
+  const r = room;
+  if (!r || !bt?.room || !v.result) return;
+  bt.over = true;
+  const first = r.finalGame !== v.game;
+  r.finalGame = v.game;
+  const win = v.result.win;
+  const foe = foeName();
+  const why = {
+    ko: win ? `You beat ${foe}!` : `${foe} won this one.`,
+    timeout: 'Turn limit reached · the team with more HP left wins.',
+    forfeit: win ? `${foe} gave up.` : 'You gave up.',
+    left: win ? `${foe} left the battle.` : 'You were away for too long.',
+  }[v.result.reason] || '';
+  document.querySelector('#battle-hud').classList.add('is-over');
+  bhEl('result').className = `zt-panel zt-bresult ${win ? 'is-win' : 'is-lose'}`;
+  bhEl('result-title').textContent = win ? 'Victory!' : 'Defeat';
+  bhEl('result-body').innerHTML = `<div class="zt-bresult__reward">${esc(why)}</div>
+    <div class="zt-row__desc">Friendly match · no trophies, cash or daily battles used</div>`;
+  const again = bhEl('rematch');
+  again.classList.remove('hidden');
+  again.disabled = Boolean(v.foe?.left || v.again[0]);
+  again.textContent = v.foe?.left ? 'Friend left' : v.again[0] ? `Waiting for ${foe}…` : v.again[1] ? `${foe} wants a rematch!` : 'Rematch';
+  bhEl('continue').textContent = 'Leave';
+  if (!first) return;
+  setBattleMsg(win ? 'You won the battle!' : 'You lost the battle.');
+  renderBattleHud();
+  if (win) {
+    sfx.playLevelUp();
+    confetti({ particleCount: 80, spread: 75, origin: { y: 0.5 } });
+  }
+}
+
+bhEl('rematch').onclick = async () => {
+  const r = room;
+  if (!r?.alive || !bt?.room || !bt.over) return;
+  sfx.playPop();
+  bhEl('rematch').disabled = true;
+  try {
+    const out = await client.query('roomRematch', { pin: r.pin, seq: r.got, chatN: r.chatN });
+    if (r.alive) onRoomView(out.room);
+  } catch (err) {
+    if (r.alive && err?.code === 'room_not_found') { roomGone(); return; }
+    showActionError(err);
+    if (r.alive && bt?.room) showRoomFinal(r.view);
+  }
+};
+
+/** Keluar dari battle teman. Masih bertarung = menyerah (ditanya dulu); sudah selesai = pamit. */
+async function leaveRoomBattle() {
+  if (!bt?.room) return;
+  if (!bt.over) {
+    const ok = await confirmDialog({
+      title: 'Leave the battle?',
+      html: `Leaving now gives this match to <b>${esc(foeName())}</b>.`,
+      okLabel: 'Leave', cancelLabel: 'Keep fighting',
+    });
+    if (!ok || !bt?.room) return;
+  }
+  dropRoom();
+  exitBattle();
+}
+
+// ----- Chat & stiker -----
+/** Pesan / stiker masuk: baris di panel chat, dan balon di atas hewan pengirimnya. Selalu sebagai teks (textContent). */
+function showRoomChat(c) {
+  const r = room;
+  if (!c.mine && r.muted) return;
+  const sticker = c.k === 's' ? stickerById(c.v) : null;
+  if (c.k === 's' && !sticker) return;
+  const body = sticker ? sticker.emoji : String(c.v ?? '');
+  const line = document.createElement('div');
+  line.className = `zt-bchat__line${c.mine ? ' is-mine' : ''}${sticker ? ' is-sticker' : ''}`;
+  const who = document.createElement('b');
+  who.textContent = c.mine ? 'You' : foeName();
+  const what = document.createElement('span');
+  what.textContent = body;
+  if (sticker) what.title = sticker.label;
+  line.append(who, what);
+  const logEl = bhEl('chat-log');
+  logEl.append(line);
+  while (logEl.children.length > CHAT_KEEP) logEl.firstChild.remove();
+  logEl.scrollTop = logEl.scrollHeight;
+  if (r.fresh) return; // riwayat saat room dilanjutkan: tanpa balon / tanda pesan baru
+  if (bt?.room) roomBubble(c.mine ? 0 : 1, body, Boolean(sticker));
+  if (!c.mine && bhEl('chat').classList.contains('hidden')) {
+    r.unread += 1;
+    bhEl('chat-dot').classList.remove('hidden');
+    sfx.playPop();
+  }
+}
+
+/** Balon chat di atas petarung sisi itu (satu balon per sisi; yang lama diganti). */
+function roomBubble(side, text, sticker) {
+  const p = world.battleScreenPos(side);
+  if (!p) return;
+  const layer = bhEl('float');
+  layer.querySelectorAll(`.zt-bbubble[data-side="${side}"]`).forEach((el) => el.remove());
+  const el = document.createElement('div');
+  el.className = `zt-bbubble${sticker ? ' is-sticker' : ''}`;
+  el.dataset.side = String(side);
+  el.textContent = text;
+  el.style.left = `${Math.max(100, Math.min(layer.clientWidth - 100, p.x))}px`;
+  el.style.top = `${Math.max(70, p.y - 26)}px`;
+  layer.appendChild(el);
+  setTimeout(() => el.remove(), 3600);
+}
+
+/** Kirim chat ({ text }) atau stiker ({ sticker }). @returns {boolean} false kalau terlalu cepat / tidak ada teman */
+function sendRoomChat(payload) {
+  const r = room;
+  if (!r?.alive || !r.view.foe || Date.now() - r.chatAt < CHAT_GAP_MS) return false;
+  r.chatAt = Date.now();
+  client.query('roomChat', { pin: r.pin, ...payload, seq: r.got, chatN: r.chatN })
+    .then((out) => { if (r.alive) onRoomView(out.room); })
+    .catch((err) => {
+      if (r.alive && err?.code === 'room_not_found') roomGone();
+      else if (err?.code !== 'too_fast') showActionError(err);
+    });
+  return true;
+}
+
+function toggleRoomChat(open = bhEl('chat').classList.contains('hidden')) {
+  bhEl('chat').classList.toggle('hidden', !open);
+  if (!open) { bhEl('chat-input').blur(); return; }
+  if (room) room.unread = 0;
+  bhEl('chat-dot').classList.add('hidden');
+  const logEl = bhEl('chat-log');
+  logEl.scrollTop = logEl.scrollHeight;
+  if (!isTouchUI) bhEl('chat-input').focus(); // HP: keyboard baru muncul saat kolomnya disentuh
+}
+
+bhEl('chat-stickers').innerHTML = STICKERS
+  .map((s) => `<button type="button" class="zt-bchat__sticker" data-sticker="${s.id}" title="${esc(s.label)}" aria-label="${esc(s.label)}">${s.emoji}</button>`).join('');
+bhEl('chat-stickers').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-sticker]');
+  if (b && sendRoomChat({ sticker: b.dataset.sticker })) sfx.playPop();
+});
+bhEl('chat-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const input = bhEl('chat-input');
+  const text = cleanChat(input.value);
+  if (text && sendRoomChat({ text })) input.value = '';
+});
+// Esc di kolom chat hanya menutup chat (bukan dialog menyerah)
+bhEl('chat-input').addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  e.stopPropagation();
+  toggleRoomChat(false);
+});
+bhEl('chat-btn').onclick = () => { sfx.playPop(); toggleRoomChat(); };
+bhEl('chat-close').onclick = () => { sfx.playPop(); toggleRoomChat(false); };
+bhEl('chat-mute').onclick = () => {
+  if (!room) return;
+  sfx.playPop();
+  room.muted = !room.muted;
+  bhEl('chat-mute').textContent = room.muted ? 'Unmute' : 'Mute';
+  showNotice(room.muted ? `MESSAGES FROM ${foeName().toUpperCase()} ARE HIDDEN` : 'CHAT IS ON AGAIN');
+};
+
+// ----- Modal Battle: "Play with a friend" -----
+/** Bagian room di modal Battle. Hanya digambar ulang saat keadaannya berubah (kolom PIN tidak boleh kehilangan ketikan). */
+function renderFriend() {
+  const box = document.querySelector('#bt-friend');
+  const v = room?.view;
+  const waiting = v?.status === 'waiting';
+  const key = !ONLINE ? 'local' : waiting ? `wait:${v.pin}` : 'idle';
+  if (box.dataset.key === key) return;
+  box.dataset.key = key;
+  if (!ONLINE) {
+    box.innerHTML = '<div class="zt-row__desc">Friend battles need the online game (Hard mode with cloud save).</div>';
+    return;
+  }
+  if (waiting) {
+    box.innerHTML = `
+      <div class="zt-friend__wait">
+        <div class="zt-friend__label">Room PIN</div>
+        <div id="fr-pin-show" class="zt-title zt-friend__pin">${esc(formatPin(v.pin))}</div>
+        <div class="zt-row__desc">Share this PIN with your friend. The battle starts as soon as they join, wherever you are in the zoo.</div>
+        <div class="zt-friend__row">
+          <button id="fr-copy" class="zt-btn zt-btn--primary zt-btn--sm">Copy PIN</button>
+          <button id="fr-cancel" class="zt-btn zt-btn--plain zt-btn--sm">Cancel room</button>
+        </div>
+      </div>`;
+    box.querySelector('#fr-copy').onclick = async () => {
+      sfx.playPop();
+      try { await navigator.clipboard.writeText(v.pin); showNotice('PIN COPIED'); } catch { showNotice(`ROOM PIN: ${formatPin(v.pin)}`); }
+    };
+    box.querySelector('#fr-cancel').onclick = () => { sfx.playPop(); dropRoom(); renderFriend(); };
+    return;
+  }
+  box.innerHTML = `
+    <div class="zt-friend__row">
+      <button id="fr-create" class="zt-btn zt-btn--accent">Create room</button>
+      <span class="zt-friend__or">or</span>
+      <input id="fr-pin" class="zt-friend__input" inputmode="numeric" maxlength="7" placeholder="Friend's PIN" autocomplete="off" aria-label="Room PIN">
+      <button id="fr-join" class="zt-btn zt-btn--primary">Join</button>
+    </div>
+    <div class="zt-row__desc">Real-time match against a friend with the team above, with chat and stickers. Friendly: no trophies, cash or daily battles used.</div>`;
+  const pinInput = box.querySelector('#fr-pin');
+  pinInput.oninput = () => { pinInput.value = cleanPin(pinInput.value); };
+  pinInput.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); joinRoom(); } };
+  box.querySelector('#fr-create').onclick = () => createRoom();
+  box.querySelector('#fr-join').onclick = () => joinRoom();
+}
+
+/** Buat / masuk room dengan tim yang sedang disusun. */
+async function openRoom(action, params, btn) {
+  if (bt || room) return;
+  const uids = currentTeam();
+  if (!uids.length) { showNotice(ACTION_ERROR_TEXT.no_team); return; }
+  clearTimeout(btSaveTimer);
+  sfx.playPop();
+  btn.disabled = true;
+  try {
+    const out = await client.query(action, { ...params, uids });
+    if (!bt && !room) setRoom(out.room);
+  } catch (err) {
+    showActionError(err);
+  }
+  btn.disabled = false;
+}
+const createRoom = () => openRoom('roomCreate', {}, document.querySelector('#fr-create'));
+function joinRoom() {
+  const pin = cleanPin(document.querySelector('#fr-pin')?.value);
+  if (!isPin(pin)) { showNotice(ACTION_ERROR_TEXT.bad_pin); return; }
+  openRoom('roomJoin', { pin }, document.querySelector('#fr-join'));
+}
+
+/** Setelah reload: room yang tadi diikuti dilanjutkan (battle teman langsung kembali ke arena). */
+async function resumeRoom() {
+  if (!ONLINE || room || bt) return;
+  let pin = null;
+  try { pin = sessionStorage.getItem(ROOM_PIN_KEY); } catch { /* storage diblokir */ }
+  if (!isPin(pin)) return;
+  try {
+    const out = await client.query('roomState', { pin });
+    if (out.room && out.room.status !== 'over' && !room && !bt) setRoom(out.room);
+    else rememberRoomPin(null);
+  } catch (err) {
+    if (err?.code) rememberRoomPin(null); // room sudah tidak ada; jaringan putus = dicoba lagi saat reload berikutnya
+  }
+}
 /**
  * Mint NFT Champion: server memeriksa syarat & menandatangani voucher untuk wallet akun ini, pemain mengirim
  * transaksinya sendiri (gas Base Sepolia), lalu server mencatat token id dari kontrak.

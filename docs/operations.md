@@ -10,6 +10,7 @@ In Supabase → SQL Editor, paste and run these files, in this order:
 1. [`supabase/migrations/20261205130000_leaderboard_errors_cleanup.sql`](../supabase/migrations/20261205130000_leaderboard_errors_cleanup.sql): leaderboard, error log, nightly cleanup.
 2. [`supabase/migrations/20261206090000_server_authoritative.sql`](../supabase/migrations/20261206090000_server_authoritative.sql): only the game server can touch saves and the leaderboard.
 3. [`supabase/migrations/20261207090000_battles.sql`](../supabase/migrations/20261207090000_battles.sql): battle defense teams and the Trophies board (0.22.0, see [battle.md](battle.md)).
+4. [`supabase/migrations/20261208090000_battle_rooms.sql`](../supabase/migrations/20261208090000_battle_rooms.sql): rooms for friend battles (0.26.0, see [battle.md](battle.md#friend-battles-rooms-with-a-pin)).
 
 Notes:
 - **Order:** both go after `20261202120000_create_saves.sql`.
@@ -22,6 +23,7 @@ Check it worked:
 select * from public.get_leaderboard('catches', 5);        -- empty at first, no error
 select jobname, schedule from cron.job;                    -- zootoss-cleanup | 17 3 * * *
 select has_table_privilege('authenticated', 'public.saves', 'update');  -- false
+select has_table_privilege('authenticated', 'public.battle_rooms', 'select');  -- false (and no "relation does not exist" error)
 ```
 
 ## Game server
@@ -97,7 +99,8 @@ Run them in the SQL Editor, one at a time.
 `.github/workflows/test.yml` runs these on every pull request to `main` and every push to `main`:
 - **Unit tests:** `npm test`, with Node's built-in runner, in `tests/unit/`. They cover:
   - the economy and save logic: save/load, purchases, Rebirth, USDC crediting, daily quests, Index pages, `formatNum`, and the `?mode` guard;
-  - the game server: every action's checks, server time and dice, rate limits, cleaning old or edited saves, signatures, revision clashes, transfer tickets, chain reads, and wallet identity.
+  - the game server: every action's checks, server time and dice, rate limits, cleaning old or edited saves, signatures, revision clashes, transfer tickets, chain reads, and wallet identity;
+  - friend battle rooms: PINs, turns between two players, the turn clock, leaving, rematch, chat and stickers.
 - **Production build:** `npm run build`.
 - **End-to-end smoke tests:** `npm run test:e2e`, with Playwright on two Vite dev servers, in `tests/e2e/`.
   - **`chromium` project (local mode):**
@@ -111,7 +114,8 @@ Run them in the SQL Editor, one at a time.
     - progress survives a reload, and edits made in the browser are ignored;
     - made-up actions are refused;
     - the "Connection Lost" overlay appears and the game reconnects;
-    - a turn-based battle in the 3D arena: start, a turn by keyboard, Auto + Skip, result, and resuming the same fight after a reload.
+    - a turn-based battle in the 3D arena: start, a turn by keyboard, Auto + Skip, result, and resuming the same fight after a reload;
+    - a friend battle between two browsers (two test accounts): create a room, join with the PIN, play, chat and stickers, rematch, leaving, a wrong PIN, and a reload in the middle of the battle.
 
 Locally the e2e tests use the installed Chrome; CI downloads Chromium. Make **Tests** a required check in GitHub → Settings → Branches → `main`, so a red build can't be merged. Merging to `main` deploys to production.
 

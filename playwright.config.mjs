@@ -41,9 +41,9 @@ export default defineConfig({
   },
   projects: [
     // Local mode (no Supabase): progress in localStorage
-    { name: 'chromium', testIgnore: ['**/server.spec.mjs', '**/battle.spec.mjs'], use: chrome },
+    { name: 'chromium', testIgnore: ['**/server.spec.mjs', '**/battle.spec.mjs', '**/rooms.spec.mjs'], use: chrome },
     // Online mode: every action goes to the game server
-    { name: 'server', testMatch: ['**/server.spec.mjs', '**/battle.spec.mjs'], use: { ...chrome, baseURL: `http://localhost:${SERVER_PORT}` } },
+    { name: 'server', testMatch: ['**/server.spec.mjs', '**/battle.spec.mjs', '**/rooms.spec.mjs'], use: { ...chrome, baseURL: `http://localhost:${SERVER_PORT}` } },
   ],
   webServer: [
     {

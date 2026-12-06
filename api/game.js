@@ -66,6 +66,36 @@ function supabaseStore(admin) {
       const { error } = await admin.from('battle_teams').upsert({ user_id: uid, ...row, updated_at: new Date().toISOString() });
       if (error) throw error;
     },
+    // Room battle teman (tabel battle_rooms, SQL 20261208090000_battle_rooms.sql). version = nomor versi baris:
+    // update hanya berhasil kalau belum ada yang menulis sejak room dimuat (dua pemain menulis room yang sama).
+    async roomGet(pin) {
+      const { data, error } = await admin.from('battle_rooms').select('host_id, guest_id, data, version').eq('pin', pin).maybeSingle();
+      if (error) throw error;
+      return data ? { host: data.host_id, guest: data.guest_id, data: data.data, version: data.version } : null;
+    },
+    async roomInsert(pin, { host, data }) {
+      const { error } = await admin.from('battle_rooms').insert({ pin, host_id: host, data });
+      if (error?.code === '23505') return 'conflict';
+      if (error) throw error;
+      return 'ok';
+    },
+    async roomUpdate(pin, { data, guest }, prevVersion) {
+      const patch = { data, version: prevVersion + 1, updated_at: new Date().toISOString() };
+      if (guest !== undefined) patch.guest_id = guest;
+      const { data: rows, error } = await admin.from('battle_rooms').update(patch).eq('pin', pin).eq('version', prevVersion).select('pin');
+      if (error) throw error;
+      return rows?.length ? 'ok' : 'conflict';
+    },
+    async roomDelete(pin) {
+      const { error } = await admin.from('battle_rooms').delete().eq('pin', pin);
+      if (error) throw error;
+    },
+    async roomCleanup(host, olderThanMs) {
+      const mine = await admin.from('battle_rooms').delete().eq('host_id', host);
+      if (mine.error) throw mine.error;
+      const old = await admin.from('battle_rooms').delete().lt('updated_at', new Date(olderThanMs).toISOString());
+      if (old.error) throw old.error;
+    },
   };
 }
 
