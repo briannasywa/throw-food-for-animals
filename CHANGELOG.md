@@ -16,6 +16,10 @@ Format (newest on top):
 
 Use only the sections you need: `Added`, `Changed`, `Fixed`, `Removed`. Bump the version in `package.json` to match the top entry.
 
+## 0.27.1 — 2026-12-06
+### Fixed
+- Friend battles: after your own move or chat message, the game went back to asking the server every second until your friend did something. It now stays on the quiet rhythm (the news still arrives instantly either way).
+
 ## 0.27.0 — 2026-12-06
 ### Changed
 - Friend battles react at once: your friend joining, their move, the played turn and chat now show up right away instead of up to a second later. If the live connection drops, the game checks every second as before.

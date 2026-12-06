@@ -3500,16 +3500,20 @@ function startRoomPush(r) {
   }).then((stop) => { if (r.alive) r.push.stop = stop; else stop(); }).catch(() => { /* tanya berkala tetap jalan */ });
 }
 
+/** Jumlah colekan yang sudah diterima; dicatat SEBELUM mengirim aksi sendiri (lihat expectOwnPoke). */
+const pokesSeen = (r) => r?.push?.pokes ?? 0;
+
 /**
  * Uji saluran colekan: aksi sendiri (pilih jurus, chat) selalu membuat server mengirim colekan ke topik room, yang
- * juga sampai ke pengirimnya. Kalau dalam 2,5 dtk tidak ada colekan sama sekali, saluran itu tidak bisa diandalkan:
- * kembali bertanya tiap detik (colekan berikutnya yang sampai memulihkannya).
+ * juga sampai ke pengirimnya. Kalau sampai 2,5 dtk setelah aksi itu dijawab tidak ada colekan baru, saluran itu tidak
+ * bisa diandalkan: kembali bertanya tiap detik (colekan berikutnya yang sampai memulihkannya).
+ * before = pokesSeen(r) sebelum aksi dikirim: server mengirim colekan sebelum menjawab, jadi colekan itu biasanya
+ * sudah sampai saat jawabannya diterima (0.27.0 menghitung dari saat jawaban diterima dan selalu merasa "tidak ada").
  */
-function expectOwnPoke(r) {
-  if (!r?.alive || !r.push?.live) return;
-  const seen = r.push.pokes;
+function expectOwnPoke(r, before) {
+  if (!r?.alive || !r.push?.live || r.push.pokes > before) return;
   setTimeout(() => {
-    if (!r.alive || !r.push || r.push.pokes !== seen) return;
+    if (!r.alive || !r.push || r.push.pokes > before) return;
     r.push.broken = true;
     if (!r.asking) pollRoom();
   }, 2500);
@@ -3695,10 +3699,11 @@ async function roomMove(move) {
   renderBattleHud();
   roomPrompt();
   r.sending = true;
+  const pokesBefore = pokesSeen(r);
   try {
     const out = await client.query('roomMove', { pin: r.pin, move, turn: bt.live.turn, seq: r.got, chatN: r.chatN });
     r.sending = false;
-    expectOwnPoke(r);
+    expectOwnPoke(r, pokesBefore);
     if (r.alive) onRoomView(out.room);
   } catch (err) {
     r.sending = false;
@@ -3891,8 +3896,9 @@ function sendRoomChat(payload) {
   const r = room;
   if (!r?.alive || !r.view.foe || Date.now() - r.chatAt < CHAT_GAP_MS) return false;
   r.chatAt = Date.now();
+  const pokesBefore = pokesSeen(r);
   client.query('roomChat', { pin: r.pin, ...payload, seq: r.got, chatN: r.chatN })
-    .then((out) => { expectOwnPoke(r); if (r.alive) onRoomView(out.room); })
+    .then((out) => { expectOwnPoke(r, pokesBefore); if (r.alive) onRoomView(out.room); })
     .catch((err) => {
       if (r.alive && err?.code === 'room_not_found') roomGone();
       else if (err?.code !== 'too_fast') showActionError(err);
