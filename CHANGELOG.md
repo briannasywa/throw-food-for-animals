@@ -16,6 +16,11 @@ Format (newest on top):
 
 Use only the sections you need: `Added`, `Changed`, `Fixed`, `Removed`. Bump the version in `package.json` to match the top entry.
 
+## 0.27.0 — 2026-12-06
+### Changed
+- Friend battles react at once: your friend joining, their move, the played turn and chat now show up right away instead of up to a second later. If the live connection drops, the game checks every second as before.
+- Every action is a little faster again: the server now makes one trip to the database per action instead of two.
+
 ## 0.26.2 — 2026-12-06
 ### Changed
 - Throwing, buying, battles and every other action answer much faster. The game server now runs in Singapore, next to the database; it used to run in the United States, so each action crossed the ocean several times and took about a second.

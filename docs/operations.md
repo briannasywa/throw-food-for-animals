@@ -35,7 +35,12 @@ select has_table_privilege('authenticated', 'public.battle_rooms', 'select');  -
   - `[game] chain read failed`: the Base Sepolia RPC did not answer.
   - `[game] leaderboard update skipped`: usually the 0.19.0 SQL is missing.
 - **Resetting a player:** `delete from public.saves where user_id = '<uuid>';` (the next request starts a fresh game). To fix a value instead, edit the row in the Table Editor: the server sees the broken signature and cleans the save on the next request.
-- **Region:** the function runs in Singapore (`"regions": ["sin1"]` in [`vercel.json`](../vercel.json), since 0.26.2), next to the Supabase project. Every action makes two or three calls to the database, so the two must stay close.
+- **One database call per action** (since 0.27.0): after saving, a server instance remembers the player's save and the row's version (`updated_at`). The next action from that player is worked out from memory and written with "only if the row still has that version", so there is no load.
+  - If anything else wrote the row (another instance, another tab, an edit in the Table Editor), the write is refused and the action runs again on the freshly loaded row. A rule refusal worked out from memory ("not enough cash") is also re-checked against the database before it is sent.
+  - This relies on the `saves_touch_updated_at` trigger changing `updated_at` on **every** write. Do not remove it.
+  - Memory holds up to 300 players for 10 minutes per instance. A request that lands on another instance simply loads the row, as before.
+- **Friend battle pokes** (since 0.27.0): the function sends a Realtime Broadcast over REST after each visible room change, using the public key (`VITE_PUBLIC_SUPABASE_PUBLISHABLE_KEY` or `SUPABASE_PUBLISHABLE_KEY`; the server key is the fallback). `[game] room notify failed` in the logs means the broadcast was refused or timed out (1.5 s limit); friend battles then fall back to asking every second.
+- **Region:** the function runs in Singapore (`"regions": ["sin1"]` in [`vercel.json`](../vercel.json), since 0.26.2), next to the Supabase project. Every action calls the database, so the two must stay close.
   - Before 0.26.2 the function ran in Vercel's default region (`iad1`, Washington) while the database answers from the Singapore side. Measured from Indonesia on 2026-12-06: a throw took 0.9–2.0 s, against 45 ms for a static file.
   - To check where it runs: `curl -sI https://web-game-drab.vercel.app/api/game` and read `x-vercel-id` (`<edge>::<function region>::…`).
   - If the Supabase project ever moves, move the function with it. The Hobby plan allows one region.

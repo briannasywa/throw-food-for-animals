@@ -8,10 +8,19 @@
 //
 // Dependensi disuntikkan supaya bisa diuji tanpa jaringan:
 //   store      { load(uid, mode) → { data, version } | null,
-//                save(uid, mode, data, prevVersion) → 'ok' | 'conflict'   (prevVersion null = baris baru),
+//                save(uid, mode, data, prevVersion) → { version } | 'ok' | 'conflict'   (prevVersion null = baris baru),
 //                upsertLeaderboard(uid, row) }
-//              version = penanda versi baris (Supabase: kolom updated_at); save hanya berhasil kalau belum berubah.
-//              Battle teman (sejak 0.26.0): roomGet / roomInsert / roomUpdate / roomDelete / roomCleanup, lihat rooms.js.
+//              version = penanda versi baris (Supabase: kolom updated_at, diisi trigger di TIAP penulisan); save hanya
+//              berhasil kalau baris belum berubah. save yang mengembalikan { version } (versi baris sesudah ditulis)
+//              memungkinkan cache save di bawah; 'ok' tanpa versi = tanpa cache.
+//              Battle teman (sejak 0.26.0): roomGet / roomInsert / roomUpdate / roomDelete / roomCleanup / roomNotify,
+//              lihat rooms.js.
+//
+// Cache save per instance (sejak 0.27.0): setelah menyimpan, server mengingat save itu + versi barisnya. Aksi berikutnya
+// dari pemain yang sama langsung dihitung dari ingatan itu dan ditulis dengan syarat "versi baris masih sama" — satu
+// panggilan database, bukan dua (muat + simpan). Kalau baris sudah ditulis pihak lain (instance lain, tab lain, admin),
+// penulisan ditolak database dan aksi diulang dari save yang dimuat ulang. Penolakan aturan game (uang kurang, …) yang
+// dihitung dari ingatan juga dicek ulang ke database dulu, supaya ingatan yang basi tidak pernah menolak aksi yang sah.
 //   verifyUser (token) → { id, web3Address?, loadWeb3Address?() } | null   (alamat wallet dari identitas Web3 akun)
 //   chain      { inventory(shopAddress, wallet) → { powerUnits, baitUnits, powerPerBuy } }  (opsional)
 //   secret     kunci HMAC untuk tiket pemindahan progres guest → akun wallet
@@ -60,7 +69,10 @@ function validTimeZone(tz) {
   try { new Intl.DateTimeFormat('en-US', { timeZone: tz }); return tz; } catch { return null; }
 }
 
-export function createGameServer({ store, verifyUser, chain = null, secret, nft = null, now = () => Date.now(), rng = Math.random, log = console }) {
+const CACHE_MAX = 300;               // save yang diingat per instance
+const CACHE_TTL_MS = 10 * 60 * 1000; // ingatan lebih tua dari ini dimuat ulang dari database
+
+export function createGameServer({ store, verifyUser, chain = null, secret, nft = null, now = () => Date.now(), rng = Math.random, log = console, roomLimits }) {
   const hits = new Map();
   const rateLimited = (uid) => {
     const t = now();
@@ -109,12 +121,31 @@ export function createGameServer({ store, verifyUser, chain = null, secret, nft 
     return { state, exists: Boolean(row), version: row ? (row.version ?? 0) : null, migrated };
   }
 
+  // ---------- cache save per instance (lihat catatan di atas) ----------
+  const cache = new Map(); // uid → { json, version, at }; urutan sisip = urutan pakai (yang terlama dibuang dulu)
+  function cached(uid) {
+    const c = cache.get(uid);
+    if (!c) return null;
+    if (now() - c.at > CACHE_TTL_MS) { cache.delete(uid); return null; }
+    // Disimpan sebagai teks: tiap pemakaian mendapat salinan baru, jadi aksi yang gagal tidak bisa merusak ingatan
+    return { state: new GameState({ data: JSON.parse(c.json), persist: false }), exists: true, version: c.version, migrated: false, cached: true };
+  }
+  function remember(uid, data, version) {
+    cache.delete(uid);
+    if (version === undefined || version === null) return;
+    cache.set(uid, { json: JSON.stringify(data), version, at: now() });
+    if (cache.size > CACHE_MAX) cache.delete(cache.keys().next().value);
+  }
+
+  /** @returns {Promise<{ ok: boolean, data?: object, version?: any }>} version = versi baris sesudah ditulis (kalau store memberi tahu) */
   async function saveState(uid, loaded) {
     const { state, version } = loaded;
     state.rev = (state.rev || 0) + 1; // nomor revisi (informasi); bentrok dicek lewat version
     const data = state.toSaveData();
     data.sig = signSave(data);
-    return store.save(uid, MODE, data, version);
+    const res = await store.save(uid, MODE, data, version);
+    if (res === 'conflict') return { ok: false };
+    return { ok: true, data, version: res && typeof res === 'object' ? res.version : null };
   }
 
   const displayName = (uid, state) => state.nickname || `Player-${uid.replace(/-/g, '').slice(0, 4).toUpperCase()}`;
@@ -136,11 +167,23 @@ export function createGameServer({ store, verifyUser, chain = null, secret, nft 
 
   /** Muat → ubah → simpan, diulang kalau ada permintaan lain yang menyimpan duluan (kontrol revisi). */
   async function withState(uid, mutate) {
-    for (let attempt = 0; attempt < 4; attempt++) {
-      const loaded = await loadState(uid);
-      const result = await mutate(loaded.state, loaded);
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const loaded = (attempt === 0 && cached(uid)) || await loadState(uid);
+      let result;
+      try {
+        result = await mutate(loaded.state, loaded);
+      } catch (err) {
+        // Ditolak aturan game berdasarkan ingatan: bisa saja basi (instance lain sudah menyimpan yang lebih baru),
+        // jadi diputuskan ulang dari database. Error lain diteruskan apa adanya.
+        if (loaded.cached && err instanceof ActionError) { cache.delete(uid); continue; }
+        throw err;
+      }
       const res = await saveState(uid, loaded);
-      if (res === 'ok') return { state: loaded.state, result, loaded };
+      if (res.ok) {
+        remember(uid, res.data, res.version);
+        return { state: loaded.state, result, loaded };
+      }
+      cache.delete(uid);
     }
     throw new ActionError('busy');
   }
@@ -304,7 +347,7 @@ export function createGameServer({ store, verifyUser, chain = null, secret, nft 
   }
 
   // ---------- battle teman (room + PIN, lihat server/rooms.js) ----------
-  const rooms = createRooms({ store, loadState, displayName, now, rng, log });
+  const rooms = createRooms({ store, loadState, displayName, now, rng, log, limits: roomLimits });
 
   // ---------- HTTP ----------
   async function handle(request) {
@@ -358,13 +401,15 @@ export function createGameServer({ store, verifyUser, chain = null, secret, nft 
       // Leaderboard dari data server: saat dimuat, rebirth, ganti nama, achievement baru, tiap 10 tangkapan
       const r = out.result || {};
       const caughtNow = Boolean(r.caught || r.outcome);
+      const extra = []; // dua tabel berbeda: ditulis bersamaan, bukan bergantian
       if (['sync', 'rebirth', 'setName', 'transferClaim'].includes(action) || r.achievements?.length
         || (caughtNow && out.state.totalCatches % 10 === 0)) {
-        await updateLeaderboard(user.id, out.state);
+        extra.push(updateLeaderboard(user.id, out.state));
       }
       // Tim pertahanan: saat dimuat (tim otomatis untuk pemain yang belum pernah battle), ganti tim, ganti nama
       // … dan saat battle selesai (trofi berubah)
-      if (['sync', 'battleSetTeam', 'setName'].includes(action) || r.final) await saveTeam(user.id, out.state);
+      if (['sync', 'battleSetTeam', 'setName'].includes(action) || r.final) extra.push(saveTeam(user.id, out.state));
+      if (extra.length) await Promise.all(extra);
       return json({ state: out.state.toSaveData(), result: out.result || {}, serverTime: now() });
     } catch (err) {
       if (err instanceof ActionError) {
@@ -407,24 +452,40 @@ export function memoryStore(clock = () => Date.now()) {
       return 'ok';
     },
     async roomDelete(pin) { this.rooms.delete(pin); },
+    // Colekan Realtime: di memori hanya dicatat (tes) dan diteruskan ke pendengar lokal (server dev: api/game.js)
+    notes: [],
+    onNotify: null,
+    async roomNotify(topic, payload) {
+      this.notes.push({ topic, payload });
+      this.onNotify?.(topic, payload);
+    },
     async roomCleanup(host, olderThanMs) {
       for (const [pin, r] of this.rooms) if (r.host === host || r.updatedAt < olderThanMs) this.rooms.delete(pin);
     },
     rows, leaderboard,
-    versions: new Map(),
+    // Versi baris = cap pada objek barisnya. Baris yang diganti dari luar server (tes: store.rows.set(...)) otomatis
+    // mendapat versi baru, sama seperti trigger updated_at di database yang berjalan di tiap penulisan.
+    stamps: new WeakMap(),
+    stampCount: 0,
+    calls: { load: 0, save: 0 }, // untuk tes: berapa kali "database" dipanggil
+    versionOf(row) {
+      if (!this.stamps.has(row)) this.stamps.set(row, ++this.stampCount);
+      return this.stamps.get(row);
+    },
     async load(uid, mode) {
-      const key = `${uid}:${mode}`;
-      const r = rows.get(key);
-      return r ? { data: structuredClone(r), version: this.versions.get(key) ?? 0 } : null;
+      this.calls.load++;
+      const r = rows.get(`${uid}:${mode}`);
+      return r ? { data: structuredClone(r), version: this.versionOf(r) } : null;
     },
     async save(uid, mode, data, prevVersion) {
+      this.calls.save++;
       const key = `${uid}:${mode}`;
       const cur = rows.get(key);
       if (prevVersion === null) { if (cur) return 'conflict'; }
-      else if (!cur || (this.versions.get(key) ?? 0) !== prevVersion) return 'conflict';
-      rows.set(key, structuredClone(data));
-      this.versions.set(key, (this.versions.get(key) ?? 0) + 1);
-      return 'ok';
+      else if (!cur || this.versionOf(cur) !== prevVersion) return 'conflict';
+      const row = structuredClone(data);
+      rows.set(key, row);
+      return { version: this.versionOf(row) };
     },
     async upsertLeaderboard(uid, row) { leaderboard.set(uid, { ...row }); },
     teams: new Map(),

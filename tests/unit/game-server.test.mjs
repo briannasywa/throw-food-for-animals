@@ -248,3 +248,98 @@ describe('USDC skins (shop v2 purchasedUnits)', () => {
     assert.deepEqual(r.result.skins, []);
   });
 });
+
+describe('one database call per action (save remembered by the server instance)', () => {
+  test('after the first request, an action writes without loading again', async () => {
+    const { call, store } = setup();
+    await call('tok-guest', 'sync');
+    const before = { ...store.calls };
+    const r = await call('tok-guest', 'throw', { meter: 10 });
+    assert.equal(r.status, 200);
+    assert.equal(store.calls.load - before.load, 0, 'no load');
+    assert.equal(store.calls.save - before.save, 1, 'one save');
+    // the answer and the stored row are the same save
+    assert.equal(store.rows.get(`guest-1:${MODE}`).rev, r.body.state.rev);
+    assert.equal(store.rows.get(`guest-1:${MODE}`).totalThrows, r.body.state.totalThrows);
+  });
+
+  test('a row written by someone else is noticed: the action runs again on the fresh row', async () => {
+    const { call, store } = setup();
+    await call('tok-guest', 'sync');
+    await call('tok-guest', 'tick');
+    // another server instance (or a second tab served by it) saved a newer state: a new row version
+    const other = createGameServer({ store, verifyUser: async (t) => USERS[t] || null, secret: 'test-secret', now: () => 1_800_000_000_500, log: { warn() {}, error() {} } });
+    const viaOther = await other.handle(new Request('http://x/api/game', { method: 'POST', headers: { authorization: 'Bearer tok-guest' }, body: JSON.stringify({ action: 'setName', params: { name: 'Newer' } }) }));
+    assert.equal(viaOther.status, 200);
+    const before = { ...store.calls };
+    const r = await call('tok-guest', 'tick');
+    assert.equal(r.status, 200);
+    assert.equal(r.body.state.nickname, 'Newer', 'built on the newer row, not on the remembered one');
+    assert.equal(store.rows.get(`guest-1:${MODE}`).nickname, 'Newer', 'the newer write was not overwritten');
+    assert.equal(store.calls.save - before.save, 2, 'first write refused, second accepted');
+    assert.equal(store.calls.load - before.load, 1, 'reloaded once');
+  });
+
+  test('a refusal worked out from memory is checked against the database first', async () => {
+    const { call, store } = setup();
+    const key = `guest-1:${MODE}`;
+    await call('tok-guest', 'sync'); // remembered: no cash
+    // meanwhile the row was replaced by a newer one in which the player can afford the upgrade
+    store.rows.set(key, { ...store.rows.get(key), money: 1e9 });
+    const before = { ...store.calls };
+    const r = await call('tok-guest', 'upgradeSlots');
+    assert.equal(r.status, 200);
+    assert.equal(r.body.error, undefined, 'memory said "no cash"; the database decides');
+    assert.ok(r.body.state.maxBaseSlots > 3 || r.body.state.money < 1e9, 'the upgrade was bought');
+    assert.equal(store.calls.load - before.load, 1, 'the row was read again before answering');
+  });
+
+  test('a real refusal is still a refusal, and it leaves the remembered save untouched', async () => {
+    const { call, store } = setup();
+    await call('tok-guest', 'sync');
+    const before = { ...store.calls };
+    const refused = await call('tok-guest', 'upgradeSlots');
+    assert.equal(refused.body.error, 'no_cash');
+    assert.equal(store.calls.save - before.save, 0, 'nothing written');
+    const r = await call('tok-guest', 'tick');
+    assert.equal(r.status, 200);
+    assert.ok(r.body.state.money >= 0);
+    assert.equal(r.body.state.rev, store.rows.get(`guest-1:${MODE}`).rev);
+  });
+
+  test('a row edited directly in the database is still caught and cleaned', async () => {
+    const warnings = [];
+    const { call, store } = setup({ warnings });
+    const key = `guest-1:${MODE}`;
+    await call('tok-guest', 'sync');
+    await call('tok-guest', 'tick'); // remembered
+    assert.equal(warnings.length, 0);
+    store.rows.set(key, { ...store.rows.get(key), power: 5e9, storageSlots: 999 });
+    const r = await call('tok-guest', 'tick');
+    assert.equal(r.status, 200);
+    assert.equal(r.body.state.storageSlots, 5, 'the edit was cleaned, not kept');
+    assert.match(warnings.join('|'), /changed outside the server/);
+  });
+
+  test('memory older than ten minutes is loaded again', async () => {
+    const { call, store, advance } = setup();
+    await call('tok-guest', 'sync');
+    advance(11 * 60 * 1000);
+    const before = { ...store.calls };
+    await call('tok-guest', 'tick');
+    assert.equal(store.calls.load - before.load, 1);
+  });
+
+  test('a store that does not report row versions keeps working (load + save every time)', async () => {
+    const base = memoryStore();
+    const plain = { ...base, calls: base.calls, save: async (...a) => ((await base.save(...a)) === 'conflict' ? 'conflict' : 'ok') };
+    plain.load = (...a) => base.load(...a);
+    const srv = createGameServer({ store: plain, verifyUser: async (t) => USERS[t] || null, secret: 'test-secret', now: () => 1_800_000_000_000, log: { warn() {}, error() {} } });
+    const post = (action) => srv.handle(new Request('http://x/api/game', { method: 'POST', headers: { authorization: 'Bearer tok-guest' }, body: JSON.stringify({ action }) }));
+    assert.equal((await post('sync')).status, 200);
+    const before = { ...base.calls };
+    assert.equal((await post('tick')).status, 200);
+    assert.equal(base.calls.load - before.load, 1);
+    assert.equal(base.calls.save - before.save, 1);
+  });
+});

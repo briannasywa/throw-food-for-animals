@@ -3,6 +3,22 @@
 // chat and stickers. The server keeps the room (server/rooms.js); neither save changes.
 import { test, expect, waitForGame, ONBOARDED_KEY, throwUntilCatch, teleportTo, guardContext, ARENA } from './fixtures.mjs';
 
+// Each test drives two browsers with software WebGL: run them one after the other (not side by side) and give them
+// time. On CI two of these in parallel were slow enough to miss the game's own clocks and the default timeout.
+test.describe.configure({ mode: 'default', timeout: 420_000 });
+
+/** News about the room arrives through the event stream (the local stand-in for Supabase Realtime). */
+const pushLive = (page) => page.evaluate(() => Boolean(window.__zt.room?.push?.live));
+/** Count this page's "what is new in the room?" requests. */
+function countRoomStates(page) {
+  const seen = [];
+  page.on('request', (r) => {
+    if (!r.url().endsWith('/api/game') || r.method() !== 'POST') return;
+    try { if (JSON.parse(r.postData() || '{}').action === 'roomState') seen.push(Date.now()); } catch { /* not ours */ }
+  });
+  return seen;
+}
+
 async function openWithAnimal(page) {
   await page.addInitScript((key) => { try { localStorage.setItem(key, '1'); } catch { /* ignore */ } }, ONBOARDED_KEY);
   await page.goto('/?mode=hard');
@@ -17,10 +33,11 @@ async function openBattleAtArena(page) {
   await expect(page.locator('#modal-battle')).toBeVisible();
 }
 /** A second player: its own browser context (own test account), watched like the first one. */
-async function secondPlayer(browser, baseURL, pageErrors) {
+async function secondPlayer(browser, baseURL, pageErrors, { noPush = false } = {}) {
   const context = await browser.newContext({ baseURL });
   await guardContext(context, pageErrors);
   const page = await context.newPage();
+  if (noPush) await page.addInitScript(() => { window.__ztNoPush = true; });
   await openWithAnimal(page);
   return { context, page };
 }
@@ -63,6 +80,7 @@ test('friend battle: create a room, join with the PIN, play, chat, rematch and l
   await openWithAnimal(host);
   const { context, page: guest } = await secondPlayer(browser, baseURL, pageErrors);
   const before = [await battleRecord(host), await battleRecord(guest)];
+  const guestAsks = countRoomStates(guest);
 
   // a cancelled room is gone; a new one gets its own PIN
   await openBattleAtArena(host);
@@ -80,8 +98,18 @@ test('friend battle: create a room, join with the PIN, play, chat, rematch and l
     expect(await p.evaluate(() => window.__zt.world.inBattle)).toBe(true);
   }
 
-  // one turn: the host picks first and waits; the guest is told, picks, and the turn plays on both screens
+  // Instant news (since 0.27.0): both players listen to the room's event stream, so the game no longer has to ask
+  // the server every second. While nothing happens it asks only every few seconds.
+  await expect.poll(() => pushLive(host), { timeout: 20_000 }).toBe(true);
+  await expect.poll(() => pushLive(guest), { timeout: 20_000 }).toBe(true);
   await moveReady(host);
+  await moveReady(guest);
+  const quietFrom = Date.now();
+  await host.waitForTimeout(6000);
+  const asked = guestAsks.filter((t) => t >= quietFrom).length;
+  expect(asked, 'requests in 6 quiet seconds (it was about 6 with one request per second)').toBeLessThanOrEqual(3);
+
+  // one turn: the host picks first and waits; the guest is told, picks, and the turn plays on both screens
   // The game asks the server for news about once a second. The move buttons must stay the same elements through
   // that (before 0.26.2 they were rebuilt every time, so a tap in progress could be lost and slow machines
   // could not click them at all).
@@ -89,10 +117,14 @@ test('friend battle: create a room, join with the PIN, play, chat, rematch and l
   await host.waitForTimeout(2500);
   expect(await strikeButton.evaluate((el) => el.isConnected && !el.disabled)).toBe(true);
   const foeHp = await host.locator('#bh-foe-hptext').textContent();
+  const pickFrom = Date.now();
   await host.locator('[data-bmove="strike"]').click();
+  const pickUntil = Date.now();
   await expect(host.locator('#bh-msg')).toContainText('Waiting for');
   await expect(host.locator('[data-bmove="strike"]')).toBeDisabled();
   await expect(guest.locator('#bh-msg')).toContainText('is ready', { timeout: 15_000 });
+  // the guest was poked: it asked the server right after the pick, without waiting for its next periodic request (4 s)
+  expect(guestAsks.some((t) => t >= pickFrom && t <= pickUntil + 2500), 'guest asked within 2.5 s of the pick').toBe(true);
   await guest.keyboard.press('Digit1'); // keyboard 1 = Strike
   await expect(host.locator('#bh-foe-hptext')).not.toHaveText(foeHp, { timeout: 30_000 }); // Strike never misses
   await expect(guest.locator('#bh-foe-hptext')).not.toHaveText(foeHp, { timeout: 30_000 });
@@ -172,8 +204,10 @@ test('friend battle: create a room, join with the PIN, play, chat, rematch and l
 });
 
 test('friend battle: a wrong PIN is refused; a reload returns to the same battle', async ({ page: host, browser, baseURL, pageErrors }) => {
+  // This test plays without the event stream (as when Realtime is not connected): the game asks every second instead.
+  await host.addInitScript(() => { window.__ztNoPush = true; });
   await openWithAnimal(host);
-  const { context, page: guest } = await secondPlayer(browser, baseURL, pageErrors);
+  const { context, page: guest } = await secondPlayer(browser, baseURL, pageErrors, { noPush: true });
 
   await openBattleAtArena(host);
   await host.locator('#fr-create').click();
@@ -211,5 +245,7 @@ test('friend battle: a wrong PIN is refused; a reload returns to the same battle
   await host.locator('[data-bmove="strike"]').click();
   await expect(host.locator('#bh-foe-hptext')).not.toHaveText(foeHp, { timeout: 30_000 });
   await moveReady(guest);
+  expect(await pushLive(host)).toBe(false);
+  expect(await pushLive(guest)).toBe(false);
   await context.close();
 });

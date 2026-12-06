@@ -2,7 +2,14 @@
 //
 // Pemain A membuat room dan mendapat PIN 6 angka; pemain B masuk dengan PIN itu; lalu keduanya bertarung giliran
 // demi giliran secara langsung. Semua keadaan room ada di server (tabel battle_rooms, hanya service role): browser
-// hanya mengirim pilihan aksi / chat dan menanyakan keadaan terbaru tiap ±1 detik (roomState).
+// hanya mengirim pilihan aksi / chat dan menanyakan keadaan terbaru (roomState).
+//
+// Kabar baru tanpa jeda (sejak 0.27.0): tiap kali room berubah (teman bergabung, pilihan aksi, giliran dihitung, chat,
+// rematch, keluar) server mengirim "colekan" ke topik Realtime room itu (store.roomNotify). Browser yang menerimanya
+// langsung memanggil roomState. Colekan tidak membawa isi room (hanya nomor giliran & jumlah chat) dan tidak
+// dipercaya: semua data tetap diambil dari server. Nama topiknya acak (128 bit) dan hanya diberikan ke dua pemain
+// room, karena kanal Broadcast itu publik bagi siapa pun yang tahu namanya. Colekan gagal / Realtime mati = browser
+// tetap bertanya berkala seperti dulu.
 //
 //  - Tim diambil server dari Pen masing-masing pemain saat membuat / masuk room (bukan dari browser).
 //  - Giliran dihitung saat kedua pemain sudah memilih, atau saat waktu habis (TURN_SECONDS; yang belum memilih
@@ -18,8 +25,9 @@
 //   roomUpdate(pin, { data, guest? }, prevVersion) → 'ok' | 'conflict'
 //   roomDelete(pin)
 //   roomCleanup(host, olderThanMs)   hapus room lama milik host ini & room yang tidak disentuh sejak olderThanMs
+//   roomNotify(topic, payload)       opsional: colekan ke topik Realtime room (lihat di atas)
 
-import { randomInt } from 'node:crypto';
+import { randomInt, randomBytes } from 'node:crypto';
 import { ActionError, pickTeam } from '../src/gameActions.js';
 import { BattleError, createBattle, resolveTurn, teamSnapshot, validateMove } from '../src/battleRules.js';
 import { TURN_SECONDS, CHAT_KEEP, CHAT_GAP_MS, PIN_LENGTH, isPin, cleanChat, stickerById } from '../src/roomRules.js';
@@ -55,9 +63,31 @@ function flipLive(live, me, foeName) {
   };
 }
 
-export function createRooms({ store, loadState, displayName, now = () => Date.now(), rng = Math.random, log = console }) {
+/**
+ * @param {object} [o.limits] batas waktu lain dari bawaan ({ turnMs, awayMs, hostEnterMs }). Hanya untuk server uji
+ *   lokal: tes e2e berjalan di mesin lambat, jadi tidak boleh bergantung pada jam 30 detik (api/game.js).
+ */
+export function createRooms({ store, loadState, displayName, now = () => Date.now(), rng = Math.random, log = console, limits = {} }) {
   const available = () => ['roomGet', 'roomInsert', 'roomUpdate', 'roomDelete'].every(k => typeof store?.[k] === 'function');
   const fails = new Map();
+  const TURN = limits?.turnMs ?? TURN_MS, AWAY = limits?.awayMs ?? AWAY_MS, HOST_ENTER = limits?.hostEnterMs ?? HOST_ENTER_MS;
+
+  /** Colek kedua pemain: "room berubah, tanyakan ke server". Tanpa isi rahasia; gagal = diabaikan (browser tetap bertanya berkala). */
+  // Colekan terakhir dari instance ini berhasil terkirim? Dikabarkan ke browser (view.push): kalau tidak, browser
+  // kembali bertanya tiap detik alih-alih menunggu colekan yang tidak akan datang.
+  let notifyOk = typeof store?.roomNotify === 'function';
+  async function poke(d, by, status = d.status) {
+    if (!d?.topic || typeof store.roomNotify !== 'function') return;
+    try {
+      // by = sisi yang permintaannya menyebabkan colekan ini: jawabannya sendiri sudah berisi keadaan terbaru,
+      // jadi browser pemain itu tidak perlu bertanya lagi
+      await store.roomNotify(d.topic, { seq: d.seq, n: d.chatN, s: status, by });
+      notifyOk = true;
+    } catch (err) {
+      notifyOk = false;
+      log.warn?.('[game] room notify failed', err?.message || err);
+    }
+  }
 
   /** Panggilan ke store: gagal (mis. tabel belum dibuat) = fitur tidak tersedia, bukan error server. */
   async function db(fn) {
@@ -114,17 +144,21 @@ export function createRooms({ store, loadState, displayName, now = () => Date.no
     if (d.live.over) finish(d, d.live.winner, ev.some(e => e.t === 'end' && e.timeout) ? 'timeout' : 'ko');
   }
 
-  /** Hal yang terjadi karena waktu: pemain ini masih di sini, lawan pergi, waktu giliran habis. @returns {boolean} berubah */
+  /**
+   * Hal yang terjadi karena waktu: pemain ini masih di sini, lawan pergi, waktu giliran habis.
+   * @returns {0|1|2} 0 = tidak berubah; 1 = hanya tanda "masih di sini" (perlu disimpan, lawan tidak perlu dicolek);
+   *   2 = ada yang terlihat lawan (jam giliran mulai, giliran dihitung, pertandingan selesai)
+   */
   function advance(d, me, t) {
-    let changed = false;
-    if (t - (d.seen[me] || 0) > SEEN_WRITE_MS) { d.seen[me] = t; changed = true; }
-    if (d.gone[me]) { d.gone[me] = false; changed = true; } // terdengar lagi = masih di room
+    let changed = 0;
+    if (t - (d.seen[me] || 0) > SEEN_WRITE_MS) { d.seen[me] = t; changed = 1; }
+    if (d.gone[me]) { d.gone[me] = false; changed = 2; } // terdengar lagi = masih di room
     if (d.status !== 'playing') return changed;
-    if (!d.ready[me]) { d.ready[me] = true; d.seen[me] = t; if (d.ready[0] && d.ready[1]) d.turnAt = t; changed = true; }
+    if (!d.ready[me]) { d.ready[me] = true; d.seen[me] = t; if (d.ready[0] && d.ready[1]) d.turnAt = t; changed = 2; }
     const foe = 1 - me;
-    const limit = d.ready[foe] ? AWAY_MS : HOST_ENTER_MS;
-    if (t - (d.seen[foe] || 0) > limit) { finish(d, me, 'left'); d.gone[foe] = true; return true; }
-    if (d.ready[0] && d.ready[1] && t > d.turnAt + TURN_MS + GRACE_MS) { resolve(d, t); return true; }
+    const limit = d.ready[foe] ? AWAY : HOST_ENTER;
+    if (t - (d.seen[foe] || 0) > limit) { finish(d, me, 'left'); d.gone[foe] = true; return 2; }
+    if (d.ready[0] && d.ready[1] && t > d.turnAt + TURN + GRACE_MS) { resolve(d, t); return 2; }
     return changed;
   }
 
@@ -138,17 +172,19 @@ export function createRooms({ store, loadState, displayName, now = () => Date.no
       game: d.game || 0,
       host: me === 0,
       me: { name: d.names[me] },
-      foe: d.names[foe] ? { name: d.names[foe], here: Boolean(d.ready?.[foe]) && t - (d.seen[foe] || 0) < AWAY_MS / 2, left: Boolean(d.gone?.[foe]) } : null,
+      foe: d.names[foe] ? { name: d.names[foe], here: Boolean(d.ready?.[foe]) && t - (d.seen[foe] || 0) < AWAY / 2, left: Boolean(d.gone?.[foe]) } : null,
       live: d.live ? flipLive(d.live, me, d.names[foe]) : null,
       seq: d.seq,
       events: d.log.filter(b => b.seq > sinceSeq).map(b => ({ seq: b.seq, game: b.game, ev: b.ev.map(e => flipEvent(e, me)) })),
       moved: [d.moves[me] !== null, d.moves[foe] !== null], // hanya sudah / belum: pilihan lawan tidak dikirim
-      deadline: d.status === 'playing' && d.ready[0] && d.ready[1] ? d.turnAt + TURN_MS : null,
+      deadline: d.status === 'playing' && d.ready[0] && d.ready[1] ? d.turnAt + TURN : null,
       chat: d.chat.filter(c => c.n > sinceChat).map(c => ({ n: c.n, mine: c.s === me, k: c.k, v: c.v })),
       chatN: d.chatN,
       result: d.result ? { win: d.result.winner === me, reason: d.result.reason } : null,
       again: [Boolean(d.again?.[me]), Boolean(d.again?.[foe])],
       expiresAt: d.status === 'waiting' ? d.createdAt + WAIT_TTL_MS : null,
+      topic: d.topic || null, // topik Realtime room ini (hanya untuk dua pemainnya); null = room lama, tanpa colekan
+      push: Boolean(d.topic) && notifyOk, // false = jangan mengandalkan colekan (tanya tiap detik)
     };
   }
 
@@ -170,16 +206,19 @@ export function createRooms({ store, loadState, displayName, now = () => Date.no
         await db(() => store.roomDelete(pin));
         throw new ActionError('room_not_found');
       }
-      let changed = advance(d, me, t);
+      const timed = advance(d, me, t);
       const out = mutate ? await mutate(d, me, t) : false;
       if (out === 'delete') {
         await db(() => store.roomDelete(pin));
+        await poke(d, me, 'closed');
         return { result: { room: null } };
       }
-      changed = changed || Boolean(out);
-      if (!changed) return { result: { room: viewOf(pin, d, me, params, t) } };
+      if (!timed && !out) return { result: { room: viewOf(pin, d, me, params, t) } };
       const res = await db(() => store.roomUpdate(pin, { data: d }, row.version));
-      if (res === 'ok') return { result: { room: viewOf(pin, d, me, params, t) } };
+      if (res === 'ok') {
+        if (timed === 2 || out) await poke(d, me); // tanda "masih di sini" saja tidak perlu dikabarkan
+        return { result: { room: viewOf(pin, d, me, params, t) } };
+      }
     }
     throw new ActionError('busy');
   }
@@ -193,6 +232,7 @@ export function createRooms({ store, loadState, displayName, now = () => Date.no
       status: 'waiting', game: 0, names: [name, null], teams: [team, null], seen: [t, 0], ready: [true, false],
       live: null, moves: [null, null], turnAt: t, seq: 0, log: [], chat: [], chatN: 0, chatAt: [0, 0],
       result: null, again: [false, false], gone: [false, false], createdAt: t,
+      topic: `zt-room-${randomBytes(16).toString('hex')}`,
     };
     for (let attempt = 0; attempt < 6; attempt++) {
       const pin = String(randomInt(0, 10 ** PIN_LENGTH)).padStart(PIN_LENGTH, '0');
@@ -221,7 +261,10 @@ export function createRooms({ store, loadState, displayName, now = () => Date.no
       d.seen = [t, t];
       startBattle(d, t, false);
       const res = await db(() => store.roomUpdate(pin, { data: d, guest: user.id }, row.version));
-      if (res === 'ok') return { result: { room: viewOf(pin, d, 1, null, t) } };
+      if (res === 'ok') {
+        await poke(d, 1); // pembuat room langsung tahu temannya masuk
+        return { result: { room: viewOf(pin, d, 1, null, t) } };
+      }
     }
     throw new ActionError('busy');
   }

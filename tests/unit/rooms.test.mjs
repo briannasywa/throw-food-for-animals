@@ -309,3 +309,93 @@ describe('friend battle chat & stickers', () => {
     assert.equal(new Set(R.STICKERS.map(s => s.id)).size, R.STICKERS.length);
   });
 });
+
+describe('friend battle rooms: instant news (Realtime pokes)', () => {
+  test('both players get the same secret topic; outsiders never see it', async () => {
+    const { made, joined, host, call, pin } = await duel();
+    const topic = made.result.room.topic;
+    assert.match(topic, /^zt-room-[0-9a-f]{32}$/);
+    assert.equal(joined.result.room.topic, topic);
+    assert.equal(host.result.room.topic, topic);
+    const outsider = await call('tok-c', 'roomState', { pin });
+    assert.equal(outsider.error, 'room_not_found');
+    assert.ok(!JSON.stringify(outsider).includes(topic));
+    const other = await duel();
+    assert.notEqual(other.made.result.room.topic, topic, 'every room has its own topic');
+  });
+
+  test('a poke is sent when something the other player can see changes, and it carries no room content', async () => {
+    const { store, call, pin, made } = await duel();
+    const topic = made.result.room.topic;
+    const pokes = () => store.notes.filter((n) => n.topic === topic).length;
+    // joining and the host entering the arena were announced
+    assert.ok(pokes() >= 2);
+    for (const n of store.notes) assert.deepEqual(Object.keys(n.payload).sort(), ['by', 'n', 's', 'seq']);
+    assert.equal(store.notes[0].payload.by, 1, 'the guest joined');
+
+    let n0 = pokes();
+    await call('tok-a', 'roomState', { pin }); // nothing new: no poke
+    await call('tok-b', 'roomState', { pin });
+    assert.equal(pokes(), n0, 'plain polls are silent');
+
+    const turn = (await call('tok-a', 'roomState', { pin })).result.room.live.turn;
+    n0 = pokes();
+    await call('tok-a', 'roomMove', { pin, turn, move: 'strike' });
+    assert.equal(pokes(), n0 + 1, 'a pick is announced (the other player sees "is ready")');
+    assert.ok(!JSON.stringify(store.notes.at(-1)).includes('strike'), 'the pick itself is not in the poke');
+    await call('tok-b', 'roomMove', { pin, turn, move: 'strike' });
+    assert.equal(pokes(), n0 + 2, 'the played turn is announced');
+    assert.equal(store.notes.at(-1).payload.seq, 1);
+
+    n0 = pokes();
+    await call('tok-b', 'roomChat', { pin, sticker: 'gg' });
+    assert.equal(pokes(), n0 + 1, 'chat is announced');
+    assert.equal(store.notes.at(-1).payload.n, 1);
+  });
+
+  test('the "still here" mark alone is saved without a poke', async () => {
+    const { store, call, clock, pin, made } = await duel();
+    const topic = made.result.room.topic;
+    const n0 = store.notes.filter((n) => n.topic === topic).length;
+    clock.t += 6000; // past the 5 s "seen" write interval, far from any deadline
+    const v0 = store.rooms.get(pin).version;
+    await call('tok-a', 'roomState', { pin });
+    assert.ok(store.rooms.get(pin).version > v0, 'the mark was written');
+    assert.equal(store.notes.filter((n) => n.topic === topic).length, n0, 'but nobody was poked');
+  });
+
+  test('leaving and closing the room are announced', async () => {
+    const { store, call, pin } = await duel();
+    let n0 = store.notes.length;
+    await call('tok-b', 'roomLeave', { pin });
+    assert.equal(store.notes.length, n0 + 1);
+    assert.equal(store.notes.at(-1).payload.s, 'over');
+    n0 = store.notes.length;
+    await call('tok-a', 'roomLeave', { pin });
+    assert.equal(store.notes.at(-1).payload.s, 'closed', 'room removed');
+    assert.equal(store.notes.length, n0 + 1);
+  });
+
+  test('a failing or missing notifier never breaks the room, and the browser is told not to rely on pokes', async () => {
+    const ok = await duel();
+    assert.equal(ok.host.result.room.push, true, 'pokes are going out');
+
+    const store = memoryStore(() => 0);
+    let down = true;
+    store.roomNotify = async () => { if (down) throw new Error('realtime down'); };
+    const a = await duel({ store });
+    assert.equal(a.joined.result.room.status, 'playing');
+    assert.equal(a.host.result.room.push, false, 'the last poke failed: ask every second instead');
+    const turn = a.host.result.room.live.turn;
+    assert.equal((await a.call('tok-a', 'roomMove', { pin: a.pin, turn, move: 'strike' })).error, undefined);
+    down = false; // Realtime is back: the next poke that goes out restores it
+    const again = await a.call('tok-b', 'roomMove', { pin: a.pin, turn, move: 'strike' });
+    assert.equal(again.result.room.push, true);
+
+    const bare = memoryStore(() => 0);
+    delete bare.roomNotify;
+    const b = await duel({ store: bare });
+    assert.equal(b.joined.result.room.status, 'playing');
+    assert.equal(b.host.result.room.push, false);
+  });
+});

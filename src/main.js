@@ -649,7 +649,7 @@ const isTouchUI = new URLSearchParams(location.search).has('mobile') || isPhoneO
 if (isTouchUI) document.querySelector('.zt-root').classList.add('is-touch');
 
 // Hanya di dev server (npm run dev): akses dari console untuk cek visual, mis. __zt.world.avatar.position.z = 300
-if (import.meta.env.DEV) window.__zt = { world, state, cloud };
+if (import.meta.env.DEV) window.__zt = { world, state, cloud, get room() { return room; } };
 
 // Dev saja: tombol ` (backtick) menampilkan FPS, draw call, segitiga, dan far clip
 if (import.meta.env.DEV) {
@@ -3440,8 +3440,11 @@ bhEl('forfeit').onclick = () => { sfx.playPop(); forfeitBattle(); };
 bhEl('continue').onclick = () => { sfx.playPop(); closeBattle(); };
 
 // ----- Battle teman (sejak 0.26.0): room + PIN, langsung melawan pemain lain, dengan chat & stiker -----
-// Server (server/rooms.js) menyimpan room dan menghitung giliran. Browser menanyakan keadaannya tiap ±1 dtk
-// (client.query('roomState')), mengirim pilihan aksi / chat, dan memutar kejadian giliran di arena yang sama.
+// Server (server/rooms.js) menyimpan room dan menghitung giliran. Browser mengirim pilihan aksi / chat, menanyakan
+// keadaan room (client.query('roomState')), dan memutar kejadian giliran di arena yang sama.
+// Kabar tanpa jeda (sejak 0.27.0): browser mendengarkan topik Realtime room; tiap "colekan" dari server berarti
+// "tanyakan keadaan room sekarang". Selama tersambung, pertanyaan berkala hanya jaring pengaman (tiap 4–5 dtk);
+// kalau Realtime tidak tersambung, browser bertanya tiap ±1 dtk seperti sebelumnya.
 // Pertandingan persahabatan: save pemain tidak berubah (tanpa trofi, uang, jatah battle harian).
 const ROOM_PIN_KEY = 'zootoss-room-pin'; // sessionStorage: supaya reload di tengah battle teman langsung melanjutkan
 let room = null;      // room yang sedang diikuti: { pin, view, got, chatN, game, batches, pumping, moved, ... }
@@ -3458,19 +3461,82 @@ function setRoom(view) {
   room = {
     pin: view.pin, view, got: view.seq, chatN: 0, game: view.game, batches: [], pumping: false, moved: false, snap: false,
     alive: true, timer: 0, fresh: true, muted: false, unread: 0, chatAt: 0, finalGame: null,
+    asking: false, askAgain: false, deadlineTimer: 0, push: null,
   };
   rememberRoomPin(view.pin);
   bhEl('chat-log').replaceChildren();
   bhEl('chat-dot').classList.add('hidden');
   bhEl('chat-mute').textContent = 'Mute';
   onRoomView(view);
-  if (room) { room.fresh = false; pollRoom(); }
+  if (room) { room.fresh = false; startRoomPush(room); pollRoom(); }
 }
 
 function stopRoom() {
-  if (room) { room.alive = false; clearTimeout(room.timer); }
+  if (room) {
+    room.alive = false;
+    clearTimeout(room.timer);
+    clearTimeout(room.deadlineTimer);
+    room.push?.stop?.();
+  }
   room = null;
   rememberRoomPin(null);
+}
+
+/** Dengarkan colekan Realtime room ini: tiap colekan = tanyakan keadaan room ke server sekarang juga. */
+function startRoomPush(r) {
+  if (r.push || !r.view.topic) return; // room tanpa topik (dibuat sebelum 0.27.0): tanya berkala saja
+  r.push = { live: false, stop: null, pokes: 0, broken: false };
+  cloud.listenTopic(r.view.topic, (p) => {
+    if (!r.alive) return;
+    r.push.pokes += 1;
+    r.push.broken = false;
+    // Colekan akibat permintaan sendiri: jawabannya sudah berisi keadaan terbaru
+    if (p?.by !== (r.view.host ? 0 : 1)) nudgeRoom(r);
+  }, (live) => {
+    if (!r.alive) return;
+    const was = r.push.live;
+    r.push.live = live;
+    if (live && !was) nudgeRoom(r); // baru (kembali) tersambung: mungkin ada kabar yang terlewat
+  }).then((stop) => { if (r.alive) r.push.stop = stop; else stop(); }).catch(() => { /* tanya berkala tetap jalan */ });
+}
+
+/**
+ * Uji saluran colekan: aksi sendiri (pilih jurus, chat) selalu membuat server mengirim colekan ke topik room, yang
+ * juga sampai ke pengirimnya. Kalau dalam 2,5 dtk tidak ada colekan sama sekali, saluran itu tidak bisa diandalkan:
+ * kembali bertanya tiap detik (colekan berikutnya yang sampai memulihkannya).
+ */
+function expectOwnPoke(r) {
+  if (!r?.alive || !r.push?.live) return;
+  const seen = r.push.pokes;
+  setTimeout(() => {
+    if (!r.alive || !r.push || r.push.pokes !== seen) return;
+    r.push.broken = true;
+    if (!r.asking) pollRoom();
+  }, 2500);
+}
+
+/** Tanyakan keadaan room sekarang juga (dicolek, atau waktu giliran habis). Satu permintaan pada satu waktu. */
+function nudgeRoom(r = room) {
+  if (!r?.alive) return;
+  if (r.asking) { r.askAgain = true; return; }
+  clearTimeout(r.timer);
+  askRoom(r);
+}
+
+async function askRoom(r) {
+  if (!r.alive || r.asking) return;
+  r.asking = true;
+  try {
+    const out = await client.query('roomState', { pin: r.pin, seq: r.got, chatN: r.chatN });
+    if (r.alive) onRoomView(out.room);
+  } catch (err) {
+    if (r.alive && err?.code === 'room_not_found') { r.asking = false; roomGone(); return; }
+    // jaringan putus / terlalu cepat: dicoba lagi di putaran berikutnya
+  }
+  r.asking = false;
+  if (!r.alive) return;
+  if (r.askAgain) { r.askAgain = false; askRoom(r); return; }
+  pollRoom();
 }
 
 /** Lepas room dan beri tahu server (room yang menunggu dibatalkan / menyerah / pamit setelah selesai). */
@@ -3480,20 +3546,15 @@ function dropRoom() {
   if (r) client.query('roomLeave', { pin: r.pin }).catch(() => {});
 }
 
+/** Pertanyaan berkala berikutnya. Tersambung ke Realtime = jarang (jaring pengaman + tanda "masih di sini"). */
 function pollRoom() {
   const r = room;
   if (!r?.alive) return;
-  r.timer = setTimeout(async () => {
-    if (!r.alive) return;
-    try {
-      const out = await client.query('roomState', { pin: r.pin, seq: r.got, chatN: r.chatN });
-      if (r.alive) onRoomView(out.room);
-    } catch (err) {
-      if (r.alive && err?.code === 'room_not_found') { roomGone(); return; }
-      // jaringan putus / terlalu cepat: dicoba lagi di putaran berikutnya
-    }
-    pollRoom();
-  }, r.view.status === 'playing' ? 1000 : 1500);
+  clearTimeout(r.timer);
+  const playing = r.view.status === 'playing';
+  const pushed = r.push?.live && !r.push.broken && r.view.push !== false; // kabar datang lewat colekan
+  const wait = pushed ? (playing ? 4000 : 5000) : (playing ? 1000 : 1500);
+  r.timer = setTimeout(() => askRoom(r), wait);
 }
 
 /** Room sudah tidak ada di server (kedaluwarsa, atau kedua pemain sudah keluar). */
@@ -3519,6 +3580,13 @@ function onRoomView(view) {
   if (!r?.alive || !view || view.pin !== r.pin) return;
   if (view.game < r.view.game || (view.game === r.view.game && view.seq < r.view.seq)) return; // jawaban lama yang terlambat
   r.view = view;
+  // Waktu giliran habis: server menghitung giliran saat ada yang bertanya sesudah batas waktu (+1,5 dtk kelonggaran),
+  // jadi browser bertanya tepat saat itu, tidak menunggu pertanyaan berkala berikutnya
+  clearTimeout(r.deadlineTimer);
+  if (view.status === 'playing' && view.deadline) {
+    const ms = view.deadline - client.now() + 1700;
+    if (ms > 0 && ms < 15 * 60_000) r.deadlineTimer = setTimeout(() => nudgeRoom(r), ms);
+  }
   for (const c of view.chat) if (c.n > r.chatN) { r.chatN = c.n; showRoomChat(c); }
   if (view.status === 'waiting') { renderFriend(); return; }
   if (!bt) {
@@ -3630,6 +3698,7 @@ async function roomMove(move) {
   try {
     const out = await client.query('roomMove', { pin: r.pin, move, turn: bt.live.turn, seq: r.got, chatN: r.chatN });
     r.sending = false;
+    expectOwnPoke(r);
     if (r.alive) onRoomView(out.room);
   } catch (err) {
     r.sending = false;
@@ -3823,7 +3892,7 @@ function sendRoomChat(payload) {
   if (!r?.alive || !r.view.foe || Date.now() - r.chatAt < CHAT_GAP_MS) return false;
   r.chatAt = Date.now();
   client.query('roomChat', { pin: r.pin, ...payload, seq: r.got, chatN: r.chatN })
-    .then((out) => { if (r.alive) onRoomView(out.room); })
+    .then((out) => { expectOwnPoke(r); if (r.alive) onRoomView(out.room); })
     .catch((err) => {
       if (r.alive && err?.code === 'room_not_found') roomGone();
       else if (err?.code !== 'too_fast') showActionError(err);

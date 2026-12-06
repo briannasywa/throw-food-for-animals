@@ -92,9 +92,19 @@ test('slow answer: the zookeeper winds up at once and the food flies when the se
     if (JSON.parse(route.request().postData() || '{}').action === 'throw') await held;
     await route.continue();
   });
-  await page.keyboard.press('Space');
+  // Throw mode starts a moment after the player enters the zone; a press before that is ignored. Press until the
+  // throw request has left the browser (a slow machine may need a second press).
+  const sentThrow = page.waitForRequest((r) => r.url().endsWith('/api/game') && (r.postData() || '').includes('"throw"'), { timeout: 60_000 });
+  await expect(page.locator('#meter-container')).toBeVisible();
   // at once: the arm is up (since 0.26.2), but nothing flies before the server has decided the throw
-  await page.waitForFunction(() => window.__zt.world.throwPoseTimer > 0 && !window.__zt.world.isThrowing, null, { timeout: 5_000 });
+  let armUp = false;
+  for (let i = 0; i < 20 && !armUp; i++) {
+    await page.keyboard.press('Space');
+    armUp = await page.waitForFunction(() => window.__zt.world.throwPoseTimer > 0 && !window.__zt.world.isThrowing, null, { timeout: 1500 })
+      .then(() => true, () => false);
+  }
+  expect(armUp, 'arm raised while the answer is still on its way').toBe(true);
+  await sentThrow;
   await page.waitForTimeout(400);
   expect(await page.evaluate(() => window.__zt.world.isThrowing)).toBe(false);
   release();
