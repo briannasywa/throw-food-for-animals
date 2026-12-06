@@ -1,6 +1,6 @@
 // Online mode (since 0.21.0): every change goes through the game server (api/game.js), here served by the Vite dev
 // server with an in-memory store and test accounts (VITE_GAME_TEST_AUTH=1, see playwright.config.mjs → "server").
-import { test, expect, waitForGame, ONBOARDED_KEY, SAVE_KEY, throwUntilCatch } from './fixtures.mjs';
+import { test, expect, waitForGame, ONBOARDED_KEY, SAVE_KEY, throwUntilCatch, teleportTo, PAD } from './fixtures.mjs';
 
 /** Open the game and wait until the first sync with the server is done. */
 async function openOnline(page) {
@@ -80,4 +80,26 @@ test('connection lost: the game waits and reconnects', async ({ page, pageErrors
   // the local edit above was replaced by the server's numbers
   expect(await page.evaluate(() => window.__zt.state.money)).toBeLessThan(1e9);
   allowApiErrors(pageErrors);
+});
+
+test('slow answer: the zookeeper winds up at once and the food flies when the server answers', async ({ page }) => {
+  await openOnline(page);
+  await teleportTo(page, PAD, 'throw');
+  // hold the server's answer to the throw until the test lets it through
+  let release;
+  const held = new Promise((resolve) => { release = resolve; });
+  await page.route('**/api/game', async (route) => {
+    if (JSON.parse(route.request().postData() || '{}').action === 'throw') await held;
+    await route.continue();
+  });
+  await page.keyboard.press('Space');
+  // at once: the arm is up (since 0.26.2), but nothing flies before the server has decided the throw
+  await page.waitForFunction(() => window.__zt.world.throwPoseTimer > 0 && !window.__zt.world.isThrowing, null, { timeout: 5_000 });
+  await page.waitForTimeout(400);
+  expect(await page.evaluate(() => window.__zt.world.isThrowing)).toBe(false);
+  release();
+  await page.waitForFunction(() => window.__zt.world.isThrowing, null, { timeout: 15_000 });
+  await page.evaluate(() => window.__zt.world.fastForward());
+  await page.waitForFunction(() => !window.__zt.world.isThrowing, null, { timeout: 120_000 });
+  await page.unroute('**/api/game');
 });

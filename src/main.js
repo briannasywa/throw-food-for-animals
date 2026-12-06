@@ -1283,11 +1283,13 @@ async function triggerThrow() {
   }
 
   throwPending = true;
+  world.throwWindUp(); // lengan langsung terangkat; makanan baru terbang setelah server menjawab
   let r;
   try {
     r = await client.actDeferred('throw', { meter: score });
   } catch (err) {
     throwPending = false;
+    world.throwWindUp(false);
     if (err?.code !== 'too_fast') showActionError(err);
     if (err?.code === 'no_bait') play('sync', {}, { quiet: true });
     return;
@@ -3182,20 +3184,31 @@ function exitBattle() {
 function setBattleMsg(text) { bhEl('msg').textContent = text; }
 
 /** Kartu HP dua sisi + tombol jurus, dari bt.live (salinan yang dimajukan seiring animasi). */
+/**
+ * innerHTML hanya kalau isinya berubah. HUD battle digambar ulang sangat sering (battle teman: tiap jawaban server,
+ * ±1 dtk); tanpa ini tombol jurus dibuat ulang tiap kali, sehingga ketukan yang sedang berlangsung bisa hilang
+ * (tekan di tombol lama, lepas di tombol baru = bukan klik). Hanya untuk elemen yang isinya cuma ditulis lewat sini.
+ */
+function setHtml(el, html) {
+  if (el.ztHtml === html) return;
+  el.ztHtml = html;
+  el.innerHTML = html;
+}
+
 function renderBattleHud() {
   if (!bt) return;
   for (const [side, key] of [[1, 'foe'], [0, 'me']]) {
     const u = unitOf(side);
     const f = fighterOf(u);
     bhEl(`${key}-name`).textContent = f.name;
-    bhEl(`${key}-tags`).innerHTML = elementTag(f.element) + mutTag(f.mutation);
+    setHtml(bhEl(`${key}-tags`), elementTag(f.element) + mutTag(f.mutation));
     const pct = Math.max(0, Math.min(100, (u.hp / f.maxHp) * 100));
     const bar = bhEl(`${key}-hp`);
     bar.style.width = `${pct}%`;
     bar.dataset.level = pct > 50 ? 'ok' : pct > 20 ? 'low' : 'crit';
     bhEl(`${key}-hptext`).textContent = `${formatNum(Math.ceil(u.hp))} / ${formatNum(f.maxHp)} HP`;
-    bhEl(`${key}-team`).innerHTML = bt.live.sides[side].team
-      .map((m, i) => `<i class="${m.hp <= 0 ? 'is-out' : i === bt.live.sides[side].active ? 'is-on' : ''}"></i>`).join('');
+    setHtml(bhEl(`${key}-team`), bt.live.sides[side].team
+      .map((m, i) => `<i class="${m.hp <= 0 ? 'is-out' : i === bt.live.sides[side].active ? 'is-on' : ''}"></i>`).join(''));
   }
   const inRoom = Boolean(bt.room);
   const away = inRoom && !bt.over && room?.view?.foe && !room.view.foe.here;
@@ -3207,7 +3220,7 @@ function renderBattleHud() {
   const left = { strike: null, element: me.el, skill: me.sk };
   const locked = bt.busy || bt.over || bt.auto || (inRoom && Boolean(room?.moved)); // battle teman: sudah memilih = menunggu lawan
   const bench = bt.live.sides[0].team.some((m, i) => i !== bt.live.sides[0].active && m.hp > 0);
-  bhEl('moves').innerHTML = movesOf(mf).map((m, i) => {
+  setHtml(bhEl('moves'), movesOf(mf).map((m, i) => {
     const uses = left[m.key];
     const off = locked || uses === 0;
     return `<button class="zt-btn zt-bmove zt-bmove--${m.key}" data-bmove="${m.key}" ${off ? 'disabled' : ''} title="${esc(m.desc)}"
@@ -3215,7 +3228,7 @@ function renderBattleHud() {
       <kbd class="zt-hk is-always">${i + 1}</kbd><span class="zt-bmove__name">${esc(m.name)}</span>
       <span class="zt-bmove__sub">${uses === null ? esc(m.desc) : `${uses}/${m.max} left · ${esc(m.desc)}`}</span></button>`;
   }).join('') + `<button class="zt-btn zt-btn--plain zt-bmove" data-bmove="switch" ${locked || !bench ? 'disabled' : ''}>
-      <kbd class="zt-hk is-always">4</kbd><span class="zt-bmove__name">Switch</span><span class="zt-bmove__sub">Send another animal (uses your turn)</span></button>`;
+      <kbd class="zt-hk is-always">4</kbd><span class="zt-bmove__name">Switch</span><span class="zt-bmove__sub">Send another animal (uses your turn)</span></button>`);
   bhEl('auto').textContent = `Auto: ${bt.auto ? 'On' : 'Off'}`;
   bhEl('auto').disabled = bt.over;
   bhEl('auto').classList.toggle('hidden', inRoom); // melawan teman: tidak ada Auto / Skip
@@ -3575,7 +3588,7 @@ async function pumpRoom() {
       world.battleStage.start(unitOf(0), unitOf(1));
       [0, 1].forEach((side) => { if (unitOf(side).hp <= 0) world.battleStage.anim(side, 'out'); });
     }
-    r.moved = v.moved[0];
+    r.moved = v.moved[0] || Boolean(r.sending); // pilihan yang masih di jalan: tombol tetap terkunci
     if (v.status === 'over') showRoomFinal(v);
     else roomPrompt();
     renderBattleHud();
@@ -3613,10 +3626,13 @@ async function roomMove(move) {
   bhEl('switch').classList.add('hidden');
   renderBattleHud();
   roomPrompt();
+  r.sending = true;
   try {
     const out = await client.query('roomMove', { pin: r.pin, move, turn: bt.live.turn, seq: r.got, chatN: r.chatN });
+    r.sending = false;
     if (r.alive) onRoomView(out.room);
   } catch (err) {
+    r.sending = false;
     if (!r.alive || !bt?.room) return;
     if (err?.code === 'room_not_found') { roomGone(); return; }
     // stale_turn / already_moved / no_battle: giliran itu sudah dihitung; jawaban roomState berikutnya menyamakan

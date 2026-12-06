@@ -82,6 +82,12 @@ test('friend battle: create a room, join with the PIN, play, chat, rematch and l
 
   // one turn: the host picks first and waits; the guest is told, picks, and the turn plays on both screens
   await moveReady(host);
+  // The game asks the server for news about once a second. The move buttons must stay the same elements through
+  // that (before 0.26.2 they were rebuilt every time, so a tap in progress could be lost and slow machines
+  // could not click them at all).
+  const strikeButton = await host.locator('[data-bmove="strike"]').elementHandle();
+  await host.waitForTimeout(2500);
+  expect(await strikeButton.evaluate((el) => el.isConnected && !el.disabled)).toBe(true);
   const foeHp = await host.locator('#bh-foe-hptext').textContent();
   await host.locator('[data-bmove="strike"]').click();
   await expect(host.locator('#bh-msg')).toContainText('Waiting for');

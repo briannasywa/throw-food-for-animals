@@ -16,6 +16,13 @@ Format (newest on top):
 
 Use only the sections you need: `Added`, `Changed`, `Fixed`, `Removed`. Bump the version in `package.json` to match the top entry.
 
+## 0.26.2 — 2026-12-06
+### Changed
+- Throwing, buying, battles and every other action answer much faster. The game server now runs in Singapore, next to the database; it used to run in the United States, so each action crossed the ocean several times and took about a second.
+- Your zookeeper raises their arm the moment you throw, before the server answers.
+### Fixed
+- Friend battles: the move buttons were rebuilt about once a second, so a tap could be lost now and then. They now stay in place, and a move you picked stays locked while it is on its way to the server.
+
 ## 0.26.1 — 2026-12-06
 ### Fixed
 - Battles on a phone held sideways: the bottom buttons (Auto, Forfeit, Chat, Leave) were below the edge of the screen and could not be tapped. The battle screen now fits: both cards sit in the top corners and the four moves share one row.

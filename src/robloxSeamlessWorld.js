@@ -844,6 +844,15 @@ export class RobloxSeamlessWorld {
     }
   }
 
+  /**
+   * Tombol lempar baru ditekan dan jawaban server belum datang: lengan langsung terangkat, supaya lemparan terasa
+   * seketika walau jaringan lambat. throwFood() melanjutkannya; on = false menurunkannya lagi (lemparan ditolak).
+   */
+  throwWindUp(on = true) {
+    if (this.isThrowing) return;
+    this.throwPoseTimer = on ? Math.max(this.throwPoseTimer, 1.5) : 0;
+  }
+
   throwFood(distance, targetZone, foodItem, onFinish, opts = {}) {
     if (this.isThrowing) return;
     this.isThrowing = true;
