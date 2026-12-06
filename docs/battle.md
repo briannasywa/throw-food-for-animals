@@ -136,7 +136,7 @@ Before 0.27.0 each browser asked the server for the room once a second, so a fri
 - **Safety net:** while pokes arrive, the browser still asks every 4 seconds (5 while waiting for a friend), which also keeps the player marked as present. It goes back to asking every second when:
   - the Realtime connection is not up;
   - the server says its last poke could not be sent (`push: false` in the room view);
-  - the player's own move or chat is not followed by a poke within 2.5 seconds.
+  - the player's own move or chat is not followed by a poke within 2.5 seconds. The poke for an own action usually arrives *before* that action's answer, so pokes are counted from the moment the action is sent (0.27.0 counted from the answer and always fell back; fixed in 0.27.1).
 - **No SQL needed:** Broadcast uses no table. The project must have Realtime enabled and public channels allowed, which is the default.
 - **Local test server:** there is no Supabase there, so pokes travel as Server-Sent Events from the dev server (`/__dev/room-events` in [`vite.config.js`](../vite.config.js)).
 

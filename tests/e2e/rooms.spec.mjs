@@ -81,6 +81,7 @@ test('friend battle: create a room, join with the PIN, play, chat, rematch and l
   const { context, page: guest } = await secondPlayer(browser, baseURL, pageErrors);
   const before = [await battleRecord(host), await battleRecord(guest)];
   const guestAsks = countRoomStates(guest);
+  const hostAsks = countRoomStates(host);
 
   // a cancelled room is gone; a new one gets its own PIN
   await openBattleAtArena(host);
@@ -159,6 +160,16 @@ test('friend battle: create a room, join with the PIN, play, chat, rematch and l
   await expect(host.locator('#modal-confirm')).toBeHidden();
   await guest.locator('#bh-chat-close').click();
   await guest.setViewportSize({ width: 1280, height: 720 });
+
+  // After a player's own move or chat the game must stay on the slow safety-net rhythm. 0.27.0 fell back to one
+  // request per second there: its check "did the poke for my own action arrive?" started counting after the answer,
+  // when that poke had usually already arrived.
+  await host.waitForTimeout(3500); // past the 2.5 s check
+  const calmFrom = Date.now();
+  await host.waitForTimeout(6000);
+  for (const [name, asks] of [['host', hostAsks], ['guest', guestAsks]]) {
+    expect(asks.filter((t) => t >= calmFrom).length, `${name}: requests in 6 quiet seconds after its own move and chat`).toBeLessThanOrEqual(3);
+  }
 
   // play to the end
   for (let i = 0; i < 80 && (await host.locator('#bh-result').isHidden()); i++) {
