@@ -7,7 +7,7 @@ import { D, MODE, PRESETS } from './difficulty.js';
 import { cloud, SERVER_GAME } from './cloudSave.js';
 import { createGameClient, HEARTBEAT_MS } from './gameClient.js';
 import { PAYOUT_SECONDS, NICK_RE, battleEnergy, autoTeam } from './gameActions.js';
-import { ELEMENTS, ROLES, TEAM_SIZE, ENERGY_PER_DAY, CHAMPION_WINS, fighterOf, fighterScore } from './battleRules.js';
+import { ELEMENTS, ROLES, TEAM_SIZE, ENERGY_PER_DAY, CHAMPION_WINS, fighterOf, fighterScore, movesOf } from './battleRules.js';
 import { RARITY_ORDER, LEGENDARY_BAIT, meterMultiplier, zoneOfDistance, zoneOfAnimal } from './gameRules.js';
 import { FOOD_TIERS, ZONES, MUTATION_DATA, SKINS, foodZoneOf, foodsOfZone, foodRarityLabel } from './gameData.js';
 import { RobloxSeamlessWorld, LAYOUT } from './robloxSeamlessWorld.js';
@@ -222,6 +222,37 @@ app.innerHTML = `
     </div>
   </div>
 
+  <!-- Battle 3D bergiliran (0.25.0): kartu HP lawan & pemain, panel jurus, hasil. Arena & hewan di dunia 3D. -->
+  <div id="battle-hud" class="zt-bhud hidden">
+    <div class="zt-panel zt-bcard zt-bcard--foe">
+      <div id="bh-foe-owner" class="zt-bcard__owner"></div>
+      <div class="zt-bcard__name"><span id="bh-foe-name" class="zt-title"></span><span id="bh-foe-tags" class="zt-bcard__tags"></span></div>
+      <div class="zt-bcard__hp"><i id="bh-foe-hp"></i></div>
+      <div class="zt-bcard__row"><span id="bh-foe-hptext"></span><span id="bh-foe-team" class="zt-bteam"></span></div>
+    </div>
+    <div class="zt-panel zt-bcard zt-bcard--me">
+      <div class="zt-bcard__name"><span id="bh-me-name" class="zt-title"></span><span id="bh-me-tags" class="zt-bcard__tags"></span></div>
+      <div class="zt-bcard__hp"><i id="bh-me-hp"></i></div>
+      <div class="zt-bcard__row"><span id="bh-me-hptext"></span><span id="bh-me-team" class="zt-bteam"></span></div>
+    </div>
+    <div id="bh-float" class="zt-bfloat"></div>
+    <div class="zt-panel zt-bpanel">
+      <div id="bh-msg" class="zt-bpanel__msg"></div>
+      <div id="bh-moves" class="zt-bpanel__moves"></div>
+      <div id="bh-switch" class="zt-bpanel__switch hidden"></div>
+      <div class="zt-bpanel__foot">
+        <button id="bh-auto" class="zt-btn zt-btn--plain zt-btn--sm">Auto: Off</button>
+        <button id="bh-skip" class="zt-btn zt-btn--plain zt-btn--sm hidden">Skip to end</button>
+        <button id="bh-forfeit" class="zt-btn zt-btn--plain zt-btn--sm">Forfeit</button>
+      </div>
+    </div>
+    <div id="bh-result" class="zt-panel zt-bresult hidden">
+      <div id="bh-result-title" class="zt-title zt-outline zt-bresult__title">Victory!</div>
+      <div id="bh-result-body" class="zt-bresult__body"></div>
+      <button id="bh-continue" class="zt-btn zt-btn--primary">Continue</button>
+    </div>
+  </div>
+
   <!-- Camera lock: titik bidik di tengah + petunjuk -->
   <div id="camlock-crosshair" class="zt-crosshair hidden"></div>
   <div id="camlock-hint" class="zt-camlock-hint hidden">CAMERA LOCK ON · Press <b>L</b> to turn off</div>
@@ -429,23 +460,11 @@ app.innerHTML = `
         <div class="zt-row__desc">Front first. This team also defends when other players challenge you.</div>
         <div id="bt-team" class="zt-battle__team"></div>
         <button id="bt-fight" class="zt-btn zt-btn--danger zt-btn--lg zt-battle__fight">Find opponent &amp; fight</button>
-        <div class="zt-battle__hint">${'Water › Fire › Ice › Nature › Toxic › Water'} (×1.5 damage) · Cosmic is neutral</div>
+        <div class="zt-battle__hint">Turn-based: each turn pick Strike, your element move, your skill, or switch animals.<br>${'Water › Fire › Ice › Nature › Toxic › Water'} (×1.5 damage) · Cosmic is neutral</div>
         <div class="zt-title zt-shop__section">Pick from your Pen</div>
         <div id="bt-pen" class="zt-battle__pen"></div>
         <div class="zt-title zt-shop__section">Champions</div>
         <div id="bt-champions" class="flex flex-col gap-2"></div>
-      </div>
-      <div id="bt-arena" class="zt-arena hidden">
-        <div class="zt-arena__label"><span id="bt-opp-name" class="zt-title">Opponent</span><span id="bt-opp-trophies" class="zt-arena__tro"></span></div>
-        <div id="bt-row-1" class="zt-arena__row"></div>
-        <div class="zt-title zt-arena__vs">VS</div>
-        <div id="bt-row-0" class="zt-arena__row"></div>
-        <div class="zt-arena__label"><span class="zt-title">You</span></div>
-        <div id="bt-result" class="zt-arena__result hidden"></div>
-        <div class="zt-arena__actions">
-          <button id="bt-skip" class="zt-btn zt-btn--plain zt-btn--sm">Skip</button>
-          <button id="bt-back" class="zt-btn zt-btn--primary hidden">Back to team</button>
-        </div>
       </div>
     </div>
   `)}
@@ -684,6 +703,7 @@ const ACTION_ERROR_TEXT = {
   not_claimable: 'NOT READY TO CLAIM YET', not_found: 'THAT ANIMAL IS NOT THERE ANYMORE',
   bad_name: 'NAME: 3–16 LETTERS, NUMBERS, SPACE _ . -', too_fast: 'TOO FAST · SLOW DOWN', rate_limited: 'TOO FAST · SLOW DOWN',
   no_energy: 'NO BATTLES LEFT TODAY · MORE AT MIDNIGHT', no_team: 'PUT AN ANIMAL IN YOUR PEN FIRST',
+  no_battle: 'THIS BATTLE IS ALREADY OVER', bad_move: 'THAT MOVE CANNOT BE USED NOW',
   bad_team: 'PICK YOUR TEAM FROM YOUR PEN', not_champion: 'THIS ANIMAL IS NOT A CHAMPION YET',
   already_minted: 'THIS CHAMPION IS ALREADY AN NFT', skin_locked: 'THIS SKIN OPENS WITH THE NEXT USDC SHOP UPDATE',
   busy: 'SERVER BUSY · TRY AGAIN', wallet_required: 'SIGN IN WITH YOUR WALLET (MENU → ACCOUNT) TO GET USDC ITEMS',
@@ -986,7 +1006,7 @@ function updateUI() {
   if (open('quests')) renderQuestsModal();
   if (open('index')) renderIndexModal();
   if (open('rank')) updateRankModal();
-  if (open('battle') && !btFighting) renderBattle();
+  if (open('battle')) renderBattle();
 }
 
 // ---------- Food Bag ----------
@@ -1482,6 +1502,7 @@ function exitCinematic() {
   if (cineMode === 'throw') { exitThrowMode(); return; }
   if (cineMode === 'training') togglePullUp();
   else if (cineMode === 'biome') { world.stopBiomeView(); hideCinematic(); }
+  else if (cineMode === 'battle') { if (bt?.over) exitBattle(); else forfeitBattle(); } // Esc = menyerah (dengan konfirmasi)
 }
 document.querySelector('#cine-exit').onclick = () => { sfx.playPop(); exitCinematic(); };
 
@@ -1641,7 +1662,7 @@ function closeModal(id, silent = false) {
   if (id === 'shop') endSkinPreview();
   const m = document.querySelector(`#modal-${id}`);
   if (m) m.classList.add('hidden');
-  if (id === 'battle') btPlayback?.finish(); // hasil battle dipasang langsung, tidak menunggu animasi yang tak terlihat
+
   if (!silent) syncModalState();
 }
 const toggleModal = (id, onOpen) => {
@@ -1724,6 +1745,12 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'Tab' && (confirmResolve || overlayOpen() || cineMode)) { e.preventDefault(); return; }
   if (e.repeat || confirmResolve || overlayOpen()) return;
   if (cineMode === 'biome') return;                          // selama View Biome hanya Esc
+  if (cineMode === 'battle') {                               // selama battle: 1–4 = jurus, Enter = lanjut setelah selesai
+    const i = ['Digit1', 'Digit2', 'Digit3', 'Digit4'].indexOf(e.code);
+    if (i >= 0) battleHotkey(i);
+    else if (e.code === 'Enter' && bt?.over) exitBattle();
+    return;
+  }
   if (cineMode === 'training' && e.code !== 'KeyE') return;  // selama latihan hanya E (berhenti) / Esc
   if (MENU_KEYS[e.code]) { if (e.code === 'Tab') e.preventDefault(); MENU_KEYS[e.code](); return; }
   const st = STATION_KEYS[e.code];
@@ -2900,14 +2927,13 @@ function updateRankModal() {
   `;
 }
 
-// ---------- Battle Arena (sejak 0.22.0) ----------
+// ---------- Battle Arena (sejak 0.22.0; bergiliran di arena 3D sejak 0.25.0) ----------
 // Aturan di src/battleRules.js. Mode online: server memilih lawan (tim pertahanan pemain lain dengan trofi mirip,
-// atau tim liar) dan menghitung seluruh pertarungan; browser hanya memutar log-nya. Hasil (trofi, cash, kemenangan
-// hewan) dipasang setelah animasi selesai (actDeferred).
+// atau tim liar), menyimpan battle yang sedang berjalan, dan menghitung tiap giliran; browser mengirim pilihan jurus
+// lalu memutar kejadiannya di arena 3D (src/battleStage.js). Hasil giliran dipasang ke state setelah animasinya.
 let btTeam = null;      // uid tim yang sedang disusun di modal (null = ikut state.battle.team / tim otomatis)
 let btSaveTimer = null;
-let btFighting = false;
-let btPlayback = null;  // { timer, finish } selama animasi
+let bt = null;          // battle yang sedang tampil: { live, busy, auto, over }
 const MINT_ERROR_TEXT = {
   rejected: 'MINT CANCELLED', network: 'SWITCH YOUR WALLET TO BASE SEPOLIA',
   gas: 'NOT ENOUGH TEST ETH FOR GAS · GET SOME FROM THE FAUCET IN THE SHOP', 'wrong-wallet': 'SWITCH METAMASK TO YOUR SIGNED-IN WALLET',
@@ -2947,10 +2973,7 @@ function fighterCard(f, { id = '', extra = '', wins = null } = {}) {
 }
 
 function openBattle() {
-  if (btFighting) return;
   btTeam = null;
-  document.querySelector('#bt-setup').classList.remove('hidden');
-  document.querySelector('#bt-arena').classList.add('hidden');
   renderBattle();
 }
 
@@ -2975,8 +2998,9 @@ function renderBattle() {
   document.querySelector('#bt-team').innerHTML = slots.join('');
 
   const fight = document.querySelector('#bt-fight');
-  fight.disabled = !team.length || energy <= 0;
-  fight.textContent = !team.length ? 'Catch an animal first' : energy <= 0 ? 'No battles left today' : 'Find opponent & fight';
+  const resume = Boolean(state.battleLive && !state.battleLive.over); // battle yang belum selesai (mis. setelah reload)
+  fight.disabled = !resume && (!team.length || energy <= 0);
+  fight.textContent = resume ? 'Resume your battle' : !team.length ? 'Catch an animal first' : energy <= 0 ? 'No battles left today' : 'Find opponent & fight';
 
   const pen = state.inventory.map(a => ({ a, f: fighterOf(a) })).filter(x => x.f)
     .sort((x, y) => fighterScore(y.f) - fighterScore(x.f));
@@ -3039,109 +3063,299 @@ function renderChampions() {
 }
 
 async function startBattle() {
-  if (btFighting) return;
+  if (bt) return;
+  const resume = Boolean(state.battleLive && !state.battleLive.over);
   const uids = currentTeam();
-  if (!uids.length) { showNotice(ACTION_ERROR_TEXT.no_team); return; }
-  if (battleEnergy(state) <= 0) { showNotice(ACTION_ERROR_TEXT.no_energy); return; }
+  if (!resume) {
+    if (!uids.length) { showNotice(ACTION_ERROR_TEXT.no_team); return; }
+    if (battleEnergy(state) <= 0) { showNotice(ACTION_ERROR_TEXT.no_energy); return; }
+  }
   clearTimeout(btSaveTimer);
-  btFighting = true;
   const fight = document.querySelector('#bt-fight');
   fight.disabled = true;
-  fight.textContent = 'Finding an opponent…';
+  fight.textContent = resume ? 'Loading…' : 'Finding an opponent…';
   sfx.playPop();
+  const r = await play('battleStart', resume ? {} : { uids });
+  if (!r) { renderBattle(); return; }
+  btTeam = null;
+  enterBattle(r.live);
+}
+document.querySelector('#bt-fight').onclick = () => startBattle();
+
+// ----- Battle 3D: masuk / keluar -----
+const bhEl = (id) => document.querySelector(`#bh-${id}`);
+const unitOf = (side) => bt.live.sides[side].team[bt.live.sides[side].active];
+const sideName = (side) => (side === 0 ? 'You' : bt.live.opp.name);
+const waitMs = (ms) => new Promise((res) => setTimeout(res, ms));
+
+function enterBattle(live) {
+  if (cineMode === 'throw') exitThrowMode();
+  if (activeArea) exitArea();
+  MODALS.forEach((id) => closeModal(id, true));
+  bt = { live: structuredClone(live), busy: false, auto: false, over: false };
+  cineMode = 'battle';
+  document.querySelector('.zt-root').classList.add('is-cinematic', 'is-battle');
+  document.querySelector('.zt-root').scrollTo(0, 0);
+  if (camLock) world.setCameraLock(false);
+  world.startBattle(unitOf(0), unitOf(1));
+  document.querySelector('#battle-hud').classList.remove('hidden', 'is-over');
+  bhEl('result').classList.add('hidden');
+  bhEl('switch').classList.add('hidden');
+  setBattleMsg(live.turn > 0 ? 'Your battle continues!' : `${live.opp.bot ? 'A' : 'Trainer'} ${live.opp.name} wants to battle!`);
+  renderBattleHud();
+  syncModalState();
+}
+
+function exitBattle() {
+  world.stopBattle();
+  bt = null;
+  cineMode = null;
+  document.querySelector('.zt-root').classList.remove('is-cinematic', 'is-battle');
+  document.querySelector('#battle-hud').classList.add('hidden');
+  if (camLock) world.setCameraLock(!anyModalOpen());
+  syncModalState();
+  updateUI();
+  openBattle();
+  openModal('battle');
+}
+
+function setBattleMsg(text) { bhEl('msg').textContent = text; }
+
+/** Kartu HP dua sisi + tombol jurus, dari bt.live (salinan yang dimajukan seiring animasi). */
+function renderBattleHud() {
+  if (!bt) return;
+  for (const [side, key] of [[1, 'foe'], [0, 'me']]) {
+    const u = unitOf(side);
+    const f = fighterOf(u);
+    bhEl(`${key}-name`).textContent = f.name;
+    bhEl(`${key}-tags`).innerHTML = elementTag(f.element) + mutTag(f.mutation);
+    const pct = Math.max(0, Math.min(100, (u.hp / f.maxHp) * 100));
+    const bar = bhEl(`${key}-hp`);
+    bar.style.width = `${pct}%`;
+    bar.dataset.level = pct > 50 ? 'ok' : pct > 20 ? 'low' : 'crit';
+    bhEl(`${key}-hptext`).textContent = `${formatNum(Math.ceil(u.hp))} / ${formatNum(f.maxHp)} HP`;
+    bhEl(`${key}-team`).innerHTML = bt.live.sides[side].team
+      .map((m, i) => `<i class="${m.hp <= 0 ? 'is-out' : i === bt.live.sides[side].active ? 'is-on' : ''}"></i>`).join('');
+  }
+  bhEl('foe-owner').textContent = bt.live.opp.bot ? bt.live.opp.name : `${bt.live.opp.name} · ${formatNum(bt.live.opp.trophies)} 🏆`;
+
+  const me = unitOf(0);
+  const mf = fighterOf(me);
+  const left = { strike: null, element: me.el, skill: me.sk };
+  const locked = bt.busy || bt.over || bt.auto;
+  const bench = bt.live.sides[0].team.some((m, i) => i !== bt.live.sides[0].active && m.hp > 0);
+  bhEl('moves').innerHTML = movesOf(mf).map((m, i) => {
+    const uses = left[m.key];
+    const off = locked || uses === 0;
+    return `<button class="zt-btn zt-bmove zt-bmove--${m.key}" data-bmove="${m.key}" ${off ? 'disabled' : ''} title="${esc(m.desc)}"
+      ${m.key === 'element' ? `style="--c:${ELEMENTS[mf.element].color}"` : ''}>
+      <kbd class="zt-hk is-always">${i + 1}</kbd><span class="zt-bmove__name">${esc(m.name)}</span>
+      <span class="zt-bmove__sub">${uses === null ? esc(m.desc) : `${uses}/${m.max} left · ${esc(m.desc)}`}</span></button>`;
+  }).join('') + `<button class="zt-btn zt-btn--plain zt-bmove" data-bmove="switch" ${locked || !bench ? 'disabled' : ''}>
+      <kbd class="zt-hk is-always">4</kbd><span class="zt-bmove__name">Switch</span><span class="zt-bmove__sub">Send another animal (uses your turn)</span></button>`;
+  bhEl('auto').textContent = `Auto: ${bt.auto ? 'On' : 'Off'}`;
+  bhEl('auto').disabled = bt.over;
+  bhEl('skip').classList.toggle('hidden', !bt.auto || bt.over);
+  bhEl('forfeit').disabled = bt.busy || bt.over;
+}
+
+function renderBattleSwitch() {
+  const side = bt.live.sides[0];
+  bhEl('switch').innerHTML = side.team.map((m, i) => {
+    if (i === side.active) return '';
+    const f = fighterOf(m);
+    return `<button class="zt-btn zt-btn--sm ${m.hp > 0 ? 'zt-btn--good' : ''}" data-bswitch="${i}" ${m.hp > 0 ? '' : 'disabled'}>
+      ${esc(f.name)} · ${m.hp > 0 ? `${formatNum(Math.ceil(m.hp))}/${formatNum(f.maxHp)} HP` : 'knocked out'}</button>`;
+  }).join('') + '<button class="zt-btn zt-btn--sm zt-btn--plain" data-bswitch="cancel">Back</button>';
+}
+
+/** Angka melayang di atas petarung (damage merah, pulih hijau). */
+function battleFloat(side, text, cls = '') {
+  const p = world.battleScreenPos(side);
+  if (!p) return;
+  const el = document.createElement('span');
+  el.className = `zt-bnum ${cls}`;
+  el.textContent = text;
+  el.style.left = `${p.x}px`;
+  el.style.top = `${p.y}px`;
+  bhEl('float').appendChild(el);
+  setTimeout(() => el.remove(), 1000);
+}
+
+/** Putar kejadian satu giliran di arena 3D sambil memajukan salinan state (bt.live). fast = tanpa animasi (Skip). */
+async function playBattleEvents(events, fast = false) {
+  const stage = world.battleStage;
+  const pause = (ms) => (fast ? Promise.resolve() : waitMs(ms));
+  for (let i = 0; i < events.length; i++) {
+    const e = events[i];
+    const next = events[i + 1];
+    if (!bt) return;
+    if (e.t === 'switch' || e.t === 'send') {
+      const side = bt.live.sides[e.s];
+      if (e.t === 'switch' && !fast) { setBattleMsg(`${sideName(e.s)} call${e.s === 0 ? '' : 's'} ${fighterOf(unitOf(e.s)).name} back!`); await pause(stage.anim(e.s, 'out') + 80); }
+      side.active = e.to;
+      const f = fighterOf(unitOf(e.s));
+      if (!fast) { stage.swap(e.s, unitOf(e.s)); sfx.playPop(); setBattleMsg(`${sideName(e.s)} send${e.s === 0 ? '' : 's'} out ${f.name}!`); }
+      renderBattleHud();
+      await pause(650);
+    } else if (e.t === 'move') {
+      const f = fighterOf(unitOf(e.s));
+      const u = unitOf(e.s);
+      if (e.key === 'element') u.el = Math.max(0, u.el - 1);
+      else if (e.key === 'skill') u.sk = Math.max(0, u.sk - 1);
+      setBattleMsg(`${e.s === 0 ? '' : 'Foe '}${f.name} used ${e.name}!`);
+      if (next && (next.t === 'hit' || next.t === 'miss')) { if (!fast) { stage.anim(e.s, 'attack'); sfx.playThrow(e.key === 'strike' ? 8 : 16); } await pause(230); }
+      else await pause(350);
+    } else if (e.t === 'guard') {
+      if (!fast) stage.anim(e.s, 'guard');
+      await pause(600);
+    } else if (e.t === 'miss') {
+      if (!fast) stage.anim(1 - e.s, 'miss');
+      setBattleMsg('It missed!');
+      await pause(650);
+    } else if (e.t === 'hit') {
+      const attacker = fighterOf(unitOf(e.s));
+      unitOf(e.ts).hp = e.hp;
+      if (!fast) {
+        stage.anim(e.ts, 'hit', { color: ELEMENTS[attacker.element]?.color });
+        battleFloat(e.ts, `-${formatNum(e.dmg)}`, e.crit ? 'is-crit' : '');
+        sfx.playPop();
+      }
+      const notes = [e.crit ? 'Critical hit!' : '', e.eff > 1 ? 'Element advantage!' : e.eff < 1 ? 'Resisted…' : '', e.guard ? 'Guard halved it.' : ''].filter(Boolean);
+      if (notes.length) setBattleMsg(notes.join(' '));
+      renderBattleHud();
+      await pause(700);
+    } else if (e.t === 'heal') {
+      unitOf(e.s).hp = e.hp;
+      if (!fast) { stage.anim(e.s, 'heal'); battleFloat(e.s, `+${formatNum(e.amount)}`, 'is-heal'); }
+      renderBattleHud();
+      await pause(700);
+    } else if (e.t === 'faint') {
+      const f = fighterOf(unitOf(e.s));
+      setBattleMsg(`${e.s === 0 ? '' : 'Foe '}${f.name} is knocked out!`);
+      if (!fast) { stage.anim(e.s, 'faint'); sfx.playCoins(); }
+      renderBattleHud();
+      await pause(850);
+    } else if (e.t === 'end') {
+      if (!fast) stage.anim(e.winner, 'cheer');
+      await pause(500);
+    }
+  }
+  if (fast) {
+    // Skip: langsung ke keadaan akhir; hewan yang tumbang tidak ditampilkan
+    stage.start(unitOf(0), unitOf(1));
+    [0, 1].forEach((side) => { if (unitOf(side).hp <= 0) stage.anim(side, 'out'); });
+    renderBattleHud();
+  }
+}
+
+/** Kirim satu giliran (atau sisa battle dengan AI kalau all), putar kejadiannya, lalu pasang state dari server. */
+async function battleMove(move, all = false) {
+  if (!bt || bt.busy || bt.over) return;
+  bt.busy = true;
+  bhEl('switch').classList.add('hidden');
+  renderBattleHud();
   let r;
   try {
-    r = await client.actDeferred('battle', { uids });
+    r = await client.actDeferred('battleTurn', all ? { move: 'auto', all: true } : { move });
   } catch (err) {
-    btFighting = false;
+    bt.busy = false;
     showActionError(err);
-    renderBattle();
+    if (err?.code === 'no_battle') { exitBattle(); return; }
+    renderBattleHud();
     return;
   }
-  btTeam = null;
-  playBattle(r.result, () => {
-    r.commit(); // trofi, cash & kemenangan hewan tampil setelah pertarungan selesai diputar
-    btFighting = false;
-    afterAction(r.result); // juga memperbarui angka trofi / battle hari ini di atas arena
-    showBattleResult(r.result);
-  });
+  await playBattleEvents(r.result.events, all);
+  r.commit();
+  if (!bt) return;
+  if (r.result.over) {
+    bt.over = true;
+    bt.busy = false;
+    afterAction(r.result);
+    showBattleFinal(r.result.final);
+    return;
+  }
+  bt.live = structuredClone(state.battleLive); // samakan dengan server
+  bt.busy = false;
+  afterAction(r.result);
+  renderBattleHud();
+  if (bt.auto) setTimeout(() => { if (bt?.auto && !bt.busy && !bt.over) battleMove('auto'); }, 350);
+  else setBattleMsg(`What will ${fighterOf(unitOf(0)).name} do?`);
 }
 
-/** Putar log pertarungan dari server: serangan satu per satu, HP berkurang, KO. */
-function playBattle(res, done) {
-  document.querySelector('#bt-setup').classList.add('hidden');
-  document.querySelector('#bt-arena').classList.remove('hidden');
-  document.querySelector('#bt-result').classList.add('hidden');
-  document.querySelector('#bt-back').classList.add('hidden');
-  document.querySelector('#bt-skip').classList.remove('hidden');
-  document.querySelector('#bt-opp-name').textContent = res.opponent.name;
-  document.querySelector('#bt-opp-trophies').textContent = res.opponent.bot ? 'wild team' : `${formatNum(res.opponent.trophies)} 🏆`;
-  const teams = [res.team, res.opponent.team];
-  teams.forEach((team, side) => {
-    document.querySelector(`#bt-row-${side}`).innerHTML = team.map((f, i) => fighterCard(f, { id: `bt-f-${side}-${i}` })).join('');
-  });
-  document.querySelector('#modal-battle .zt-modal__body')?.scrollTo({ top: 0 });
-
-  const card = ([s, i]) => document.querySelector(`#bt-f-${s}-${i}`);
-  const replay = (el, c) => { if (!el) return; el.classList.remove(c); void el.offsetWidth; el.classList.add(c); };
-  const applyHp = (e) => {
-    const t = card(e.t);
-    const f = teams[e.t[0]][e.t[1]];
-    if (!t || !f) return;
-    t.querySelector('.zt-fighter__hp i').style.width = `${(e.hp / f.maxHp) * 100}%`;
-    if (e.ko) t.classList.add('is-ko');
-  };
-  let i = 0;
-  const step = () => {
-    if (i >= res.log.length) { finish(); return; }
-    const e = res.log[i++];
-    replay(card(e.a), e.a[0] === 0 ? 'is-attack-up' : 'is-attack-down');
-    const t = card(e.t);
-    replay(t, 'is-hit');
-    applyHp(e);
-    if (t) {
-      const pop = document.createElement('span');
-      pop.className = `zt-dmg ${e.crit ? 'is-crit' : ''}`;
-      pop.textContent = `-${formatNum(e.dmg)}${e.crit ? ' CRIT' : ''}${e.eff > 1 ? ' SUPER!' : e.eff < 1 ? ' weak' : ''}`;
-      t.appendChild(pop);
-      setTimeout(() => pop.remove(), 900);
-    }
-    e.ko ? sfx.playCoins() : sfx.playPop();
-    btPlayback.timer = setTimeout(step, e.ko ? 650 : 430);
-  };
-  const finish = () => {
-    if (!btPlayback) return;
-    clearTimeout(btPlayback.timer);
-    btPlayback = null;
-    for (; i < res.log.length; i++) applyHp(res.log[i]);
-    document.querySelector('#bt-skip').classList.add('hidden');
-    done();
-  };
-  btPlayback = { timer: setTimeout(step, 600), finish };
-}
-
-function showBattleResult(res) {
-  const box = document.querySelector('#bt-result');
-  const champs = (res.champions || []).map(uid => penAnimal(uid)?.name).filter(Boolean);
-  box.className = `zt-arena__result ${res.win ? 'is-win' : 'is-lose'}`;
-  box.innerHTML = `
-    <div class="zt-title zt-outline zt-arena__headline">${res.win ? 'Victory!' : 'Defeat'}</div>
-    <div class="zt-arena__reward">${res.trophyDelta > 0 ? '+' : ''}${res.trophyDelta} 🏆 · now ${formatNum(res.trophies)}${res.cash ? ` · +$${formatNum(res.cash)}` : ''}</div>
-    ${champs.map(n => `<div class="zt-arena__champ">${esc(n.toUpperCase())} IS NOW A CHAMPION!</div>`).join('')}
-    <div class="zt-row__desc">${res.energy} battle${res.energy === 1 ? '' : 's'} left today</div>`;
-  document.querySelector('#bt-back').classList.remove('hidden');
-  box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-  if (res.win) {
+function showBattleFinal(final) {
+  if (!bt) return;
+  bt.over = true;
+  renderBattleHud();
+  const champs = (final.champions || []).map((uid) => [...state.inventory, ...state.storage].find((a) => a.uid === uid)?.name).filter(Boolean);
+  document.querySelector('#battle-hud').classList.add('is-over'); // tombol jurus disembunyikan, tinggal hasil
+  bhEl('result').className = `zt-panel zt-bresult ${final.win ? 'is-win' : 'is-lose'}`;
+  bhEl('result-title').textContent = final.win ? 'Victory!' : final.forfeit ? 'Forfeited' : 'Defeat';
+  bhEl('result-body').innerHTML = `
+    <div class="zt-bresult__reward">${final.trophyDelta > 0 ? '+' : ''}${final.trophyDelta} 🏆 · now ${formatNum(final.trophies)}${final.cash ? ` · +$${formatNum(final.cash)}` : ''}</div>
+    ${champs.map((n) => `<div class="zt-bresult__champ">${esc(n.toUpperCase())} IS NOW A CHAMPION!</div>`).join('')}
+    <div class="zt-row__desc">${final.energy} battle${final.energy === 1 ? '' : 's'} left today</div>`;
+  setBattleMsg(final.win ? 'You won the battle!' : final.forfeit ? 'You left the battle.' : 'You lost the battle.');
+  if (final.win) {
     sfx.playLevelUp();
-    confetti({ particleCount: champs.length ? 140 : 70, spread: 75, origin: { y: 0.55 } });
+    confetti({ particleCount: champs.length ? 140 : 80, spread: 75, origin: { y: 0.5 } });
   }
   if (champs.length) showNotice(`${champs[0].toUpperCase()} IS NOW A CHAMPION · MINT IT AS AN NFT IN BATTLE`);
 }
 
-document.querySelector('#bt-fight').onclick = () => startBattle();
-document.querySelector('#bt-skip').onclick = () => { sfx.playPop(); btPlayback?.finish(); };
-document.querySelector('#bt-back').onclick = () => { sfx.playPop(); openBattle(); };
+async function forfeitBattle() {
+  if (!bt || bt.busy || bt.over) return;
+  const ok = await confirmDialog({
+    title: 'Forfeit?',
+    html: 'Leaving now counts as a <b>loss</b>: you lose trophies and the battle you used today.',
+    okLabel: 'Forfeit', cancelLabel: 'Keep fighting',
+  });
+  if (!ok || !bt || bt.busy || bt.over) return;
+  bt.busy = true;
+  bt.auto = false;
+  renderBattleHud();
+  const r = await play('battleForfeit');
+  if (!bt) return;
+  bt.busy = false;
+  if (r?.final) showBattleFinal(r.final);
+  else renderBattleHud();
+}
 
+/** Tombol angka 1–4 selama battle. */
+function battleHotkey(i) {
+  if (!bt || bt.busy || bt.over || bt.auto) return;
+  const b = bhEl('moves').querySelectorAll('[data-bmove]')[i];
+  if (b && !b.disabled) b.click();
+}
+
+bhEl('moves').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-bmove]');
+  if (!b || b.disabled || !bt) return;
+  sfx.playPop();
+  if (b.dataset.bmove === 'switch') {
+    renderBattleSwitch();
+    bhEl('switch').classList.toggle('hidden');
+    return;
+  }
+  battleMove(b.dataset.bmove);
+});
+bhEl('switch').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-bswitch]');
+  if (!b || b.disabled || !bt) return;
+  sfx.playPop();
+  bhEl('switch').classList.add('hidden');
+  if (b.dataset.bswitch !== 'cancel') battleMove({ switch: Number(b.dataset.bswitch) });
+});
+bhEl('auto').onclick = () => {
+  if (!bt || bt.over) return;
+  sfx.playPop();
+  bt.auto = !bt.auto;
+  renderBattleHud();
+  if (bt.auto && !bt.busy) battleMove('auto');
+};
+bhEl('skip').onclick = () => { if (bt?.auto && !bt.busy) { sfx.playPop(); battleMove('auto', true); } };
+bhEl('forfeit').onclick = () => { sfx.playPop(); forfeitBattle(); };
+bhEl('continue').onclick = () => { sfx.playPop(); exitBattle(); };
 /**
  * Mint NFT Champion: server memeriksa syarat & menandatangani voucher untuk wallet akun ini, pemain mengirim
  * transaksinya sendiri (gas Base Sepolia), lalu server mencatat token id dari kontrak.

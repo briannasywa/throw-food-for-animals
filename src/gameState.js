@@ -197,6 +197,7 @@ export class GameState {
 
     // Battle (sejak 0.22.0, src/battleRules.js). team = uid hewan Pen (urutan = depan dulu), juga tim pertahanan.
     this.battle = GameState.freshBattle();
+    this.battleLive = null; // battle bergiliran yang sedang berjalan (battleRules.createBattle), null = tidak ada
     this.animalWins = {};   // uid hewan → jumlah kemenangan battle (Champion di battleRules.CHAMPION_WINS)
     this.nftTokens = {};    // uid hewan → token id NFT Champion yang sudah di-mint
 
@@ -888,6 +889,7 @@ export class GameState {
       serverAuth: this.serverAuth,
       rev: this.rev,
       battle: this.battle,
+      battleLive: this.battleLive,
       animalWins: this.animalWins,
       nftTokens: this.nftTokens,
       equippedPets: this.equippedPets,
@@ -1010,6 +1012,7 @@ export class GameState {
     this.rev = Number.isFinite(d.rev) ? d.rev : 0;
     const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : null);
     this.battle = { ...GameState.freshBattle(), ...(obj(d.battle) || {}) };
+    this.battleLive = obj(d.battleLive) && Array.isArray(d.battleLive.sides) ? d.battleLive : null;
     this.animalWins = obj(d.animalWins) || {};
     this.nftTokens = obj(d.nftTokens) || {};
     this._lastContentKey = this._contentKey(); // isi yang baru dimuat = belum ada perubahan
