@@ -12,7 +12,6 @@ import { ARENA, BattleArena, lineup as LINEUP } from './battleArena.js';
 // Pusat & ukuran arena sejak 0.28.0 didefinisikan di battleArena.js (stadion di sekeliling lantai ini)
 export { ARENA };
 const PAD_Z = 6.4;                       // jarak pad tiap sisi dari garis tengah
-const PAD = 8.4;                         // sisi pad tiap petarung
 const SIDE_Z = [PAD_Z, -PAD_Z];          // z lokal: pemain di depan (dekat kamera), lawan di belakang
 const FACE = [Math.PI, 0];               // model menghadap +Z; pemain menghadap lawan (−Z)
 const TARGET_HEIGHT = 4.2;               // tinggi petarung di arena (hewan raksasa sedikit lebih besar)
@@ -82,7 +81,7 @@ export class BattleStage {
     });
   }
 
-  /** Lantai arena: dua sisi berwarna, garis tengah, pad tiap petarung, tiang bendera (papan VS diganti papan skor stadion). */
+  /** Lantai arena: dua sisi pasir, garis tengah, tiang bendera (papan VS diganti papan skor stadion; pad warna dihapus 0.28.0). */
   buildArena() {
     const b = new ChunkBatcher(1000);
     const box = (c, w, h, d, x, y, z) => b.box('solid', c, w, h, d, x, y, z);
@@ -91,13 +90,7 @@ export class BattleStage {
     box(C.sand, w, 0.2, d / 2, 0, 0.12, d / 4);              // sisi pemain
     box(C.sandD, w, 0.2, d / 2, 0, 0.12, -d / 4);            // sisi lawan
     box(C.white, w, 0.06, 0.4, 0, 0.23, 0);                  // garis tengah
-    // pad: bingkai gelap, warna sisi, titik putih di tengah
-    [[PAD_Z, C.blue, C.blueD], [-PAD_Z, C.red, C.redD]].forEach(([z, c, cd]) => {
-      box(C.ink, PAD + 0.5, 0.06, PAD + 0.5, 0, 0.23, z);
-      box(cd, PAD, 0.06, PAD, 0, 0.25, z);
-      box(c, PAD - 1.3, 0.06, PAD - 1.3, 0, 0.27, z);
-      box(C.white, 1.6, 0.06, 1.6, 0, 0.29, z);
-    });
+    // pad merah & biru dihapus (revisi AD 0.28.0: terlihat tidak natural); posisi petarung tetap ±PAD_Z
     // tiang bendera di empat sudut (biru di sisi pemain, merah di sisi lawan)
     for (const sx of [-1, 1]) {
       for (const [sz, c] of [[1, C.blue], [-1, C.red]]) {

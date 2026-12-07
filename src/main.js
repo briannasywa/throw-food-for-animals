@@ -3662,34 +3662,8 @@ async function forfeitBattle() {
   else renderBattleHud();
 }
 
-/** Tombol angka 1–4 selama battle = tile wheel ke-1–4 (juga saat memilih hewan pengganti). */
-function battleHotkey(i) {
-  if (!bt || bt.busy || bt.over || bt.auto) return;
-  const b = bhEl('moves').querySelector(`[data-k="${i}"]`);
-  if (b && !b.disabled) b.click();
-}
-
-// HP: tahan tile ±0,35 dtk = lihat angkanya tanpa menjalankan jurus (ketukan biasa langsung jalan).
-let wheelPeek = null;
-bhEl('moves').addEventListener('pointerdown', (e) => {
-  const b = e.target.closest('.zt-wheel__tile');
-  if (!b || e.pointerType === 'mouse') return;
-  clearTimeout(wheelPeek?.timer);
-  wheelPeek = { b, shown: false, timer: setTimeout(() => { wheelPeek.shown = true; b.classList.add('is-peek'); }, 350) };
-});
-const endPeek = () => {
-  if (!wheelPeek) return;
-  clearTimeout(wheelPeek.timer);
-  wheelPeek.b.classList.remove('is-peek');
-  if (!wheelPeek.shown) wheelPeek = null;
-};
-['pointerup', 'pointercancel', 'pointerleave'].forEach((t) => bhEl('moves').addEventListener(t, endPeek));
-bhEl('moves').addEventListener('contextmenu', (e) => { if (e.target.closest('.zt-wheel__tile')) e.preventDefault(); });
-
-bhEl('moves').addEventListener('click', (e) => {
-  const b = e.target.closest('.zt-wheel__tile');
-  if (wheelPeek?.shown) { wheelPeek = null; return; } // tadi ditahan untuk melihat angka
-  wheelPeek = null;
+/** Jalankan tile wheel ini: jurus, buka / tutup pilihan ganti hewan, atau ganti ke hewan cadangan. */
+function triggerTile(b) {
   if (!b || b.disabled || !bt) return;
   sfx.playPop();
   if (b.dataset.bswitch !== undefined) {
@@ -3704,7 +3678,76 @@ bhEl('moves').addEventListener('click', (e) => {
     return;
   }
   battleMove(b.dataset.bmove);
+}
+
+/** Tombol angka 1–4 selama battle = tile wheel ke-1–4 (juga saat memilih hewan pengganti). Langsung jalan. */
+function battleHotkey(i) {
+  if (!bt || bt.busy || bt.over || bt.auto || bt.intro) return;
+  const b = bhEl('moves').querySelector(`[data-k="${i}"]`);
+  if (b && !b.disabled) { focusTile(null); triggerTile(b); }
+}
+
+// Input wheel (0.28.0, revisi AD):
+// - Mouse: klik tile = langsung jalan; arahkan kursor = lihat angkanya.
+// - Sentuh, ketuk 2x: ketuk tile sekali = fokus (angkanya muncul), ketuk tile yang sama lagi = jalan.
+// - Sentuh, geser: tahan tombol hub (YOUR MOVE), geser ke arah tile (tile itu fokus), lepas = jalan. Lepas di hub = batal.
+let wheelFocus = null; // tile yang sedang difokus
+function focusTile(b) {
+  bhEl('moves').querySelectorAll('.is-peek').forEach((x) => x.classList.remove('is-peek'));
+  wheelFocus = b && !b.disabled ? b : null;
+  if (wheelFocus) wheelFocus.classList.add('is-peek');
+}
+let wheelPointer = 'mouse';
+bhEl('moves').addEventListener('pointerdown', (e) => { wheelPointer = e.pointerType || 'mouse'; });
+bhEl('moves').addEventListener('contextmenu', (e) => { if (e.target.closest('.zt-wheel__tile')) e.preventDefault(); });
+bhEl('moves').addEventListener('click', (e) => {
+  const b = e.target.closest('.zt-wheel__tile');
+  if (!b || b.disabled || !bt) return;
+  if (wheelPointer !== 'mouse' && wheelFocus !== b) { focusTile(b); sfx.playPop(); return; } // ketukan pertama: fokus
+  focusTile(null);
+  triggerTile(b);
 });
+// ketuk di luar wheel: fokus hilang
+document.addEventListener('pointerdown', (e) => { if (wheelFocus && !e.target.closest('#bh-wheel')) focusTile(null); });
+
+const wheelHub = document.querySelector('#bh-wheel .zt-wheel__hub');
+let wheelSwipe = null; // { id, cx, cy, r }
+wheelHub.addEventListener('pointerdown', (e) => {
+  if (!bt || e.button > 0 || !bhEl('moves').querySelector('.zt-wheel__tile:not(:disabled)')) return;
+  e.preventDefault();
+  try { wheelHub.setPointerCapture(e.pointerId); } catch { /* pointer sintetis / sudah lepas */ }
+  const r = wheelHub.getBoundingClientRect();
+  wheelSwipe = { id: e.pointerId, cx: r.left + r.width / 2, cy: r.top + r.height / 2, r: r.width / 2 };
+  focusTile(null);
+  bhEl('wheel').classList.add('is-swipe');
+});
+wheelHub.addEventListener('pointermove', (e) => {
+  const sw = wheelSwipe;
+  if (!sw || e.pointerId !== sw.id) return;
+  const dx = e.clientX - sw.cx, dy = e.clientY - sw.cy;
+  if (Math.hypot(dx, dy) < sw.r * 0.7) { if (wheelFocus) focusTile(null); return; } // masih di hub: belum memilih
+  // tile yang arahnya paling dekat dengan arah geser
+  const a = Math.atan2(dy, dx);
+  let best = null, bestD = Infinity;
+  bhEl('moves').querySelectorAll('.zt-wheel__tile:not(:disabled)').forEach((t) => {
+    const q = t.getBoundingClientRect();
+    let d = Math.abs(a - Math.atan2(q.top + q.height / 2 - sw.cy, q.left + q.width / 2 - sw.cx));
+    if (d > Math.PI) d = Math.PI * 2 - d;
+    if (d < bestD) { bestD = d; best = t; }
+  });
+  if (best !== wheelFocus) { focusTile(best); if (best) navigator.vibrate?.(8); }
+});
+const endWheelSwipe = (e, cancel) => {
+  if (!wheelSwipe || e.pointerId !== wheelSwipe.id) return;
+  wheelSwipe = null;
+  bhEl('wheel').classList.remove('is-swipe');
+  const b = wheelFocus;
+  focusTile(null);
+  if (!cancel && b?.isConnected && !b.disabled) triggerTile(b);
+};
+wheelHub.addEventListener('pointerup', (e) => endWheelSwipe(e, false));
+wheelHub.addEventListener('pointercancel', (e) => endWheelSwipe(e, true));
+wheelHub.addEventListener('contextmenu', (e) => e.preventDefault());
 bhEl('auto').onclick = () => {
   if (!bt || bt.over) return;
   sfx.playPop();

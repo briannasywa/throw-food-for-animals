@@ -16,7 +16,7 @@ The Battle panel (since 0.28.0) is grouped: a bar of icon pills (trophies, battl
 
 The battle screen (since 0.28.0; icons in [`src/battleIcons.js`](../src/battleIcons.js)):
 - **HP cards:** the opponent's top left, yours bottom left. The element is an icon and the animal's name takes its mutation colour; small pips show the team (yellow = in the arena, grey = knocked out).
-- **Move wheel:** bottom right, four tiles on an arc around the active animal (the hub). Each tile shows plain numbers on hover or a long press (ATK, HIT, uses; no DEF stat exists). Keys 1–4 press the tiles. **Switch** turns the tiles into the bench animals plus Back. In friend battles the turn timer is a ring around the hub.
+- **Move wheel:** bottom right, four tiles on an arc around the active animal (the hub). Each tile shows plain numbers (ATK, HIT, uses; no DEF stat exists). Mouse: hover shows them, a click uses the move; keys 1–4 use the tiles. Touch: the first tap on a tile focuses it (numbers shown), a second tap uses it; or hold the hub, slide toward a tile (it focuses) and let go to use it, letting go on the hub cancels. **Switch** turns the tiles into the bench animals plus Back. In friend battles the turn timer is a ring around the hub.
 - **Icon buttons** top right: Auto, Skip, Chat, Forfeit / Leave.
 - **Narrow screens** (640 px wide or less) and **short screens** (480 px high or less, such as a phone held sideways) use a smaller wheel and smaller cards, so every control stays on screen (checked by `tests/e2e/battle.spec.mjs`).
 

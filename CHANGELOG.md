@@ -24,7 +24,8 @@ Use only the sections you need: `Added`, `Changed`, `Fixed`, `Removed`. Bump the
 - Battles are more cinematic: your zookeeper points or raises a fist to give each command, the camera moves in for the attack and cuts to the target on a hit, element moves fire a bolt in their colour, Smash jumps and spins, and knock-outs spin and fall. Critical hits and the final blow play in slow motion.
 - A new ending: VICTORY! or DEFEAT, your zookeeper celebrates (or hangs their head), then the winning team's cards slide in before the result. Skip works here too. Auto battles keep it short, and slow motion and shaking are off if your device asks for reduced motion.
 ### Changed
-- Battles have a new move wheel in the bottom-right corner, around your active animal. Each move tile shows plain numbers (ATK, HIT, uses). Hover a tile, or hold it on a phone, to see them. Keys 1–4 still work.
+- Battles have a new move wheel in the bottom-right corner, around your active animal. Each move tile shows plain numbers (ATK, HIT, uses). On a computer, hover a tile to see them and click to use it; keys 1–4 still work.
+- On phones, tap a move once to see its numbers and tap it again to use it. Or hold the round button with your animal, slide toward a move and let go to use it (let go on the button to cancel).
 - Switching animals now happens on the same wheel: the tiles turn into your bench animals, with a Back tile.
 - HP cards are cleaner. The element is now an icon, and the animal's name takes its mutation colour (Gold, Diamond, Emerald, Rainbow). The red trail on the HP bar shows how much was just lost.
 - Battle messages are shorter ("Critical!", "Super effective!", "KO!") and Auto, Skip, Chat and Forfeit are now icon buttons.
@@ -32,6 +33,7 @@ Use only the sections you need: `Added`, `Changed`, `Fixed`, `Removed`. Bump the
 - The Battle Arena menu is grouped: your Line Up on top, then Quickmatch and Room Match side by side. Battles left today show as trophies. Stats, Champions, How to play and picking from your Pen open in their own small windows.
 - The stadium is built the first time you walk toward the arena, so the game starts as fast as before. On phones it has fewer rows, a smaller crowd and no stand shadows.
 - You can no longer walk through the arena's stands; walk in through the open front.
+- The red and blue mats are gone from the arena floor; the animals now stand on the sand.
 ### Removed
 - The old VS sign behind the arena. The stadium scoreboard replaces it.
 
