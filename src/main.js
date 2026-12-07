@@ -10,7 +10,9 @@ import { PAYOUT_SECONDS, NICK_RE, battleEnergy, autoTeam } from './gameActions.j
 import { ELEMENTS, SKILLS, TEAM_SIZE, ENERGY_PER_DAY, CHAMPION_WINS, fighterOf, fighterScore, movesOf, elementMultiplier } from './battleRules.js';
 import { glyph, elementIcon, mutName, SKILL_ICON } from './battleIcons.js';
 import { createBattleCine } from './battleCine.js';
-import { impactMs } from './battleStage.js';
+import { createDevMode } from './devMode.js';
+import { createDemoMode } from './demoMode.js';
+import { impactMs, ARENA } from './battleStage.js';
 import { STICKERS, CHAT_MAX, CHAT_KEEP, CHAT_GAP_MS, TURN_SECONDS, isPin, cleanPin, formatPin, stickerById, cleanChat } from './roomRules.js';
 import { RARITY_ORDER, LEGENDARY_BAIT, meterMultiplier, zoneOfDistance, zoneOfAnimal } from './gameRules.js';
 import { FOOD_TIERS, ZONES, MUTATION_DATA, SKINS, foodZoneOf, foodsOfZone, foodRarityLabel } from './gameData.js';
@@ -78,9 +80,10 @@ const mutTag = (m) => (m && m !== 'Normal' ? `<span class="zt-mut zt-mut--${cls(
 // Harga jual & penghasilan per hewan sesuai mode (difficulty.js)
 const sellPriceOf = (item) => state.sellPriceOf(item);
 const incomeOf = (item) => state.incomeOf(item);
-// Pilihan Easy/Hard hanya untuk dev (npm run dev). Di build rilis disembunyikan supaya pemain tidak memilih Easy,
-// kecuali pemain sudah terlanjur di Easy (mis. lewat ?mode=easy): tombolnya tetap ada supaya bisa kembali ke Hard.
-const SHOW_MODE_SWITCH = import.meta.env.DEV || MODE === 'easy';
+// Pilihan mode (Dev / Demo / Hard): tampil saat npm run dev atau saat sudah berada di Dev/Demo agar bisa kembali ke Hard.
+const IS_DEV_MODE = MODE === 'dev' || MODE === 'easy';
+const IS_DEMO_MODE = MODE === 'demo';
+const SHOW_MODE_SWITCH = import.meta.env.DEV || IS_DEV_MODE || IS_DEMO_MODE;
 
 const SPEAKER_ON = `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1B2233" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h4l5-4v14l-5-4H4z" fill="#1B2233"/><path d="M16.5 8.5a5 5 0 0 1 0 7"/><path d="M19 6a8.5 8.5 0 0 1 0 12"/></svg>`;
 const SPEAKER_OFF = `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1B2233" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h4l5-4v14l-5-4H4z" fill="#1B2233"/><path d="M17 9l5 6M22 9l-5 6"/></svg>`;
@@ -463,9 +466,10 @@ app.innerHTML = `
         <button id="mmenu-rebirth" class="zt-btn zt-btn--accent zt-btn--sm">Rebirth</button>
       </div>
       ${SHOW_MODE_SWITCH ? `<div class="zt-mmenu__mode">
-        <span class="zt-title zt-mmenu__mode-label">Difficulty</span>
+        <span class="zt-title zt-mmenu__mode-label">Mode</span>
         <div class="zt-seg">
-          <button class="zt-seg__btn ${MODE === 'easy' ? 'is-on' : ''}" data-mode="easy">Easy</button>
+          <button class="zt-seg__btn ${IS_DEV_MODE ? 'is-on' : ''}" data-mode="dev">Dev</button>
+          <button class="zt-seg__btn ${IS_DEMO_MODE ? 'is-on' : ''}" data-mode="demo">Demo</button>
           <button class="zt-seg__btn ${MODE === 'hard' ? 'is-on' : ''}" data-mode="hard">Hard</button>
         </div>
       </div>` : ''}
@@ -705,7 +709,8 @@ app.innerHTML = `
   <div id="zt-notice" class="zt-panel zt-notice hidden"></div>
   <!-- Inventory: tombol tas di kanan bawah (PC & HP) -->
   <button id="btn-open-storage" class="zt-btn zt-btn--plain zt-bagbtn" title="Inventory (B)" aria-label="Inventory">${BAG_ICON}<span id="storage-count" class="zt-bagbtn__count">0/5</span>${hk('B')}</button>
-  ${MODE === 'easy' ? `<div class="zt-modebadge" title="Easy mode (dev testing). Open with ?mode=hard for the demo.">EASY MODE · DEV</div>` : ''}
+  ${IS_DEV_MODE ? `<button id="btn-dev-cheats" type="button" class="zt-modebadge zt-modebadge--dev" title="Open Dev Cheat Panel (F9)">DEV MODE · CHEATS (F9)</button>` : ''}
+  ${IS_DEMO_MODE ? `<div class="zt-modebadge zt-modebadge--demo" title="Presentation & Pitching Mode">DEMO MODE · PITCH</div>` : ''}
 </div>
 `;
 
@@ -1635,8 +1640,8 @@ const onboarding = (() => {
   const touch = isTouchUI;
   let done = false;
   try { done = localStorage.getItem(KEY) === '1'; } catch { /* storage diblokir: tampilkan saja */ }
-  // Pemain yang sudah pernah menangkap hewan (mis. save dari cloud di perangkat baru) tidak perlu tutorial lagi
-  if (!done && state.totalCatches > 0) {
+  // Pemain yang sudah pernah menangkap hewan (mis. save dari cloud di perangkat baru), atau Dev/Demo Mode, tidak perlu tutorial lagi
+  if (!done && (state.totalCatches > 0 || IS_DEMO_MODE || IS_DEV_MODE)) {
     done = true;
     try { localStorage.setItem(KEY, '1'); } catch { /* abaikan */ }
   }
@@ -1889,14 +1894,19 @@ document.querySelector('#btn-open-rank').onclick = () => { openRecords(); openMo
 
 document.querySelector('#btn-open-changelog').onclick = () => { renderChangelogModal(); openModal('changelog'); };
 
-// ---------- Ganti difficulty (Easy = testing dev, Hard = demo) ----------
+// ---------- Ganti mode (Dev = cheat QA, Demo = pitching 5 babak, Hard = live) ----------
 // Tiap mode punya save sendiri (gameState.js), jadi berpindah mode = muat ulang dengan save mode itu.
 async function switchMode(mode) {
   if (mode === MODE) return;
+  const label = PRESETS[mode]?.label || mode;
+  const desc = mode === 'dev' || mode === 'easy'
+    ? 'Fast progress with <b>Dev Cheat Panel (F9)</b> for QA & review.'
+    : mode === 'demo'
+      ? 'Guided 5-act <b>Presentation & Pitching Mode</b> (Throw, Train, Collect, Battle, NFT).'
+      : 'Real live pace with <b>server-authoritative</b> progression.';
   const ok = await confirmDialog({
-    title: `Switch to ${mode === 'easy' ? 'Easy' : 'Hard'}?`,
-    html: `${mode === 'easy' ? 'Fast progress for <b>dev testing</b>.' : 'Slower, real pace for the <b>demo</b>.'}<br>
-      Each mode keeps its own save. The game will reload.`,
+    title: `Switch to ${label} Mode?`,
+    html: `${desc}<br>Each mode keeps its own save. The game will reload.`,
     okLabel: 'Switch',
     okClass: 'zt-btn--primary',
   });
@@ -1906,7 +1916,11 @@ async function switchMode(mode) {
   location.href = url.toString();
 }
 const modeBtn = document.querySelector('#btn-mode'); // tidak ada di build rilis (SHOW_MODE_SWITCH)
-if (modeBtn) modeBtn.onclick = () => { sfx.playPop(); switchMode(MODE === 'easy' ? 'hard' : 'easy'); };
+if (modeBtn) modeBtn.onclick = () => {
+  sfx.playPop();
+  const next = IS_DEV_MODE ? 'demo' : IS_DEMO_MODE ? 'hard' : 'dev';
+  switchMode(next);
+};
 document.querySelectorAll('[data-mode]').forEach(b => { b.onclick = () => { sfx.playPop(); switchMode(b.dataset.mode); }; });
 
 // ---------- Menu HP ----------
@@ -3195,10 +3209,14 @@ function renderChampions() {
   box.innerHTML = list.map(a => {
     const w = winsOf(a.uid);
     const token = state.nftTokens[a.uid];
+    const isPreviewToken = token && String(token).startsWith('DEMO-');
     const btn = token
-      ? `<a class="zt-btn zt-btn--plain zt-btn--sm" href="${EXPLORER}/token/${NFT_CONTRACT_ADDRESS}?a=${token}" target="_blank" rel="noopener noreferrer">NFT #${token}</a>`
+      ? (isPreviewToken
+        ? `<span class="zt-btn zt-btn--plain zt-btn--sm">NFT #${token}</span>`
+        : `<a class="zt-btn zt-btn--plain zt-btn--sm" href="${EXPLORER}/token/${NFT_CONTRACT_ADDRESS}?a=${token}" target="_blank" rel="noopener noreferrer">NFT #${token}</a>`)
       : w < CHAMPION_WINS ? `<span class="zt-row__desc">${w}/${CHAMPION_WINS} wins</span>`
       : NFT_CONTRACT_ADDRESS && ONLINE ? `<button class="zt-btn zt-btn--accent zt-btn--sm" data-mint="${a.uid}">Mint NFT</button>`
+      : (IS_DEMO_MODE || IS_DEV_MODE) ? `<button class="zt-btn zt-btn--accent zt-btn--sm" data-mint="${a.uid}">Mint NFT (Preview)</button>`
       : '<span class="zt-row__desc">NFT minting opens soon</span>';
     return `<div class="zt-row zt-champ">
       <img class="zt-foodrow__thumb" src="${getAnimalThumb(a.id)}" alt="">
@@ -4373,6 +4391,18 @@ async function resumeRoom() {
  */
 async function mintChampionNft(uid, btn) {
   if (uid === undefined) return;
+  if (!ONLINE && (IS_DEMO_MODE || IS_DEV_MODE)) {
+    if (!state.nftTokens[uid]) {
+      const code = String(Math.floor(1000 + Math.random() * 9000));
+      state.nftTokens[uid] = `DEMO-${code}`;
+      state.save();
+    }
+    sfx.playLevelUp();
+    confetti({ particleCount: 100, spread: 75, origin: { y: 0.5 } });
+    showNotice('PREVIEW · CHAMPION NFT MINTED (LIVE ON-CHAIN IN HARD MODE)');
+    renderBattle();
+    return;
+  }
   const block = web3CreditBlocker();
   if (block === 'signin') {
     const ok = await confirmDialog({
@@ -4530,3 +4560,95 @@ setInterval(() => {
 }, 1000);
 
 updateUI();
+
+// ---------- Dev Mode (?mode=dev) & Demo Mode (?mode=demo) ----------
+const STATION_TELEPORTS = {
+  throw: () => world.teleport(0, -10, 0),
+  gym: () => world.teleport(LAYOUT.gym[0], LAYOUT.gym[1] + 5, Math.PI),
+  shop: () => world.teleport(LAYOUT.shop[0], LAYOUT.shop[1] + 5, Math.PI),
+  pen: () => world.teleport(0, LAYOUT.penGateZ + 5, Math.PI),
+  battle: () => world.teleport(ARENA.x, ARENA.z + 20, Math.PI),
+};
+function teleportStation(id, { keepTraining = false } = {}) {
+  if (world.inBattle) return;
+  if (state.isTraining && !keepTraining) togglePullUp();
+  if (cineMode && !(keepTraining && state.isTraining)) hideCinematic();
+  const fn = STATION_TELEPORTS[id];
+  if (fn) fn();
+}
+function syncModeWorld() {
+  world.updateBasePlotAnimals(state.inventory, state.maxBaseSlots);
+  world.updateEquippedPets(state.inventory, state.equippedPets);
+  world.setSkin(state.equippedSkin);
+}
+function refreshModeUI() {
+  updateUI();
+  if (!document.querySelector('#modal-plot')?.classList.contains('hidden')) renderPlotAnimals();
+  if (!document.querySelector('#modal-battle')?.classList.contains('hidden')) renderBattle();
+  if (!document.querySelector('#modal-food')?.classList.contains('hidden')) renderFoodBagModal();
+}
+
+if (IS_DEV_MODE) {
+  const devTools = createDevMode({
+    state,
+    world,
+    sfx,
+    refreshAll: refreshModeUI,
+    syncWorld: syncModeWorld,
+    teleportStation,
+    triggerPayout: () => {
+      const cps = state.getCurrentCps();
+      if (cps > 0) {
+        const pay = Math.floor(state.incomePending + cps * Math.max(0, PAYOUT_SECONDS - state.incomeTick) + 1e-6);
+        if (pay > 0) {
+          state.money += pay;
+          state.totalEarned += pay;
+          state.incomePending = 0;
+          state.incomeTick = 0;
+          payoutFly('#hud-money', `+$${formatNum(pay)}`);
+          sfx.playCoins();
+        }
+      }
+      if (state.isTraining) {
+        const rate = state.getPullUpRate();
+        const pwr = Math.floor(state.powerPending + rate * Math.max(0, PAYOUT_SECONDS - state.powerTick) + 1e-6);
+        if (pwr > 0) {
+          state.power += pwr;
+          state.powerPending = 0;
+          state.powerTick = 0;
+          payoutFly('#hud-power', `+${formatNum(pwr)}`);
+          payoutFlyCine(`+${formatNum(pwr)} POWER!`);
+          sfx.playLevelUp();
+        }
+      }
+      state.save();
+      refreshModeUI();
+    },
+    showNotice,
+    switchMode,
+  });
+  document.querySelector('#btn-dev-cheats')?.addEventListener('click', () => {
+    sfx.playPop();
+    devTools.toggle();
+  });
+}
+
+if (IS_DEMO_MODE) {
+  createDemoMode({
+    state,
+    sfx,
+    refreshAll: refreshModeUI,
+    syncWorld: syncModeWorld,
+    isInBattle: () => Boolean(world.inBattle),
+    showNotice,
+    teleportStation,
+    enterThrow: () => enterThrowMode(),
+    startTraining: () => { if (!state.isTraining) togglePullUp(); },
+    stopTraining: () => { if (state.isTraining) togglePullUp(); },
+    openPenModal: () => openModal('plot'),
+    openBattleModal: () => { openBattle(); openModal('battle'); },
+    openChampionsModal: () => { openBattle(); openModal('battle'); openBattleSub('champs'); },
+    closeAllModals: () => { MODALS.forEach((id) => closeModal(id, true)); syncModalState(); },
+    switchMode,
+  });
+}

@@ -82,6 +82,11 @@ export const PRESETS = {
   },
 };
 
+// Dev Mode (menggantikan Easy untuk QA/review dengan panel cheat) & Demo Mode (presentasi & pitching 5 babak).
+// Keduanya memakai kurva cepat yang sama dengan easy dan berjalan lokal (ONLINE = false) dengan save terpisah.
+PRESETS.dev = { ...PRESETS.easy, label: 'Dev' };
+PRESETS.demo = { ...PRESETS.easy, label: 'Demo' };
+
 const STORE_KEY = 'zootoss-mode';
 
 // Hanya nama preset sungguhan. PRESETS[q] saja juga cocok dengan "constructor", "__proto__", "toString", dst.:

@@ -1081,6 +1081,7 @@ export class RobloxSeamlessWorld {
     this.penStatic = pen.group;
     this.penBounds = pen.bounds;
     this.penWidth = pen.w;
+    this.penDepth = pen.d;
     this.penShelter = pen.shelter;
     this.plotGroup.add(this.penStatic);
     // Titik & jangkauan prompt "MANAGE PEN" mengikuti ukuran kandang
@@ -1746,13 +1747,43 @@ export class RobloxSeamlessWorld {
     this.detectProximityStation();
   }
 
-  /** Pemain hanya boleh di courtyard + Zona Throwing (tidak bisa masuk lintasan / zona hewan). */
+  /** Pemain hanya boleh di courtyard + Zona Throwing (tidak bisa masuk lintasan / zona hewan atau tembus pagar kandang). */
   clampToWalkArea(p) {
     const W = LAYOUT.walk;
     p.z = Math.max(W.zBack, Math.min(LAYOUT.throwZone.z1 - 0.5, p.z));
     const halfX = p.z > W.zFront ? W.throwX : W.x;   // di depan pagar courtyard hanya selebar Zona Throwing
     p.x = Math.max(-halfX, Math.min(halfX, p.x));
-    this.battleStage?.arena.blockWalk(p, W);             // tribun stadion: masuk hanya lewat bukaan depan
+    this.blockPenFences(p);                          // pagar kandang: keluar-masuk hanya lewat gerbang depan
+    this.battleStage?.arena.blockWalk(p, W);         // tribun stadion: masuk hanya lewat bukaan depan
+  }
+
+  /** Dorong avatar keluar dari 5 segmen pagar kayu kandang (kiri, kanan, belakang, depan-kiri, depan-kanan); gerbang depan terbuka. */
+  blockPenFences(p) {
+    if (!this.penWidth || !this.penDepth) return;
+    const ox = this.plotGroup.position.x;
+    const oz = this.plotGroup.position.z;
+    const hw = this.penWidth / 2;
+    const d = this.penDepth;
+    const t = 0.95; // setengah tebal pagar + radius tubuh avatar
+    const gateHalf = 3.1; // bukaan gerbang depan ±3,1 m (tiang di ±3,2 m)
+    const segs = [
+      [ox - hw - t, ox - hw + t, oz - d - t, oz + t],             // pagar kiri
+      [ox + hw - t, ox + hw + t, oz - d - t, oz + t],             // pagar kanan
+      [ox - hw - t, ox + hw + t, oz - d - t, oz - d + t],         // pagar belakang
+      [ox - hw - t, ox - gateHalf + t, oz - t, oz + t],           // pagar depan kiri
+      [ox + gateHalf - t, ox + hw + t, oz - t, oz + t],           // pagar depan kanan
+    ];
+    for (const [x0, x1, z0, z1] of segs) {
+      if (p.x > x0 && p.x < x1 && p.z > z0 && p.z < z1) {
+        const dxL = p.x - x0, dxR = x1 - p.x;
+        const dzB = p.z - z0, dzF = z1 - p.z;
+        const m = Math.min(dxL, dxR, dzB, dzF);
+        if (m === dxL) p.x = x0;
+        else if (m === dxR) p.x = x1;
+        else if (m === dzB) p.z = z0;
+        else p.z = z1;
+      }
+    }
   }
 
   detectProximityStation() {

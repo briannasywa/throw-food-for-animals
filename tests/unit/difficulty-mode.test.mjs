@@ -23,14 +23,25 @@ test('default (nothing chosen) is hard', async () => {
   assert.equal(storage.getItem(STORE_KEY), null);
 });
 
-test('?mode=easy / ?mode=hard are used and remembered', async () => {
+test('?mode=easy / ?mode=hard / ?mode=dev / ?mode=demo are used and remembered', async () => {
   const easy = await resolve('?mode=easy');
   assert.equal(easy.MODE, 'easy');
   assert.equal(easy.D, easy.PRESETS.easy);
   assert.equal(easy.storage.getItem(STORE_KEY), 'easy');
 
+  const dev = await resolve('?mode=dev');
+  assert.equal(dev.MODE, 'dev');
+  assert.equal(dev.D, dev.PRESETS.dev);
+  assert.equal(dev.storage.getItem(STORE_KEY), 'dev');
+
+  const demo = await resolve('?mode=demo');
+  assert.equal(demo.MODE, 'demo');
+  assert.equal(demo.D, demo.PRESETS.demo);
+  assert.equal(demo.storage.getItem(STORE_KEY), 'demo');
+
   const hard = await resolve('?mode=hard', 'easy');
   assert.equal(hard.MODE, 'hard');
+  assert.equal(hard.D, hard.PRESETS.hard);
   assert.equal(hard.storage.getItem(STORE_KEY), 'hard');
 });
 
