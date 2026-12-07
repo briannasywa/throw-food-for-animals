@@ -1574,11 +1574,11 @@ function hideCinematic() {
 }
 function updateCineInfo(instant = false) {
   if (cineMode !== 'training') return;
-  const left = 60 - state.powerTick;
+  const left = Math.max(0, Math.ceil(60 - state.powerTick));
   const txt = document.querySelector('#cine-info-text');
   if (txt) {
     txt.innerHTML =
-      `POWER <b>${formatNum(state.power)}</b> · <span class="zt-cine__gain">+${perMin(state.getPullUpRate())} / MIN</span> · next <b>+${formatNum(state.powerPending)}</b> in ${left}s`;
+      `POWER <b>${formatNum(state.power)}</b> · <span class="zt-cine__gain">+${perMin(state.getPullUpRate())}/min</span> · <b>+${formatNum(state.powerPending)}</b> in ${left}s`;
   }
   const bar = document.querySelector('#cine-paybar');
   if (bar) {
@@ -4525,7 +4525,7 @@ setInterval(() => {
     }
   }
   document.querySelector('.zt-stat--income')?.setAttribute('title', cps > 0
-    ? `Next payout +$${formatNum(state.incomePending)} in ${PAYOUT_SECONDS - state.incomeTick}s` : 'Paid once a minute');
+    ? `Next payout +$${formatNum(state.incomePending)} in ${Math.max(0, Math.ceil(PAYOUT_SECONDS - state.incomeTick))}s` : 'Paid once a minute');
   updateDots();
 }, 1000);
 

@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import { ChunkBatcher } from './chunkBatcher.js';
 import { buildVoxelAnimal, animateAnimal, ANIMAL_SPECS, specHeight, specFootprint } from './voxelAnimals.js';
-import { ARENA, BattleArena, lineup as LINEUP } from './battleArena.js';
+import { ARENA, BattleArena, lineup as LINEUP, attachBattleCamCull } from './battleArena.js';
 
 // Pusat & ukuran arena sejak 0.28.0 didefinisikan di battleArena.js (stadion di sekeliling lantai ini)
 export { ARENA };
@@ -90,17 +90,28 @@ export class BattleStage {
     box(C.sand, w, 0.2, d / 2, 0, 0.12, d / 4);              // sisi pemain
     box(C.sandD, w, 0.2, d / 2, 0, 0.12, -d / 4);            // sisi lawan
     box(C.white, w, 0.06, 0.4, 0, 0.23, 0);                  // garis tengah
-    // pad merah & biru dihapus (revisi AD 0.28.0: terlihat tidak natural); posisi petarung tetap ±PAD_Z
-    // tiang bendera di empat sudut (biru di sisi pemain, merah di sisi lawan)
+    b.build(this.group, 'arena-static');
+    // tiang bendera di empat sudut dipisah ke grup sendiri dengan shader camera-cull agar tidak menghalangi shot battle
+    const bf = new ChunkBatcher(1000);
+    const fbox = (c, w, h, d, x, y, z) => bf.box('solid', c, w, h, d, x, y, z);
     for (const sx of [-1, 1]) {
       for (const [sz, c] of [[1, C.blue], [-1, C.red]]) {
         const x = sx * (w / 2 - 0.6), z = sz * (d / 2 - 0.6);
-        box(C.wood, 0.6, 6.6, 0.6, x, 3.3, z);
-        box(C.ink, 0.85, 0.35, 0.85, x, 6.75, z);
-        box(c, 0.18, 2.0, 3.0, x, 5.5, z - sz * 1.75);
+        fbox(C.wood, 0.6, 6.6, 0.6, x, 3.3, z);
+        fbox(C.ink, 0.85, 0.35, 0.85, x, 6.75, z);
+        fbox(c, 0.18, 2.0, 3.0, x, 5.5, z - sz * 1.75);
       }
     }
-    b.build(this.group, 'arena-static');
+    const flagGroup = new THREE.Group();
+    flagGroup.name = 'arena-flags';
+    bf.build(flagGroup, 'arena-flags');
+    flagGroup.traverse((o) => {
+      if (o.isMesh && o.material) {
+        o.material = attachBattleCamCull(o.material.clone());
+        o.receiveShadow = true;
+      }
+    });
+    this.group.add(flagGroup);
     this.group.traverse((o) => { if (o.isMesh) o.receiveShadow = true; });
   }
 

@@ -10,15 +10,16 @@ import { atmosphereAt, sunnyAtmosphere, FLIGHT_FOG } from './zoneAtmosphere.js';
 import { ChunkBatcher, disposeChunks } from './chunkBatcher.js';
 import { buildGym, buildShop, buildPen, PULLUP } from './courtyardProps.js';
 import { BattleStage, ARENA } from './battleStage.js';
+import { BATTLE_CAM_CULL } from './battleArena.js';
 import { skinSpec } from './skins.js';
 
 // Layout dunia (1 unit = 1 m, +z = arah lintasan). Pemain hanya bisa berjalan di courtyard + Zona Throwing;
 // lintasan & zona hewan (z ≥ 0) hanya untuk makanan dan kamera.
 export const LAYOUT = {
   throwZone: { x0: -12, x1: 12, z0: -5, z1: 0, spotZ: -2.5 },   // Zona Throwing (zona 0), lebar = lintasan
-  // Sejak 0.26.0 courtyard diperpanjang 45 m ke belakang (z0 −95 → −140) untuk arena battle di belakang kandang.
-  courtyard: { x0: -55, x1: 55, z0: -140, z1: -5 },            // lantai courtyard 110 × 135
-  walk: { x: 53, zBack: -138, zFront: -5, throwX: 11 },         // batas jalan pemain
+  // Sejak 0.26.0 courtyard diperpanjang ke belakang untuk arena battle; diperluas ke z0 −174 agar bebas dari pohon hutan.
+  courtyard: { x0: -55, x1: 55, z0: -174, z1: -5 },            // lantai courtyard 110 × 169
+  walk: { x: 53, zBack: -172, zFront: -5, throwX: 11 },         // batas jalan pemain
   treeRing: 12,                                                // ruang cincin pohon di luar pagar (m)
   nearThrow: 103,                                              // ≤ 103 m (Lobby & Farm, 0.16.0) = lemparan dekat: kamera tetap di belakang pemain
   // environment-spec v1 §2.2 + revisi AD: lintasan 36 m mulai dari Lobby (persegi panjang, 0–30 m).
@@ -1269,6 +1270,7 @@ export class RobloxSeamlessWorld {
     this.inBattle = false;
     this.battleStage.stop();
     this.setBattleShot(null);
+    BATTLE_CAM_CULL.uBattleFocus.value.w = 0;
     this.battleTimeScale = 1;
     this._battleShake = 0;
     this.keeperAct(null);
@@ -1682,6 +1684,8 @@ export class RobloxSeamlessWorld {
         this._battleShake *= Math.exp(-9 * dt);
       }
       this.camera.lookAt(this._battleLook);
+      BATTLE_CAM_CULL.uBattleCam.value.set(this.camera.position.x, this.camera.position.y, this.camera.position.z, 9.0);
+      BATTLE_CAM_CULL.uBattleFocus.value.set(this._battleLook.x, this._battleLook.y, this._battleLook.z, 1.0);
     } else if (this.areaCam && !this.isTraining) {
       // HP: bidikan tetap untuk area kandang / toko
       this.camera.position.lerp(this.areaCam.pos, dt * 3);

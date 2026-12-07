@@ -17,8 +17,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
-/** Pusat & ukuran lantai arena di dunia (courtyard x −55..55, z −140..−5; kandang di depannya sampai z −85). */
-export const ARENA = { x: 0, z: -112, w: 32, d: 28 };
+/** Pusat & ukuran lantai arena di dunia (courtyard x −55..55, z −174..−5; kandang di depannya sampai z −85). */
+export const ARENA = { x: 0, z: -136, w: 32, d: 28 };
 
 const P = {
   ink: '#1B2233', panel: '#FFF4DC', sand: '#F2D9A6', sandL: '#EBD09A', sandD: '#E3C489',
@@ -38,7 +38,7 @@ const CONFIG = {
   high: { segs: 26, tiers: 7, archFloors: 2, flags: true, frontLights: true, fanEvery: 1, fill: 0.9, arms: true, shadow: true },
   low: { segs: 18, tiers: 5, archFloors: 1, flags: false, frontLights: false, fanEvery: 1, fill: 0.5, arms: false, shadow: false },
 };
-const TRIGGER_DIST = 80;     // m dari pusat arena: mulai membangun (spawn di z −14 = 98 m)
+const TRIGGER_DIST = 96;     // m dari pusat arena: mulai membangun (spawn di z −14 = 122 m)
 const BUILD_BUDGET_MS = 3;   // waktu bangun per frame
 const RISE_TIME = 0.7;       // detik animasi tribun tumbuh
 const CHEER_BASE = 0.22;     // goyang santai penonton
@@ -167,11 +167,55 @@ function layout(cfg) {
   };
 }
 
-// ---------------------------------------------------------------- penggabung kotak
+// ---------------------------------------------------------------- penggabung kotak + battle camera culling
 const col = new THREE.Color();
 const MATS = {};
-const solidMat = () => (MATS.solid ??= new THREE.MeshLambertMaterial({ vertexColors: true }));
-const glowMat = () => (MATS.glow ??= new THREE.MeshBasicMaterial({ vertexColors: true }));
+/** Uniform bersama untuk menyembunyikan bagian stadion/tiang yg dekat kamera atau di jalur kamera→subjek saat battle. */
+export const BATTLE_CAM_CULL = {
+  uBattleCam: { value: new THREE.Vector4(0, 0, 0, 9.0) },    // xyz = posisi kamera, w = radius cull dekat kamera (m)
+  uBattleFocus: { value: new THREE.Vector4(0, 0, 0, 0.0) },  // xyz = titik fokus kamera, w = 1 saat battle aktif
+};
+
+/** Suntikkan discard fragmen ke material stadion/tiang bendera saat menghalangi kamera battle (0 draw call tambahan). */
+export function attachBattleCamCull(mat, instanced = false) {
+  const prev = mat.onBeforeCompile;
+  const prevKey = mat.customProgramCacheKey?.bind(mat);
+  mat.customProgramCacheKey = () => `${prevKey ? prevKey() : ''}|battle-cam-cull${instanced ? '-inst' : ''}`;
+  mat.onBeforeCompile = (sh, renderer) => {
+    if (prev) prev(sh, renderer);
+    sh.uniforms.uBattleCam = BATTLE_CAM_CULL.uBattleCam;
+    sh.uniforms.uBattleFocus = BATTLE_CAM_CULL.uBattleFocus;
+    const worldExpr = instanced
+      ? '(modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz'
+      : '(modelMatrix * vec4(transformed, 1.0)).xyz';
+    sh.vertexShader = 'varying vec3 vBattleWorldPos;\n' + sh.vertexShader.replace(
+      '#include <project_vertex>',
+      `vBattleWorldPos = ${worldExpr};\n#include <project_vertex>`
+    );
+    sh.fragmentShader = 'uniform vec4 uBattleCam;\nuniform vec4 uBattleFocus;\nvarying vec3 vBattleWorldPos;\n' + sh.fragmentShader.replace(
+      '#include <clipping_planes_fragment>',
+      `#include <clipping_planes_fragment>
+      if (uBattleFocus.w > 0.5) {
+        vec3 _toFrag = vBattleWorldPos - uBattleCam.xyz;
+        if (length(_toFrag) < uBattleCam.w) discard;
+        vec3 _seg = uBattleFocus.xyz - uBattleCam.xyz;
+        float _segLen = length(_seg);
+        if (_segLen > 0.01) {
+          vec3 _dir = _seg / _segLen;
+          float _proj = dot(_toFrag, _dir);
+          if (_proj > 0.0 && _proj < _segLen * 0.92) {
+            float _perp = length(_toFrag - _dir * _proj);
+            if (_perp < 5.2) discard;
+          }
+        }
+      }`
+    );
+  };
+  return mat;
+}
+
+const solidMat = () => (MATS.solid ??= attachBattleCamCull(new THREE.MeshLambertMaterial({ vertexColors: true })));
+const glowMat = () => (MATS.glow ??= attachBattleCamCull(new THREE.MeshBasicMaterial({ vertexColors: true })));
 
 /** Kotak tanpa sisi bawah (index sisi −y dibuang) untuk yang menempel di tanah/tribun: −2 segitiga per kotak. */
 function boxGeo(w, h, d, dropBottom) {
@@ -275,7 +319,7 @@ function crowdMaterial(uniforms) {
           transformed.y -= arm * (1.0 - clamp(amp * 1.4 * (0.35 + wave), 0.0, 1.0)) * 0.55;
         }`);
   };
-  return mat;
+  return attachBattleCamCull(mat, true);
 }
 
 const rng = (seed) => () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
