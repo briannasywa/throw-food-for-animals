@@ -34,6 +34,9 @@ Use only the sections you need: `Added`, `Changed`, `Fixed`, `Removed`. Bump the
 - The stadium is built the first time you walk toward the arena, so the game starts as fast as before. On phones it has fewer rows, a smaller crowd and no stand shadows.
 - You can no longer walk through the arena's stands; walk in through the open front.
 - The red and blue mats are gone from the arena floor; the animals now stand on the sand.
+- The missed-throw card is tidier: no empty picture space, and it only says what went wrong (for example "Meat is for Jungle"). The small coins for the scraps still arrive, the card just no longer lists them.
+- On phones the throw panel is more compact: a square Throw Power button now sits next to a shorter Throw button and opens the power slider above the panel. The meter and the GOOD / MAX estimate stay as they were. On PC the panel is unchanged.
+- On phones the Food Bag is a single slim line: the food's picture, name and Basic / Enhanced tag on the left, its zone on the right. On PC it is unchanged.
 ### Removed
 - The old VS sign behind the arena. The stadium scoreboard replaces it.
 
