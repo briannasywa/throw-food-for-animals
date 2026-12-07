@@ -256,13 +256,22 @@ export function createDemoMode({
       }
     } else if (s.id === 'collect') {
       teleportStation('pen');
-      if (triggerAction) openPenModal();
+      if (triggerAction) {
+        openPenModal();
+        setMinimized(true); // biar grid Pen & header modal 100% lega tanpa tertutup kartu demo
+      }
     } else if (s.id === 'battle') {
       teleportStation('battle');
-      if (triggerAction) openBattleModal();
+      if (triggerAction) {
+        openBattleModal();
+        setMinimized(true);
+      }
     } else if (s.id === 'nft') {
       teleportStation('battle');
-      if (triggerAction) openChampionsModal();
+      if (triggerAction) {
+        openChampionsModal();
+        setMinimized(true);
+      }
     }
   }
 
@@ -298,5 +307,5 @@ export function createDemoMode({
   renderStep();
   teleportStation('throw');
 
-  return { runAct, el: bar };
+  return { runAct, setMinimized, el: bar };
 }

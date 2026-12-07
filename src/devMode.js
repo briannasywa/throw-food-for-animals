@@ -294,7 +294,15 @@ export function createDevMode({ state, world, sfx, isTouch = false, refreshAll, 
 
   window.addEventListener('keydown', (e) => {
     if (e.key === 'F9') { e.preventDefault(); toggle(); }
+    if (e.key === 'Escape' && !root.classList.contains('hidden')) toggle(false);
   });
+
+  // Tutup otomatis kalau user klik/tap di luar panel cheat (mis. buka modal lain atau kembali ke game)
+  document.addEventListener('pointerdown', (e) => {
+    if (root.classList.contains('hidden')) return;
+    if (root.contains(e.target) || e.target.closest?.('#btn-dev-cheats')) return;
+    toggle(false);
+  }, true);
 
   return { toggle, el: root };
 }

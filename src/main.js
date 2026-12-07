@@ -1774,12 +1774,15 @@ const anyModalOpen = () => MODALS.some(id => isShown(`#modal-${id}`))
 function syncModalState() {
   const open = anyModalOpen();
   world.setInputBlocked(open);
+  document.body.classList.toggle('has-modal', open);
+  if (open) devToolsHandle?.toggle(false);
   // Camera lock: lepas kursor selama menu / mode sinematik, kunci lagi setelah ditutup
   if (camLock) world.setCameraLock(!open && !cineMode);
   syncCamLockUI();
 }
 
 function openModal(id) {
+  devToolsHandle?.toggle(false);
   sfx.playPop();
   MODALS.forEach(other => other !== id && closeModal(other, true));
   if (id === 'food') renderFoodBagModal();
@@ -4595,8 +4598,9 @@ function refreshModeUI() {
   if (!document.querySelector('#modal-food')?.classList.contains('hidden')) renderFoodBagModal();
 }
 
+var devToolsHandle = null;
 if (IS_DEV_MODE) {
-  const devTools = createDevMode({
+  devToolsHandle = createDevMode({
     state,
     world,
     sfx,
@@ -4637,7 +4641,7 @@ if (IS_DEV_MODE) {
   });
   document.querySelector('#btn-dev-cheats')?.addEventListener('click', () => {
     sfx.playPop();
-    devTools.toggle();
+    devToolsHandle.toggle();
   });
 }
 
