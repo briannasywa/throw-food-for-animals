@@ -86,7 +86,9 @@ const SPEAKER_OFF = `<svg width="22" height="22" viewBox="0 0 24 24" fill="none"
 const hk = (key, always = false) => `<kbd class="zt-hk ${always ? 'is-always' : ''}">${key}</kbd>`;
 const BAG_ICON = `<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#1B2233" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"><path d="M9 7V5.5a3 3 0 0 1 6 0V7" /><path d="M5 9.5A2.5 2.5 0 0 1 7.5 7h9A2.5 2.5 0 0 1 19 9.5V19a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2z" fill="#E9A84C"/><path d="M8.5 12h7v3.5h-7z" fill="#FFF4DC"/></svg>`;
 const BURGER_ICON = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1B2233" stroke-width="3" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg>`;
-const CAMLOCK_ICON = `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1B2233" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="7"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/><circle cx="12" cy="12" r="1.6" fill="#1B2233"/></svg>`;
+// Panel lempar: ikon pengukur untuk tombol Throw Power (membuka slider)
+const POWER_ICON = `<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#1B2233" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 17.5a8.5 8.5 0 1 1 17 0z" fill="#FFC21A"/><path d="M12 9a8.5 8.5 0 0 1 8.5 8.5H12z" fill="#FF7A1A" stroke="none"/><path d="M3.5 17.5a8.5 8.5 0 1 1 17 0z"/><path d="M12 17.5l4-5"/><circle cx="12" cy="17.5" r="1.8" fill="#1B2233"/></svg>`;
+const CAMLOCK_ICON =`<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1B2233" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="7"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/><circle cx="12" cy="12" r="1.6" fill="#1B2233"/></svg>`;
 
 const modal = (id, title, body, sub = '') => `
   <div id="modal-${id}" class="zt-modal-shade hidden">
@@ -156,11 +158,11 @@ app.innerHTML = `
     </div>
   </div>
 
-  <!-- Panel lempar: meter + tombol Throw (Space) -->
+  <!-- Panel lempar: [Power][Throw] sebaris + meter. Slider Power muncul sebagai popover di atas panel. -->
   <div id="throw-control-floating" class="zt-panel zt-throw absolute left-1/2 -translate-x-1/2 z-20 hidden">
     <!-- Power lempar (koleksi): slider log 1..Power, penanda zona & tombol snap -->
-    <div id="power-box" class="zt-power">
-      <div id="power-head" class="zt-power__head"><span class="zt-title">Throw Power</span><b id="power-val">10</b><span id="power-of" class="zt-power__of">/ 10</span><span class="zt-power__caret" aria-hidden="true">▾</span></div>
+    <div id="power-box" class="zt-panel zt-power">
+      <div id="power-head" class="zt-power__head"><span class="zt-title">Throw Power</span><b id="power-val">10</b><span id="power-of" class="zt-power__of">/ 10</span></div>
       <div class="zt-power__track">
         <div id="power-ticks" class="zt-power__ticks"></div>
         <input id="power-slider" class="zt-power__slider" type="range" min="0" max="1000" step="1" value="1000" aria-label="Throw Power">
@@ -174,19 +176,19 @@ app.innerHTML = `
       <div id="meter-result-slot"></div>
       <div id="throw-estimate" class="zt-throwest"></div>
     </div>
-    <button id="btn-throw" class="zt-btn zt-btn--primary zt-throw__btn">Throw <span class="zt-key zt-key--sm">Space</span></button>
+    <div class="zt-throw__actions">
+      <button id="btn-power" class="zt-btn zt-btn--plain zt-btn--icon zt-throw__power" aria-label="Throw Power" aria-expanded="false" title="Throw Power">${POWER_ICON}</button>
+      <button id="btn-throw" class="zt-btn zt-btn--primary zt-throw__btn">Throw <span class="zt-key zt-key--sm">Space</span></button>
+    </div>
   </div>
 
-  <!-- Food Bag (kiri bawah): hanya makanan yang di-equip; klik → inventory -->
-  <button id="btn-food-bag" class="zt-panel zt-foodbag absolute z-20">
-    <span class="zt-foodbag__label">FOOD BAG${hk('F', true)}</span>
-    <span class="zt-foodbag__item">
-      <span id="foodbag-swatch" class="zt-foodbag__swatch"></span>
-      <span class="zt-foodbag__text">
-        <span id="foodbag-name" class="zt-title zt-foodbag__name">Carrot</span>
-        <span id="foodbag-sub" class="zt-foodbag__sub">Luck ×1</span>
-      </span>
-    </span>
+  <!-- Food Bag: satu baris [ikon] Nama [Basic/Enhanced] ··· Zona; klik / F → inventory makanan -->
+  <button id="btn-food-bag" class="zt-panel zt-foodbag absolute z-20" title="Food Bag (F)">
+    <span id="foodbag-swatch" class="zt-foodbag__swatch"></span>
+    <span id="foodbag-name" class="zt-title zt-foodbag__name">Carrot</span>
+    <span id="foodbag-tier" class="zt-foodtier zt-foodtier--basic">Basic</span>
+    <span id="foodbag-sub" class="zt-foodbag__zone">Lobby</span>
+    ${hk('F', true)}
   </button>
 
   <!-- HP: joystick virtual (kiri bawah) -->
@@ -815,6 +817,10 @@ function renderPowerSlider(force = false) {
   if (document.activeElement !== slider) slider.value = powerToPos(cur, P);
   document.querySelector('#power-val').textContent = formatNum(cur);
   document.querySelector('#power-of').textContent = `/ ${formatNum(P)}`;
+  // Tombol Power ditandai oranye kalau Power lempar diturunkan (bukan Max)
+  const pBtn = document.querySelector('#btn-power');
+  pBtn.classList.toggle('is-custom', cur < P);
+  pBtn.title = `Throw Power ${formatNum(cur)} / ${formatNum(P)}`;
   // Penanda batas zona (di Power mana lemparan GOOD mulai masuk zona itu)
   const ticks = [];
   const snaps = [];
@@ -844,12 +850,15 @@ function renderPowerSlider(force = false) {
     updateThrowEstimate(true);
   });
   slider.addEventListener('change', () => { saveThrowPower(); renderPowerSlider(true); slider.blur(); }); // blur: Space tetap melempar
-  // HP: bagian Power bisa dilipat (tertutup default) supaya panel lempar tidak menutupi pemain
-  document.querySelector('#power-head').onclick = () => {
-    if (!isTouchUI) return;
-    sfx.playPop();
-    document.querySelector('#power-box').classList.toggle('is-open');
-  };
+  // Tombol Power (kiri tombol Throw) membuka/menutup slider sebagai popover di atas panel lempar
+  const box = document.querySelector('#power-box');
+  const btn = document.querySelector('#btn-power');
+  const setOpen = (open) => { box.classList.toggle('is-open', open); btn.classList.toggle('is-on', open); btn.setAttribute('aria-expanded', String(open)); };
+  btn.onclick = () => { sfx.playPop(); setOpen(!box.classList.contains('is-open')); btn.blur(); }; // blur: Space tetap melempar
+  // Tap/klik di luar panel lempar menutup popover
+  document.addEventListener('pointerdown', (e) => {
+    if (box.classList.contains('is-open') && !e.target.closest('#throw-control-floating')) setOpen(false);
+  });
 }
 
 // Perkiraan jarak & zona untuk GOOD dan MAX (tanpa angin, angin bisa ±10%), supaya pemain tahu
@@ -1052,17 +1061,15 @@ function renderFoodBag() {
   sw.style.backgroundImage = fthumb ? `url(${fthumb})` : '';
   sw.classList.toggle('has-thumb', !!fthumb);
   updateThrowEstimate(true);
-  document.querySelector('#foodbag-name').textContent = leg ? `Legendary ×${state.legendaryBaits}` : f.name;
-  document.querySelector('#foodbag-sub').textContent = leg ? 'Guaranteed Legendary' : foodLuckLabel(f);
+  // Satu baris: Nama [Basic/Enhanced] ··· Zona (Legendary Bait: jumlah di tag, kanan "Legendary")
+  document.querySelector('#foodbag-name').textContent = leg ? 'Legendary Bait' : f.name;
+  const tier = document.querySelector('#foodbag-tier');
+  tier.textContent = leg ? `×${state.legendaryBaits}` : (f.tier === 'enhanced' ? 'Enhanced' : 'Basic');
+  tier.className = `zt-foodtier zt-foodtier--${leg || f.tier === 'enhanced' ? 'enhanced' : 'basic'}`;
+  document.querySelector('#foodbag-sub').textContent = leg ? 'Legendary' : (foodZoneOf(f)?.name || '');
   document.querySelector('#btn-food-bag').classList.toggle('is-enhanced', !leg && f.tier === 'enhanced');
   document.querySelector('#btn-food-bag').classList.toggle('is-legend', leg);
   if (!document.querySelector('#modal-food').classList.contains('hidden')) renderFoodBagModal();
-}
-
-// Teks singkat makanan: zona + rentang rarity, mis. "Farm · Common–Rare" (gameData.js → foodRarities)
-function foodLuckLabel(f) {
-  const z = foodZoneOf(f);
-  return z ? `${z.name} · ${foodRarityLabel(f)}` : '';
 }
 
 function equipFood(idx) {
@@ -1179,21 +1186,21 @@ function renderPlotAnimals() {
   }
 }
 
-// Kartu lemparan gagal (memakai kartu tangkapan yang sama)
-function showFailToast(food, landedZone, dist, scraps = 0) {
+// Kartu lemparan gagal (memakai kartu tangkapan yang sama, tanpa gambar supaya teks mulai dari kiri).
+// Uang hiburan (scraps) tetap masuk lewat hasil lemparan, hanya tidak ditampilkan di kartu.
+function showFailToast(food) {
   const toast = document.querySelector('#catch-toast');
   const fz = foodZoneOf(food);
   toast.style.borderColor = 'var(--zt-danger)';
-  document.querySelector('#catch-img').style.visibility = 'hidden';
+  toast.classList.add('is-noimg');
   document.querySelector('#catch-head').textContent = 'Missed!';
   document.querySelector('#catch-name').textContent = 'Nobody ate it';
-  document.querySelector('#catch-tags').innerHTML = `<span class="zt-tag" style="background:var(--zt-danger);color:#fff">Wrong zone</span>`;
-  document.querySelector('#catch-sub').textContent = `${food.name} is for ${fz?.name || '?'} · landed in ${landedZone.name} (${formatNum(dist)} m)`;
+  document.querySelector('#catch-tags').innerHTML = fz ? `<span class="zt-tag" style="background:var(--zt-danger);color:#fff">Wrong zone</span>` : '';
+  const sub = document.querySelector('#catch-sub');
+  sub.textContent = fz ? `${food.name} is for ${fz.name}` : '';
+  sub.classList.toggle('hidden', !fz);
   document.querySelector('#catch-new').classList.add('hidden');
-  const sold = document.querySelector('#catch-sold');
-  sold.textContent = scraps > 0 ? `+$${formatNum(scraps)} for the scraps` : '';
-  sold.style.color = 'var(--zt-good-d)'; // uang hiburan: hijau (teks auto-sold tetap warna aslinya)
-  sold.classList.toggle('hidden', !(scraps > 0));
+  document.querySelector('#catch-sold').classList.add('hidden');
   toast.classList.add('is-show');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => toast.classList.remove('is-show'), 3500);
@@ -1203,15 +1210,15 @@ let toastTimer = null;
 function showCatchToast(animal, { sellPrice = null, isNew = false, where = 'pen' } = {}) {
   const toast = document.querySelector('#catch-toast');
   toast.style.borderColor = `var(--zt-${animal.rarity.toLowerCase()})`;
+  toast.classList.remove('is-noimg');
   document.querySelector('#catch-img').src = getAnimalThumb(animal.id);
-  document.querySelector('#catch-img').style.visibility = '';
+  document.querySelector('#catch-sub').classList.remove('hidden');
   document.querySelector('#catch-head').textContent = 'Caught!';
   document.querySelector('#catch-name').textContent = animal.name;
   document.querySelector('#catch-tags').innerHTML = rarityTag(animal.rarity) + mutTag(animal.mutation);
   document.querySelector('#catch-sub').textContent = `+$${perMin(incomeOf(animal))}/min`;
   document.querySelector('#catch-new').classList.toggle('hidden', !isNew);
   const sold = document.querySelector('#catch-sold');
-  sold.style.color = '';
   sold.classList.toggle('hidden', !sellPrice && where !== 'inventory');
   if (sellPrice) sold.textContent = `PEN & INVENTORY FULL! AUTO-SOLD +$${formatNum(sellPrice)}`;
   else if (where === 'inventory') sold.textContent = 'PEN FULL · SENT TO INVENTORY';
@@ -1309,11 +1316,11 @@ async function triggerThrow() {
     hud.classList.add('hidden');
     syncCamLockUI();
     if (!res.caught) {
-      // Makanan mendarat di zona yang bukan zonanya: tidak ada yang makan, tapi pemain dapat sedikit uang hiburan
+      // Makanan mendarat di zona yang bukan zonanya: tidak ada yang makan (uang hiburan kecil tetap masuk, tidak ditampilkan)
       const fz = foodZoneOf(thrown);
       sfx.playCoins();
-      showNotice(thrown.isLegendaryBait ? 'NOBODY CAME…' : `NOBODY ATE IT! ${thrown.name.toUpperCase()} IS FOR ${(fz?.name || '').toUpperCase()} · LANDED IN ${targetZone.name.toUpperCase()}`);
-      showFailToast(thrown, targetZone, dist, res.scraps || 0);
+      showNotice(thrown.isLegendaryBait ? 'NOBODY CAME…' : `NOBODY ATE IT! ${thrown.name.toUpperCase()} IS FOR ${(fz?.name || '').toUpperCase()}`);
+      showFailToast(thrown);
       onboarding.onMiss();
       afterAction(res);
       return;

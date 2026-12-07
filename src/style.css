@@ -44,6 +44,11 @@ body { font-family: var(--zt-font-ui, 'Fredoka', sans-serif); font-weight: 600; 
 .zt-throw { bottom: 104px; width: min(520px, 94vw); padding: 14px 14px 18px; display: flex; gap: 14px; align-items: center; }
 .zt-throw__meter { flex: 1; min-width: 0; }
 .zt-throw__btn { flex: none; display: inline-flex; align-items: center; gap: 8px; }
+/* [Power][Throw] sebaris: tombol Power persegi berikon membuka slider (popover di atas panel) */
+.zt-throw__actions { flex: none; display: flex; gap: 8px; align-items: stretch; }
+.zt-throw__power { flex: none; width: 56px; min-height: 56px; height: auto; align-self: stretch; }
+.zt-throw__power.is-custom { --c: #FFE2B8; --cd: #F2B66B; }
+.zt-throw__power.is-on { --c: #FFC21A; --cd: #D99A00; transform: translateY(3px); box-shadow: inset 0 -2px 0 var(--cd), 0 1px 0 var(--zt-ink); }
 .zt-key--sm { font-size: 11px; padding: .2em .45em .35em; border-width: 2px; box-shadow: inset 0 -3px 0 #000; line-height: 1; }
 .zt-meter { cursor: pointer; }
 .zt-meter.is-flash { animation: zt-meter-flash .25s ease-out; }
@@ -59,16 +64,16 @@ body { font-family: var(--zt-font-ui, 'Fredoka', sans-serif); font-weight: 600; 
 .zt-web3__title { font-size: 18px; color: var(--zt-ink); }
 .zt-web3 .zt-row { background: var(--zt-panel); }
 /* ---------- Food Bag (kiri bawah) ---------- */
-.zt-foodbag { left: 12px; bottom: 104px; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 8px 12px 12px;
-  min-width: 170px; cursor: pointer; text-align: left; font: inherit; color: var(--zt-ink); transition: transform .1s; }
+/* satu baris: [ikon] Nama [Basic/Enhanced] ··· Zona [F] */
+.zt-foodbag { left: 12px; bottom: 104px; display: flex; flex-direction: row; align-items: center; gap: 8px; padding: 6px 10px 10px;
+  min-width: 240px; max-width: calc(100vw - 24px); cursor: pointer; text-align: left; font: inherit; color: var(--zt-ink); transition: transform .1s; }
 .zt-foodbag:hover { transform: translateY(-2px); }
 .zt-foodbag:active { transform: translateY(1px); }
-.zt-foodbag__label { display: flex; align-items: center; gap: 6px; font-family: var(--zt-font-title); font-size: 12px; letter-spacing: .05em; color: #5E6B78; }
-.zt-foodbag__item { display: flex; align-items: center; gap: 10px; }
-.zt-foodbag__swatch { width: 34px; height: 34px; flex: none; border: 3px solid var(--zt-ink); border-radius: 6px; box-shadow: inset 0 -5px 0 rgba(27,34,51,.25); }
-.zt-foodbag__text { display: flex; flex-direction: column; line-height: 1.1; }
-.zt-foodbag__name { font-size: 18px; color: var(--zt-ink); }
-.zt-foodbag__sub { font-size: 12px; color: #5E6B78; }
+.zt-foodbag__swatch { width: 32px; height: 32px; flex: none; border: 3px solid var(--zt-ink); border-radius: 6px; box-shadow: inset 0 -5px 0 rgba(27,34,51,.25); }
+.zt-foodbag__name { font-size: 17px; line-height: 1.1; color: var(--zt-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.zt-foodbag .zt-foodtier { flex: none; margin-left: 0; }
+.zt-foodbag__zone { margin-left: auto; padding-left: 12px; flex: none; font-size: 14px; font-weight: 700; color: #5E6B78; white-space: nowrap; }
+.zt-foodbag .zt-hk { margin-left: 2px; flex: none; }
 .zt-foodbag.is-legend { background: #FFE9A8; box-shadow: inset 0 -6px 0 #F2C94C, 0 5px 0 var(--zt-ink); }
 .zt-foodrow__swatch { width: 30px; height: 30px; flex: none; border: 3px solid var(--zt-ink); border-radius: 6px; box-shadow: inset 0 -4px 0 rgba(27,34,51,.25); }
 .zt-foodrow.is-active { outline: 3px solid var(--zt-good); outline-offset: 1px; background: var(--zt-white); }
@@ -108,6 +113,9 @@ body { font-family: var(--zt-font-ui, 'Fredoka', sans-serif); font-weight: 600; 
 .zt-catch { position: absolute; right: 16px; top: 30%; z-index: 40; width: min(330px, 86vw); border-color: var(--zt-ink);
   border-left-width: 10px; transform: translateX(130%); transition: transform .35s cubic-bezier(.2,1.3,.4,1); pointer-events: none; }
 .zt-catch.is-show { transform: translateX(0); }
+/* lemparan gagal: tanpa gambar, kartu menyusut ke isi teksnya */
+.zt-catch.is-noimg { width: auto; min-width: 220px; max-width: min(330px, 86vw); }
+.zt-catch.is-noimg .zt-catch__img { display: none; }
 .zt-catch__img { width: 88px; height: 88px; flex: none; background: var(--zt-panel-d); border: 2px solid var(--zt-ink); border-radius: 8px; image-rendering: auto; }
 .zt-catch__head { font-size: 22px; color: var(--zt-primary); display: flex; align-items: center; gap: 8px;
   text-shadow: 1.5px 1.5px 0 var(--zt-ink), -1.5px 1.5px 0 var(--zt-ink), 1.5px -1.5px 0 var(--zt-ink), -1.5px -1.5px 0 var(--zt-ink); }
@@ -259,7 +267,6 @@ body { font-family: var(--zt-font-ui, 'Fredoka', sans-serif); font-weight: 600; 
   .zt-throw { bottom: 12px; left: auto !important; right: 8px; translate: none !important; transform: none; width: calc(100vw - 24px - 128px); padding: 10px 10px 14px; gap: 8px; }
   .zt-throw__btn { padding-left: .7em; padding-right: .7em; }
   .zt-foodbag { left: 8px; bottom: 12px; min-width: 0; width: 128px; padding: 6px 8px 10px; }
-  .zt-foodbag__label { font-size: 10px; }
   .zt-foodbag__name { font-size: 15px; }
   .zt-foodbag__swatch { width: 26px; height: 26px; }
   #context-action-bar { bottom: calc(var(--zt-throw-h, 220px) + 26px); }
@@ -359,11 +366,12 @@ body { font-family: var(--zt-font-ui, 'Fredoka', sans-serif); font-weight: 600; 
 
 /* ---------- HP: mode lempar (Throw → meter → Food Bag | Exit) ---------- */
 .zt-root.is-touch.area-throw .zt-throw { left: 12px !important; right: 12px; width: auto; translate: none !important; transform: none;
-  bottom: 88px; flex-direction: column-reverse; align-items: stretch; gap: 14px; padding: 12px 12px 16px; }
-.zt-root.is-touch.area-throw .zt-throw__btn { min-height: 58px; font-size: 24px; justify-content: center; }
-.zt-root.is-touch.area-throw .zt-foodbag { left: 12px; bottom: 12px; width: calc((100vw - 34px) * .62); height: 64px; min-width: 0;
-  flex-direction: row; align-items: center; padding: 6px 10px 10px; }
-.zt-root.is-touch.area-throw .zt-foodbag__label { display: none; }
+  bottom: 88px; flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 12px; padding: 12px 12px 16px; }
+.zt-root.is-touch.area-throw .zt-throw__actions { order: -1; }
+.zt-root.is-touch.area-throw .zt-throw__btn { flex: 1; min-height: 56px; font-size: 24px; justify-content: center; }
+.zt-root.is-touch.area-throw .zt-throw__power { width: 60px; }
+.zt-root.is-touch.area-throw .zt-foodbag { left: 12px; bottom: 12px; width: calc((100vw - 34px) * .62); height: 52px; min-width: 0;
+  padding: 4px 10px 8px; }
 .zt-root.is-touch.area-throw .zt-foodbag__name { font-size: 16px; }
 .zt-root.is-touch.area-throw .zt-areabar { left: auto; right: 12px; translate: none; width: calc((100vw - 34px) * .38); bottom: 12px; height: 64px;
   padding: 0; background: none; border: 0; box-shadow: none; }
@@ -517,13 +525,16 @@ html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
 .zt-root.is-touch.is-cine-throw #cine-info { display: none; }
 .zt-root.is-touch.is-cine-throw #cine-exit { min-height: 48px; font-size: 16px; padding: .4em 1.4em .6em; }
 .zt-root.is-touch.is-cine-throw .zt-foodbag { width: calc(100vw - 24px) !important; bottom: calc(64px + 10px + var(--sab, 0px)) !important; }
-.zt-root.is-touch.is-cine-throw .zt-throw { bottom: calc(64px + 84px + var(--sab, 0px)) !important; }
+.zt-root.is-touch.is-cine-throw .zt-throw { bottom: calc(64px + 72px + var(--sab, 0px)) !important; }
 .zt-root.is-cine-throw .zt-onboard:not(.hidden) { display: block !important; bottom: calc(max(12vh, 64px) + var(--zt-throw-h, 90px) + 30px); }
 .zt-root.is-touch.is-cine-throw .zt-onboard:not(.hidden) { bottom: calc(64px + 84px + var(--zt-throw-h, 140px) + 16px + var(--sab, 0px)); }
 
 /* ---------- Slider Power lempar ---------- */
-.zt-throw { flex-wrap: wrap; }
-.zt-power { flex-basis: 100%; display: flex; flex-direction: column; gap: 4px; }
+.zt-throw { flex-wrap: nowrap; }
+/* popover di atas panel lempar, dibuka lewat tombol Power (#btn-power) */
+.zt-power { position: absolute; left: 0; right: 0; bottom: calc(100% + 12px); z-index: 2; display: none; flex-direction: column; gap: 6px;
+  padding: 10px 12px 14px; }
+.zt-power.is-open { display: flex; }
 .zt-power__head { display: flex; align-items: baseline; gap: 6px; }
 .zt-power__head .zt-title { font-size: 13px; color: var(--zt-ink); margin-right: auto; }
 .zt-power__head b { font-family: var(--zt-font-title); font-weight: 400; font-size: 18px; color: #E06A14; }
@@ -547,14 +558,7 @@ html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
 .zt-root.is-touch .zt-power__snaps::-webkit-scrollbar { display: none; }
 .zt-root.is-touch .zt-power__snap { flex: none; }
 .zt-root.is-touch.is-cine-throw .zt-throw__btn { min-height: 50px; font-size: 22px; }
-/* HP: Throw Power terlipat (tap judulnya untuk membuka) */
-.zt-power__caret { display: none; }
-.zt-root.is-touch .zt-power__caret { display: inline; font-size: 14px; color: var(--zt-ink); transition: transform .15s; }
-.zt-root.is-touch .zt-power.is-open .zt-power__caret { transform: rotate(180deg); }
-.zt-root.is-touch .zt-power__head { cursor: pointer; }
-.zt-root.is-touch .zt-power:not(.is-open) .zt-power__track, .zt-root.is-touch .zt-power:not(.is-open) .zt-power__snaps { display: none; }
-.zt-power, .zt-power__snaps { min-width: 0; max-width: 100%; }
-.zt-root.is-touch .zt-power { order: 3; }
+.zt-power__snaps { min-width: 0; max-width: 100%; }
 
 /* Mode lempar: panel lempar & Food Bag disembunyikan selama makanan terbang / hewan makan */
 .zt-root.is-throw-busy .zt-throw, .zt-root.is-throw-busy .zt-foodbag { display: none !important; }
