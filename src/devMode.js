@@ -56,7 +56,7 @@ function healStringUids(state) {
  * Pasang panel cheat Dev Mode (tombol toggle di badge atas + shortcut F9).
  * @param {object} ctx
  */
-export function createDevMode({ state, world, sfx, refreshAll, syncWorld, teleportStation, triggerPayout, showNotice, switchMode }) {
+export function createDevMode({ state, world, sfx, isTouch = false, refreshAll, syncWorld, teleportStation, triggerPayout, showNotice, switchMode }) {
   healStringUids(state);
   const root = document.createElement('div');
   root.id = 'dev-panel';
@@ -65,7 +65,7 @@ export function createDevMode({ state, world, sfx, refreshAll, syncWorld, telepo
     <div class="zt-dev__head">
       <div>
         <div class="zt-dev__title">DEV CHEAT PANEL</div>
-        <div class="zt-dev__sub">Shortcut: F9 · Local isolated save</div>
+        <div class="zt-dev__sub">${isTouch ? 'Tap ⚙ CHEATS or Menu · Local isolated save' : 'Shortcut: F9 · Local isolated save'}</div>
       </div>
       <div class="zt-dev__head-acts">
         <button type="button" class="zt-dev__mini" data-dev="goto-demo" title="Switch to Demo Mode">Demo</button>

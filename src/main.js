@@ -484,6 +484,7 @@ app.innerHTML = `
         <button class="zt-btn zt-btn--plain zt-mmenu__pc" data-mm="changelog">Changelog${hk('C')}</button>
         <button class="zt-btn zt-btn--plain zt-mmenu__wide zt-mmenu__touch" data-mm="changelog">Changelog</button>
         <button class="zt-btn zt-btn--plain zt-mmenu__wide" data-mm="wallet" id="mmenu-wallet">Connect Wallet</button>
+        ${IS_DEV_MODE ? `<button class="zt-btn zt-btn--accent zt-mmenu__wide" data-mm="dev-cheats">⚙ Open Dev Cheat Panel</button>` : ''}
       </div>
     </div>
   </div>
@@ -729,7 +730,12 @@ const isPhoneOrTablet = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAg
   || /^(Android|iOS)$/i.test(navigator.userAgentData?.platform || '')
   || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1); // iPadOS menyamar sebagai Mac
 const isTouchUI = new URLSearchParams(location.search).has('mobile') || isPhoneOrTablet;
-if (isTouchUI) document.querySelector('.zt-root').classList.add('is-touch');
+if (isTouchUI) {
+  document.querySelector('.zt-root').classList.add('is-touch');
+  document.body.classList.add('is-touch');
+  const devBtn = document.querySelector('#btn-dev-cheats');
+  if (devBtn) devBtn.textContent = '⚙ CHEATS';
+}
 
 // Hanya di dev server (npm run dev): akses dari console untuk cek visual, mis. __zt.world.avatar.position.z = 300
 if (import.meta.env.DEV) window.__zt = { world, state, cloud, get room() { return room; } };
@@ -1953,6 +1959,7 @@ document.querySelectorAll('[data-mm]').forEach(b => {
     if (id === 'sfx') { sfx.setSfx(!sfx.sfxEnabled); if (sfx.sfxEnabled) sfx.playPop(); document.querySelector('#sound-icon').innerHTML = sfx.enabled ? SPEAKER_ON : SPEAKER_OFF; renderMobileMenu(); return; }
     if (id === 'camlock') { closeModal('menu'); sfx.playPop(); setCamLock(!camLock); return; }
     if (id === 'wallet') { closeModal('menu'); document.querySelector('#btn-connect-wallet').click(); return; }
+    if (id === 'dev-cheats') { closeModal('menu'); document.querySelector('#btn-dev-cheats')?.click(); return; }
     document.querySelector(`#btn-open-${id}`).click(); // membuka modal tujuan (menu tertutup otomatis)
   };
 });
@@ -4593,6 +4600,7 @@ if (IS_DEV_MODE) {
     state,
     world,
     sfx,
+    isTouch: isTouchUI,
     refreshAll: refreshModeUI,
     syncWorld: syncModeWorld,
     teleportStation,
@@ -4637,6 +4645,7 @@ if (IS_DEMO_MODE) {
   createDemoMode({
     state,
     sfx,
+    isTouch: isTouchUI,
     refreshAll: refreshModeUI,
     syncWorld: syncModeWorld,
     isInBattle: () => Boolean(world.inBattle),

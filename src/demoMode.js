@@ -91,6 +91,7 @@ function healStringUids(state) {
 export function createDemoMode({
   state,
   sfx,
+  isTouch = false,
   refreshAll,
   syncWorld,
   isInBattle = () => false,
@@ -191,8 +192,8 @@ export function createDemoMode({
         ${STEPS.map((s, i) => `<button type="button" class="zt-demo__pill" data-step="${i}">${i + 1}. ${s.id.toUpperCase()}</button>`).join('')}
       </div>
       <div class="zt-demo__sys">
-        <button type="button" class="zt-demo__mini" data-act="restart" title="Restart Demo">↺</button>
-        <button type="button" class="zt-demo__mini" data-act="collapse" title="Minimize">_</button>
+        <button type="button" class="zt-demo__mini" data-act="restart" title="Restart Demo" aria-label="Restart Demo">↺</button>
+        <button type="button" class="zt-demo__mini" id="demo-collapse" data-act="collapse" title="Hide / Show" aria-label="Hide or show card">▴</button>
         <button type="button" class="zt-demo__mini" data-act="exit" title="Exit to Live Mode">Exit</button>
       </div>
     </div>
@@ -213,7 +214,13 @@ export function createDemoMode({
   const titleEl = bar.querySelector('#demo-title');
   const bodyEl = bar.querySelector('#demo-body');
   const ctaEl = bar.querySelector('#demo-cta');
+  const collapseEl = bar.querySelector('#demo-collapse');
   const pills = [...bar.querySelectorAll('.zt-demo__pill')];
+
+  function setMinimized(min) {
+    bar.classList.toggle('is-min', min);
+    if (collapseEl) collapseEl.textContent = min ? '▾' : '▴';
+  }
 
   function renderStep() {
     const s = STEPS[current];
@@ -237,10 +244,16 @@ export function createDemoMode({
 
     if (s.id === 'throw') {
       teleportStation('throw');
-      if (triggerAction) enterThrow();
+      if (triggerAction) {
+        enterThrow();
+        if (isTouch) setMinimized(true); // beri ruang penuh untuk meter lempar di HP/tablet
+      }
     } else if (s.id === 'train') {
       teleportStation('gym', { keepTraining: true });
-      if (triggerAction) startTraining();
+      if (triggerAction) {
+        startTraining();
+        if (isTouch) setMinimized(true);
+      }
     } else if (s.id === 'collect') {
       teleportStation('pen');
       if (triggerAction) openPenModal();
@@ -264,10 +277,10 @@ export function createDemoMode({
     if (!actBtn) return;
     sfx?.playPop?.();
     const act = actBtn.dataset.act;
-    if (act === 'prev') runAct(current - 1, true);
-    else if (act === 'next') runAct(current + 1, true);
+    if (act === 'prev') { setMinimized(false); runAct(current - 1, true); }
+    else if (act === 'next') { setMinimized(false); runAct(current + 1, true); }
     else if (act === 'run') runAct(current, true);
-    else if (act === 'collapse') bar.classList.toggle('is-min');
+    else if (act === 'collapse') setMinimized(!bar.classList.contains('is-min'));
     else if (act === 'restart') {
       if (isInBattle()) {
         showNotice('DEMO · Finish or exit battle first');
