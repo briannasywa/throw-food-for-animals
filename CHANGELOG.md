@@ -19,7 +19,7 @@ Use only the sections you need: `Added`, `Changed`, `Fixed`, `Removed`. Bump the
 ## 0.27.2 — 2026-12-07
 ### Changed
 - The missed-throw card is tidier: no empty picture space, and it only says what went wrong (for example "Meat is for Jungle"). The small coins for the scraps still arrive, the card just no longer lists them.
-- The throw panel is more compact. A square Throw Power button now sits next to a shorter Throw button and opens the power slider above the panel. The meter and the GOOD / MAX estimate stay as they were.
+- On phones the throw panel is more compact: a square Throw Power button now sits next to a shorter Throw button and opens the power slider above the panel. The meter and the GOOD / MAX estimate stay as they were. On PC the panel is unchanged.
 - The Food Bag is a single slim line: the food's picture, name and Basic / Enhanced tag on the left, its zone on the right.
 
 ## 0.27.1 — 2026-12-06

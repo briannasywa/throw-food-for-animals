@@ -158,10 +158,10 @@ app.innerHTML = `
     </div>
   </div>
 
-  <!-- Panel lempar: [Power][Throw] sebaris + meter. Slider Power muncul sebagai popover di atas panel. -->
+  <!-- Panel lempar. PC: slider Power di atas, meter + Throw di bawah. HP: [Power][Throw] sebaris + meter, slider sebagai popover. -->
   <div id="throw-control-floating" class="zt-panel zt-throw absolute left-1/2 -translate-x-1/2 z-20 hidden">
     <!-- Power lempar (koleksi): slider log 1..Power, penanda zona & tombol snap -->
-    <div id="power-box" class="zt-panel zt-power">
+    <div id="power-box" class="zt-power">
       <div id="power-head" class="zt-power__head"><span class="zt-title">Throw Power</span><b id="power-val">10</b><span id="power-of" class="zt-power__of">/ 10</span></div>
       <div class="zt-power__track">
         <div id="power-ticks" class="zt-power__ticks"></div>

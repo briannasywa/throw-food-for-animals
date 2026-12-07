@@ -530,11 +530,16 @@ html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
 .zt-root.is-touch.is-cine-throw .zt-onboard:not(.hidden) { bottom: calc(64px + 84px + var(--zt-throw-h, 140px) + 16px + var(--sab, 0px)); }
 
 /* ---------- Slider Power lempar ---------- */
-.zt-throw { flex-wrap: nowrap; }
-/* popover di atas panel lempar, dibuka lewat tombol Power (#btn-power) */
-.zt-power { position: absolute; left: 0; right: 0; bottom: calc(100% + 12px); z-index: 2; display: none; flex-direction: column; gap: 6px;
-  padding: 10px 12px 14px; }
-.zt-power.is-open { display: flex; }
+/* PC: slider Power selalu tampil sebaris penuh di atas meter + tombol Throw */
+.zt-throw { flex-wrap: wrap; }
+.zt-power { flex-basis: 100%; display: flex; flex-direction: column; gap: 4px; }
+.zt-root:not(.is-touch) .zt-throw__power { display: none; }
+/* HP: slider jadi popover di atas panel lempar, dibuka lewat tombol Power (#btn-power) sebaris dengan Throw */
+.zt-root.is-touch .zt-throw { flex-wrap: nowrap; }
+.zt-root.is-touch .zt-power { position: absolute; left: 0; right: 0; bottom: calc(100% + 12px); z-index: 2; display: none; gap: 6px;
+  padding: 10px 12px 14px; background: var(--zt-panel); border: var(--zt-border) solid var(--zt-ink); border-radius: var(--zt-radius-lg);
+  box-shadow: inset 0 -6px 0 var(--zt-panel-d), 0 5px 0 var(--zt-ink); }
+.zt-root.is-touch .zt-power.is-open { display: flex; }
 .zt-power__head { display: flex; align-items: baseline; gap: 6px; }
 .zt-power__head .zt-title { font-size: 13px; color: var(--zt-ink); margin-right: auto; }
 .zt-power__head b { font-family: var(--zt-font-title); font-weight: 400; font-size: 18px; color: #E06A14; }
