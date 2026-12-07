@@ -12,7 +12,7 @@ export const SAVE_KEY = 'ZooToss_SaveData_v1_hard';
 /** Station positions from src/robloxSeamlessWorld.js (worldStations). */
 export const PAD = { x: 0, z: -2.5 }; // Throwing Zone (LAYOUT.throwZone.spotZ)
 export const SHOP = { x: 32, z: -28 }; // LAYOUT.shop
-export const ARENA = { x: 0, z: -110 }; // battle arena station (src/battleStage.js → ARENA)
+export const ARENA = { x: 0, z: -134 }; // battle arena station (src/battleStage.js → ARENA)
 
 /**
  * Watch a browser context: page errors and console errors are collected in `errors`, Google Fonts and the Vite HMR
