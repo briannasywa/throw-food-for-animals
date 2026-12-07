@@ -16,6 +16,17 @@ Format (newest on top):
 
 Use only the sections you need: `Added`, `Changed`, `Fixed`, `Removed`. Bump the version in `package.json` to match the top entry.
 
+## 0.28.0 — 2026-12-07
+### Added
+- The Battle Arena is now a voxel stadium: tiered stands with a colosseum front, an orange roof over the back stand, a big scoreboard, floodlights and two gate towers (blue for your team, red for your opponent).
+- A crowd fills the stands during battles. Each side's fans jump and cheer when their animal lands a hit, knocks out a foe or enters the arena.
+- A winners' podium and camera paths are ready for the upcoming battle intro and victory celebration.
+### Changed
+- The stadium is built the first time you walk toward the arena, so the game starts as fast as before. On phones it has fewer rows, a smaller crowd and no stand shadows.
+- You can no longer walk through the arena's stands; walk in through the open front.
+### Removed
+- The old VS sign behind the arena. The stadium scoreboard replaces it.
+
 ## 0.27.1 — 2026-12-06
 ### Fixed
 - Friend battles: after your own move or chat message, the game went back to asking the server every second until your friend did something. It now stays on the quiet rhythm (the news still arrives instantly either way).
