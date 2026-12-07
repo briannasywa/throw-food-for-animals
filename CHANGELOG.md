@@ -17,6 +17,10 @@ Format (newest on top):
 Use only the sections you need: `Added`, `Changed`, `Fixed`, `Removed`. Bump the version in `package.json` to match the top entry.
 
 ## 0.28.0 — 2026-12-07
+### Added
+- The Battle Arena is now a voxel stadium: tiered stands with a colosseum front, an orange roof over the back stand, a big scoreboard, floodlights and two gate towers (blue for your team, red for your opponent).
+- A crowd fills the stands during battles. Each side's fans jump and cheer when their animal lands a hit, knocks out a foe or enters the arena.
+- A winners' podium and camera paths are ready for the upcoming battle intro and victory celebration.
 ### Changed
 - Battles have a new move wheel in the bottom-right corner, around your active animal. Each move tile shows plain numbers (ATK, HIT, uses). Hover a tile, or hold it on a phone, to see them. Keys 1–4 still work.
 - Switching animals now happens on the same wheel: the tiles turn into your bench animals, with a Back tile.
@@ -24,6 +28,10 @@ Use only the sections you need: `Added`, `Changed`, `Fixed`, `Removed`. Bump the
 - Battle messages are shorter ("Critical!", "Super effective!", "KO!") and Auto, Skip, Chat and Forfeit are now icon buttons.
 - In friend battles, the turn timer is a ring around your animal on the wheel.
 - The Battle Arena menu is grouped: your Line Up on top, then Quickmatch and Room Match side by side. Battles left today show as trophies. Stats, Champions, How to play and picking from your Pen open in their own small windows.
+- The stadium is built the first time you walk toward the arena, so the game starts as fast as before. On phones it has fewer rows, a smaller crowd and no stand shadows.
+- You can no longer walk through the arena's stands; walk in through the open front.
+### Removed
+- The old VS sign behind the arena. The stadium scoreboard replaces it.
 
 ## 0.27.1 — 2026-12-06
 ### Fixed

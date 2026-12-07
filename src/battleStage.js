@@ -7,9 +7,10 @@
 import * as THREE from 'three';
 import { ChunkBatcher } from './chunkBatcher.js';
 import { buildVoxelAnimal, animateAnimal, ANIMAL_SPECS, specHeight, specFootprint } from './voxelAnimals.js';
+import { ARENA, BattleArena } from './battleArena.js';
 
-/** Pusat & ukuran arena di dunia (courtyard x −55..55, z −140..−5; kandang di depannya sampai z −85). */
-export const ARENA = { x: 0, z: -112, w: 32, d: 28 };
+// Pusat & ukuran arena sejak 0.28.0 didefinisikan di battleArena.js (stadion di sekeliling lantai ini)
+export { ARENA };
 const PAD_Z = 6.4;                       // jarak pad tiap sisi dari garis tengah
 const PAD = 8.4;                         // sisi pad tiap petarung
 const SIDE_Z = [PAD_Z, -PAD_Z];          // z lokal: pemain di depan (dekat kamera), lawan di belakang
@@ -25,12 +26,14 @@ const C = {
 const DUR = { attack: 0.45, hit: 0.36, miss: 0.36, faint: 0.7, in: 0.38, out: 0.24, guard: 0.7, heal: 0.7, cheer: 1.6 };
 
 export class BattleStage {
-  constructor(scene) {
+  /** opts = { low, addCamBlocker } diteruskan ke stadion (src/battleArena.js) */
+  constructor(scene, opts = {}) {
     this.scene = scene;
     this.group = new THREE.Group();
     this.group.name = 'battle-arena';
     this.group.position.set(ARENA.x, 0, ARENA.z);
     this.buildArena();
+    this.arena = new BattleArena(this.group, opts); // tribun, penonton, podium; dibangun lazily
     scene.add(this.group);
 
     this.fighters = [null, null]; // { mesh, inst, scale, height, anim: { kind, t }, queue }
@@ -57,7 +60,7 @@ export class BattleStage {
     });
   }
 
-  /** Lantai arena: dua sisi berwarna, garis tengah, pad tiap petarung, tiang bendera, papan belakang. */
+  /** Lantai arena: dua sisi berwarna, garis tengah, pad tiap petarung, tiang bendera (papan VS diganti papan skor stadion). */
   buildArena() {
     const b = new ChunkBatcher(1000);
     const box = (c, w, h, d, x, y, z) => b.box('solid', c, w, h, d, x, y, z);
@@ -82,16 +85,6 @@ export class BattleStage {
         box(c, 0.18, 2.0, 3.0, x, 5.5, z - sz * 1.75);
       }
     }
-    // papan di belakang sisi lawan: dua kotak warna tim mengapit tanda silang (VS)
-    const bz = -d / 2 - 0.5;
-    box(C.wood, 0.7, 8.4, 0.7, -7.4, 4.2, bz);
-    box(C.wood, 0.7, 8.4, 0.7, 7.4, 4.2, bz);
-    box(C.ink, 16.4, 4.4, 0.5, 0, 7.0, bz);
-    box(C.cream, 15.6, 3.6, 0.4, 0, 7.0, bz + 0.14);
-    box(C.blue, 3.8, 2.2, 0.25, -4.8, 7.0, bz + 0.36);
-    box(C.red, 3.8, 2.2, 0.25, 4.8, 7.0, bz + 0.36);
-    box(C.orange, 0.7, 2.6, 0.25, 0, 7.0, bz + 0.36);
-    box(C.yellow, 2.6, 0.7, 0.25, 0, 7.0, bz + 0.36);
     b.build(this.group, 'arena-static');
     this.group.traverse((o) => { if (o.isMesh) o.receiveShadow = true; });
   }
@@ -140,6 +133,7 @@ export class BattleStage {
   start(mine, theirs) {
     this.stop();
     this.active = true;
+    this.arena.enter();
     [mine, theirs].forEach((a, side) => {
       const f = this._build(a);
       this.fighters[side] = f;
@@ -153,6 +147,7 @@ export class BattleStage {
     this._remove(0);
     this._remove(1);
     this.active = false;
+    this.arena.leave();
     this.shield.visible = this.ring.visible = false;
     this.fx.shield = this.fx.ring = null;
     this.sparks.forEach((s) => { s.visible = false; });
@@ -179,6 +174,9 @@ export class BattleStage {
     if (kind === 'heal') { this.fx.ring = { side, t: 0 }; return DUR.heal * 1000; }
     f.anim = { kind, t: 0 };
     if (kind === 'hit') this._burst(side, opts.color);
+    // penonton: pendukung penyerang bersorak saat kena / lawan tumbang, pendukung sendiri saat masuk & menang
+    if (kind === 'hit' || kind === 'faint') this.arena.cheer(1 - side, kind === 'faint' ? 1.5 : 1);
+    else if (kind === 'in' || kind === 'cheer') this.arena.cheer(side, kind === 'cheer' ? 1.3 : 0.7);
     return (DUR[kind] || 0.4) * 1000;
   }
 

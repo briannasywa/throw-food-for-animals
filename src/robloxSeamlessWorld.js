@@ -208,7 +208,7 @@ export class RobloxSeamlessWorld {
     this.buildInWorldStations();
     this.buildFoodProjectile();
     // Arena battle (sejak 0.25.0): selalu terlihat di courtyard; petarung hanya ada selama battle (startBattle)
-    this.battleStage = new BattleStage(this.scene);
+    this.battleStage = new BattleStage(this.scene, { low: this.lighting.quality === 'low', addCamBlocker: (...b) => this.addCamBlocker(...b) });
     this.inBattle = false;
     this._battleReturn = null; // posisi pemain sebelum battle
     this._battleCam = null;
@@ -1330,6 +1330,8 @@ export class RobloxSeamlessWorld {
     //   maju  (W) = (-sin yaw, +cos yaw)   → menjauhi kamera
     //   kanan (D) = (-cos yaw, -sin yaw)   → kanan layar (di yaw 0 itu −X, bukan +X)
     // Versi sebelumnya memakai (+cos, +sin) untuk kanan, sehingga A/D terbalik.
+    // Stadion arena (battleArena.js): dibangun bertahap saat pemain mendekat, sorak penonton selama battle
+    this.battleStage.arena.update(dt, secTime, this.avatar.position);
     if (this.inBattle) {
       // Battle: pemain berdiri diam di sisi arena; petarung dianimasikan panggungnya
       if (this.zookeeper) animateAnimal(this.zookeeper.instance, secTime, IDLE);
@@ -1669,6 +1671,7 @@ export class RobloxSeamlessWorld {
     p.z = Math.max(W.zBack, Math.min(LAYOUT.throwZone.z1 - 0.5, p.z));
     const halfX = p.z > W.zFront ? W.throwX : W.x;   // di depan pagar courtyard hanya selebar Zona Throwing
     p.x = Math.max(-halfX, Math.min(halfX, p.x));
+    this.battleStage?.arena.blockWalk(p, W);             // tribun stadion: masuk hanya lewat bukaan depan
   }
 
   detectProximityStation() {
