@@ -9,20 +9,20 @@
  z = 0..30 │  Lobby                     track: x −18..18 (36 m), from z = 0
  z = −5..0    THROWING ZONE (zone 0)    x −12..12, pink
  z = −5    ─────── fence with a 24 m opening ───────
-           │  COURTYARD                 x −55..55, 110 × 159 m (extended to z −164 for stadium spacing)
+           │  COURTYARD                 x −55..55, 110 × 169 m (extended to z −174 for stadium & forest clearance)
            │   Gym  (−32, −28)   Shop (32, −28)
            │   Pen: centred on x = 0, gate z = −45, grows back to z ≈ −85 (max 56 × 40 m)
            │   Battle Arena (0, −136), 32 × 28 m (z −122..−150), spaciously behind the Pen
            │     station, radius 17 m: press V / tap the prompt to open Battle
- z = −164  ─────── back fence ───────
- z = −164..−176 near forest: 2 dense rows of voxel trees (also x ±55..±67, and 1 row in front, z −5..0)
+ z = −174  ─────── back fence ───────
+ z = −174..−186 near forest: 2 dense rows of voxel trees (also x ±55..±67, and 1 row in front, z −5..0)
  12–60 m out     mid forest: simple tall voxel trees
  120/190/260 m   far backdrop: 3 layers of 2D voxel-edged silhouettes (from the courtyard centre)
 ```
 
 ## Where the player can walk
 
-- Courtyard: x −53..53, z −162..−5.
+- Courtyard: x −53..53, z −172..−5.
 - Throwing Zone: x −11..11, z −5..−0.5.
 - The player cannot walk onto the track or into any animal zone. The track and zones are still visible from the camera and the throw camera.
 - The player starts in the courtyard at (0, −14), facing the Throwing Zone.

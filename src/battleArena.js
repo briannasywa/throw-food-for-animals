@@ -17,7 +17,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
-/** Pusat & ukuran lantai arena di dunia (courtyard x −55..55, z −164..−5; kandang di depannya sampai z −85). */
+/** Pusat & ukuran lantai arena di dunia (courtyard x −55..55, z −174..−5; kandang di depannya sampai z −85). */
 export const ARENA = { x: 0, z: -136, w: 32, d: 28 };
 
 const P = {

@@ -17,9 +17,9 @@ import { skinSpec } from './skins.js';
 // lintasan & zona hewan (z ≥ 0) hanya untuk makanan dan kamera.
 export const LAYOUT = {
   throwZone: { x0: -12, x1: 12, z0: -5, z1: 0, spotZ: -2.5 },   // Zona Throwing (zona 0), lebar = lintasan
-  // Sejak 0.26.0 courtyard diperpanjang ke belakang untuk arena battle; diberi jarak lebih lega dari Pen (z0 −164).
-  courtyard: { x0: -55, x1: 55, z0: -164, z1: -5 },            // lantai courtyard 110 × 159
-  walk: { x: 53, zBack: -162, zFront: -5, throwX: 11 },         // batas jalan pemain
+  // Sejak 0.26.0 courtyard diperpanjang ke belakang untuk arena battle; diperluas ke z0 −174 agar bebas dari pohon hutan.
+  courtyard: { x0: -55, x1: 55, z0: -174, z1: -5 },            // lantai courtyard 110 × 169
+  walk: { x: 53, zBack: -172, zFront: -5, throwX: 11 },         // batas jalan pemain
   treeRing: 12,                                                // ruang cincin pohon di luar pagar (m)
   nearThrow: 103,                                              // ≤ 103 m (Lobby & Farm, 0.16.0) = lemparan dekat: kamera tetap di belakang pemain
   // environment-spec v1 §2.2 + revisi AD: lintasan 36 m mulai dari Lobby (persegi panjang, 0–30 m).
