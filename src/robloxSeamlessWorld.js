@@ -208,8 +208,16 @@ export class RobloxSeamlessWorld {
     this.buildInWorldStations();
     this.buildFoodProjectile();
     // Arena battle (sejak 0.25.0): selalu terlihat di courtyard; petarung hanya ada selama battle (startBattle)
-    this.battleStage = new BattleStage(this.scene);
+    this.battleStage = new BattleStage(this.scene, { low: this.lighting.quality === 'low', addCamBlocker: (...b) => this.addCamBlocker(...b) });
     this.inBattle = false;
+    // Sinematik battle (0.28.0, A3): bidikan dari main.js, slow-mo, getar kamera, akting zookeeper
+    this._battleShot = null;      // { pos, look } menggantikan bidikan standar; null = bidikan standar
+    this._battleShotSpeed = 4;
+    this._battleLook = new THREE.Vector3();
+    this._battleBase = new THREE.Vector3();
+    this.battleTimeScale = 1;     // 0.3 = slow-mo, 0 = hit-stop sesaat
+    this._battleShake = 0;
+    this._keeperAct = null;       // { kind, t }
     this._battleReturn = null; // posisi pemain sebelum battle
     this._battleCam = null;
     this.setupInputs();
@@ -1260,9 +1268,69 @@ export class RobloxSeamlessWorld {
     if (!this.inBattle) return;
     this.inBattle = false;
     this.battleStage.stop();
+    this.setBattleShot(null);
+    this.battleTimeScale = 1;
+    this._battleShake = 0;
+    this.keeperAct(null);
     const r = this._battleReturn;
     if (r) this.teleport(r.x, r.z, r.rotY);
     this._battleReturn = null;
+  }
+
+  /**
+   * Bidikan sinematik battle: shot = { pos, look } (dunia) atau null untuk kembali ke bidikan standar.
+   * cut = langsung pindah tanpa meluncur; speed = kecepatan meluncur (lebih besar = lebih cepat).
+   */
+  setBattleShot(shot, { cut = false, speed = 4 } = {}) {
+    this._battleShot = shot;
+    this._battleShotSpeed = speed;
+    if (cut) this._battleCamCut = true;
+  }
+
+  /** Getar kamera battle (meter); meluruh sendiri. */
+  battleShake(amount) { this._battleShake = Math.max(this._battleShake, amount); }
+
+  /**
+   * Akting zookeeper pemain selama battle: 'point' (menunjuk lawan), 'fist' (kepal tangan ke atas), 'wave' (lambai),
+   * 'cheer' (lompat + kedua tangan ke atas, berulang), 'slump' (menunduk, berulang), 'facepalm' (pegang kepala), null = diam.
+   */
+  keeperAct(kind) {
+    const p = this.parts;
+    if (p.armR) { p.armR.rotation.set(0, 0, 0); p.armL.rotation.set(0, 0, 0); }
+    if (p.head) p.head.rotation.set(0, 0, 0);
+    if (this.zookeeper) this.zookeeper.group.position.y = this._keeperY ?? this.zookeeper.group.position.y;
+    this._keeperAct = kind ? { kind, t: 0 } : null;
+  }
+
+  _animateKeeperAct(dt) {
+    const a = this._keeperAct;
+    const p = this.parts;
+    if (!a || !p.armR || !this.zookeeper) return;
+    a.t += dt;
+    const g = this.zookeeper.group;
+    if (this._keeperY === undefined) this._keeperY = g.position.y;
+    const ease = Math.min(1, a.t / 0.15);
+    const end = { point: 0.9, fist: 1.0, wave: 1.1, facepalm: 1.5 }[a.kind];
+    if (end && a.t > end) { this.keeperAct(null); return; }
+    if (a.kind === 'point') p.armR.rotation.set(-1.55 * ease, 0, -0.15);
+    else if (a.kind === 'fist') p.armR.rotation.set(-2.9 * ease + Math.sin(a.t * 16) * 0.15, 0, -0.1);
+    else if (a.kind === 'wave') p.armR.rotation.set(-2.6 * ease, 0, -0.35 + Math.sin(a.t * 16) * 0.45);
+    else if (a.kind === 'facepalm') { p.armL.rotation.set(-2.3 * ease, 0, 0.55); p.armR.rotation.set(-2.3 * ease, 0, -0.55); if (p.head) p.head.rotation.x = 0.3 * ease; }
+    else if (a.kind === 'cheer') {
+      p.armR.rotation.set(-2.9 + Math.sin(a.t * 14) * 0.25, 0, -0.35);
+      p.armL.rotation.set(-2.9 - Math.sin(a.t * 14) * 0.25, 0, 0.35);
+      g.position.y = this._keeperY + Math.abs(Math.sin(a.t * 7)) * 0.6;
+    } else if (a.kind === 'slump') {
+      p.armR.rotation.set(0.15, 0, -0.05); p.armL.rotation.set(0.15, 0, 0.05);
+      if (p.head) p.head.rotation.x = 0.45 * ease;
+    }
+  }
+
+  /** Posisi layar (px) titik dunia ini. null kalau di belakang kamera. */
+  battleScreenPoint(v) {
+    const q = this._tmpV.copy(v).project(this.camera);
+    if (q.z > 1) return null;
+    return { x: (q.x * 0.5 + 0.5) * this.width, y: (-q.y * 0.5 + 0.5) * this.height };
   }
 
   /** Posisi layar (px) di atas kepala petarung sisi ini, untuk angka damage. null kalau di belakang kamera. */
@@ -1330,10 +1398,13 @@ export class RobloxSeamlessWorld {
     //   maju  (W) = (-sin yaw, +cos yaw)   → menjauhi kamera
     //   kanan (D) = (-cos yaw, -sin yaw)   → kanan layar (di yaw 0 itu −X, bukan +X)
     // Versi sebelumnya memakai (+cos, +sin) untuk kanan, sehingga A/D terbalik.
+    // Stadion arena (battleArena.js): dibangun bertahap saat pemain mendekat, sorak penonton selama battle
+    this.battleStage.arena.update(dt, secTime, this.avatar.position);
     if (this.inBattle) {
       // Battle: pemain berdiri diam di sisi arena; petarung dianimasikan panggungnya
       if (this.zookeeper) animateAnimal(this.zookeeper.instance, secTime, IDLE);
-      this.battleStage.update(dt, secTime);
+      this._animateKeeperAct(dt);
+      this.battleStage.update(dt * this.battleTimeScale, secTime);
     } else if (!this.isTraining && !this.isThrowing && !this.biomeView) {
       let inputX = (this.keys.d ? 1 : 0) - (this.keys.a ? 1 : 0);
       let inputZ = (this.keys.w ? 1 : 0) - (this.keys.s ? 1 : 0);
@@ -1598,11 +1669,19 @@ export class RobloxSeamlessWorld {
       this.camera.lookAt(bv.focus);
       this.lighting?.update(bv.focus);
     } else if (this.inBattle) {
-      // Battle: bidikan tetap ke arena (dihitung ulang kalau rasio layar berubah)
-      const shot = this._battleCam;
-      if (this._battleCamCut) { this.camera.position.copy(shot.pos); this._battleCamCut = false; }
-      else this.camera.position.lerp(shot.pos, damp(4, dt));
-      this.camera.lookAt(shot.look);
+      // Battle: bidikan standar ke arena (dihitung ulang kalau rasio layar berubah), atau bidikan sinematik dari main.js
+      const shot = this._battleShot || this._battleCam;
+      const k = this._battleShot ? damp(this._battleShotSpeed, dt) : damp(4, dt);
+      if (this._battleCamCut) { this._battleBase.copy(shot.pos); this._battleLook.copy(shot.look); this._battleCamCut = false; }
+      else { this._battleBase.lerp(shot.pos, k); this._battleLook.lerp(shot.look, k); }
+      this.camera.position.copy(this._battleBase);
+      if (this._battleShake > 0.005) {
+        const a = this._battleShake;
+        this.camera.position.x += (Math.random() - 0.5) * a;
+        this.camera.position.y += (Math.random() - 0.5) * a;
+        this._battleShake *= Math.exp(-9 * dt);
+      }
+      this.camera.lookAt(this._battleLook);
     } else if (this.areaCam && !this.isTraining) {
       // HP: bidikan tetap untuk area kandang / toko
       this.camera.position.lerp(this.areaCam.pos, dt * 3);
@@ -1669,6 +1748,7 @@ export class RobloxSeamlessWorld {
     p.z = Math.max(W.zBack, Math.min(LAYOUT.throwZone.z1 - 0.5, p.z));
     const halfX = p.z > W.zFront ? W.throwX : W.x;   // di depan pagar courtyard hanya selebar Zona Throwing
     p.x = Math.max(-halfX, Math.min(halfX, p.x));
+    this.battleStage?.arena.blockWalk(p, W);             // tribun stadion: masuk hanya lewat bukaan depan
   }
 
   detectProximityStation() {

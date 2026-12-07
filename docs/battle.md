@@ -1,4 +1,4 @@
-# Battle Arena & Champion NFTs (0.22.0, turn-based since 0.25.0, friend battles since 0.26.0, instant since 0.27.0)
+# Battle Arena & Champion NFTs (0.22.0, turn-based since 0.25.0, friend battles since 0.26.0, instant since 0.27.0, new battle UI since 0.28.0)
 
 Players fight other players' animals in a **turn-based battle in a 3D arena**:
 - **Team:** the attacker picks up to 3 animals from their Pen. One animal per side is active.
@@ -12,10 +12,19 @@ The Battle panel opens **at the Battle Arena**, the station behind the Pen at th
 
 Starting a fight moves the camera to the arena. A battle left unfinished shows a reminder when the game opens.
 
-The battle screen has three layouts (`src/style.css`):
-- **Wide screens:** the opponent's card top left, your card above the move panel, four moves in one row.
-- **Narrow screens** (640 px wide or less): the same, with the moves in two rows.
-- **Short screens** (480 px high or less, such as a phone held sideways; since 0.26.1): both cards in the top corners, the message and the bottom buttons in one row, four moves in one row. Before 0.26.1 the bottom buttons were below the edge of the screen there.
+The Battle panel (since 0.28.0) is grouped: a bar of icon pills (trophies, battles left today, Champions, How to play), the **Line up** (3 slots and an Edit button that opens *Pick from Pen*), and **Play** with two cards: **Quickmatch** (ranked, battles left shown as trophies, Fight button at the bottom) and **Room Match** (friend battle). Stats, Champions, How to play and Pick from Pen open as small windows on top of the panel; Esc closes only that window.
+
+The battle screen (since 0.28.0; icons in [`src/battleIcons.js`](../src/battleIcons.js)):
+- **HP cards:** the opponent's top left, yours bottom left. The element is an icon and the animal's name takes its mutation colour; small pips show the team (yellow = in the arena, grey = knocked out).
+- **Move wheel:** bottom right, four tiles on an arc around the active animal (the hub). Each tile shows plain numbers (ATK, HIT, uses; no DEF stat exists). Mouse: hover shows them, a click uses the move; keys 1–4 use the tiles. Touch: the first tap on a tile focuses it (numbers shown), a second tap uses it; or hold the hub, slide toward a tile (it focuses) and let go to use it, letting go on the hub cancels. **Switch** turns the tiles into the bench animals plus Back. In friend battles the turn timer is a ring around the hub.
+- **Icon buttons** top right: Auto, Skip, Chat, Forfeit / Leave.
+- **Narrow screens** (640 px wide or less) and **short screens** (480 px high or less, such as a phone held sideways) use a smaller wheel and smaller cards, so every control stays on screen (checked by `tests/e2e/battle.spec.mjs`).
+
+Cinematics (since 0.28.0, [`src/battleCine.js`](../src/battleCine.js); only presentation, the rules and the server protocol are unchanged):
+- **Intro** (about 4.8 s, new battles only, not on resume): the camera follows the stadium path from [`src/battleArena.js`](../src/battleArena.js) (`sampleIntroCam`), the VS panels show both players (a bot shows a silhouette and "Wild team", a friend battle shows "Friend match"), the teams pop up at the `lineup` spots with element icon and mutation-coloured names, then BATTLE! and the lead animals jump onto their pads. The moves stay locked until the intro ends. A friend's turn that arrives during the intro is played right after it.
+- **Each turn** (`playBattleEvents` in `main.js`): the zookeeper gives the command (`world.keeperAct`), the camera cuts between named shots (`battleStage.shot`: keeper, act, hero, target, low), the attack has a style (`strike`, `element` with a bolt, `smash`, `dash`), a hit gets a 60 ms hit-stop and a shake, and a critical hit or the final blow 0.45 s of slow motion (`world.battleTimeScale`). Auto keeps only the hit close-ups; Skip to end plays no camera work.
+- **Ending**: VICTORY! / DEFEAT stamp, the zookeeper cheers (the camera swings in front of them) or hangs their head, the winning team's cards (zookeeper + animals with HP left or KO), then the result card. The podium from Paket A is not used (the art director chose cards).
+- **Skip** (button, Space, Enter, Esc) jumps to the last frame of the intro or ending. `prefers-reduced-motion` turns off shaking and slow motion.
 
 There are two kinds of battle:
 - **Ranked** (the rest of this page): against another player's saved team played by the AI, for trophies, cash and Champion wins.
@@ -66,7 +75,7 @@ The tuning knobs are the constants at the top of `battleRules.js`: `ENERGY_PER_D
 | Step | Action | What the server does |
 |---|---|---|
 | Start | `battleStart { uids }` | Picks the opponent, uses one battle, and stores the fight in the save as `battleLive`. If a fight is already in progress, it returns that one instead; resuming is free. |
-| Each turn | `battleTurn { move }` | `move` is `strike`, `element`, `skill`, `{ switch: i }` or `auto`. The server resolves the turn with its own dice and returns the events. `{ move: 'auto', all: true }` plays the rest with the AI (the **Skip to end** button). |
+| Each turn | `battleTurn { move }` | `move` is `strike`, `element`, `skill`, `{ switch: i }` or `auto`. The server resolves the turn with its own dice and returns the events. `{ move: 'auto', all: true }` plays the rest with the AI (the **Skip** button). |
 | Leave | `battleForfeit` | Counts as a loss. |
 | End | — | Credits trophies, cash and animal wins, and clears `battleLive`. |
 
@@ -92,7 +101,7 @@ Two players who are both online fight each other live, turn by turn, with chat a
 
 ### For the player
 1. Player A opens Battle at the arena and presses **Create room**. The game shows a 6-digit PIN.
-2. Player B opens Battle, types the PIN under **Play with a friend**, and presses **Join**.
+2. Player B opens Battle, types the PIN under **Room Match**, and presses **Join**.
 3. Both are moved to the arena. Each turn both pick a move; the turn plays when both have picked.
 4. After the result, **Rematch** starts a new battle when both press it. **Leave** closes the room.
 
@@ -170,7 +179,7 @@ The server's signature is checked byte for byte against the Solidity test vector
    - battles work against wild teams only;
    - the Trophies board says it is not set up.
 
-   Then run [`supabase/migrations/20261208090000_battle_rooms.sql`](../supabase/migrations/20261208090000_battle_rooms.sql) (0.26.0). Until then, "Play with a friend" answers that friend battles are not available; everything else works.
+   Then run [`supabase/migrations/20261208090000_battle_rooms.sql`](../supabase/migrations/20261208090000_battle_rooms.sql) (0.26.0). Until then, Room Match answers that friend battles are not available; everything else works.
 2. **Signer key:** create a **new** key that only signs vouchers. It holds no funds and is not the owner or deployer wallet, e.g. `cast wallet new`.
    - Put its private key in Vercel → Settings → Environment Variables as `NFT_SIGNER_KEY` (Sensitive, Production + Preview).
    - Keep its address for step 3.

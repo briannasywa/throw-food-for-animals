@@ -16,6 +16,30 @@ Format (newest on top):
 
 Use only the sections you need: `Added`, `Changed`, `Fixed`, `Removed`. Bump the version in `package.json` to match the top entry.
 
+## 0.28.0 — 2026-12-07
+### Added
+- The Battle Arena is now a voxel stadium: tiered stands with a colosseum front, an orange roof over the back stand, a big scoreboard, floodlights and two gate towers (blue for your team, red for your opponent).
+- A crowd fills the stands during battles. Each side's fans jump and cheer when their animal lands a hit, knocks out a foe or enters the arena.
+- Every new battle opens with an intro: the camera sweeps into the stadium, you and your opponent face off (VS), then both teams line up with their names and elements. Tap Skip (or press Space, Enter or Esc) to jump straight to the first turn.
+- Battles are more cinematic: your zookeeper points or raises a fist to give each command, the camera moves in for the attack and cuts to the target on a hit, element moves fire a bolt in their colour, Smash jumps and spins, and knock-outs spin and fall. Critical hits and the final blow play in slow motion.
+- A new ending: VICTORY! or DEFEAT, your zookeeper celebrates (or hangs their head), then the winning team's cards slide in before the result. Skip works here too. Auto battles keep it short, and slow motion and shaking are off if your device asks for reduced motion.
+### Changed
+- Battles have a new move wheel in the bottom-right corner, around your active animal. Each move tile shows plain numbers (ATK, HIT, uses). On a computer, hover a tile to see them and click to use it; keys 1–4 still work.
+- On phones, tap a move once to see its numbers and tap it again to use it. Or hold the round button with your animal, slide toward a move and let go to use it (let go on the button to cancel).
+- Switching animals now happens on the same wheel: the tiles turn into your bench animals, with a Back tile.
+- HP cards are cleaner. The element is now an icon, and the animal's name takes its mutation colour (Gold, Diamond, Emerald, Rainbow). The red trail on the HP bar shows how much was just lost.
+- Battle messages are shorter ("Critical!", "Super effective!", "KO!") and Auto, Skip, Chat and Forfeit are now icon buttons.
+- In friend battles, the turn timer is a ring around your animal on the wheel.
+- The Battle Arena menu is grouped: your Line Up on top, then Quickmatch and Room Match side by side. Battles left today show as trophies. Stats, Champions, How to play and picking from your Pen open in their own small windows.
+- The stadium is built the first time you walk toward the arena, so the game starts as fast as before. On phones it has fewer rows, a smaller crowd and no stand shadows.
+- You can no longer walk through the arena's stands; walk in through the open front.
+- The red and blue mats are gone from the arena floor; the animals now stand on the sand.
+- The missed-throw card is tidier: no empty picture space, and it only says what went wrong (for example "Meat is for Jungle"). The small coins for the scraps still arrive, the card just no longer lists them.
+- On phones the throw panel is more compact: a square Throw Power button now sits next to a shorter Throw button and opens the power slider above the panel. The meter and the GOOD / MAX estimate stay as they were. On PC the panel is unchanged.
+- On phones the Food Bag is a single slim line: the food's picture, name and Basic / Enhanced tag on the left, its zone on the right. On PC it is unchanged.
+### Removed
+- The old VS sign behind the arena. The stadium scoreboard replaces it.
+
 ## 0.27.1 — 2026-12-06
 ### Fixed
 - Friend battles: after your own move or chat message, the game went back to asking the server every second until your friend did something. It now stays on the quiet rhythm (the news still arrives instantly either way).
