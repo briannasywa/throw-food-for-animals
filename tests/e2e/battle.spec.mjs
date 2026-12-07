@@ -33,6 +33,11 @@ test('battle: start in the 3D arena, play turns, finish and get the result', asy
   await page.locator('#bt-fight').click();
   await expect(page.locator('#battle-hud')).toBeVisible();
   await expect(page.locator('#modal-battle')).toBeHidden();
+  // intro (VS + line up, since 0.28.0): the moves stay locked until it ends; Skip jumps straight to the first turn
+  await expect(page.locator('.zt-cin.is-intro')).toBeVisible();
+  await expect(page.locator('[data-bmove="strike"]')).toBeDisabled();
+  await page.locator('.zt-cin__skip').click();
+  await expect(page.locator('.zt-cin')).toBeHidden();
   expect(await page.evaluate(() => window.__zt.world.inBattle)).toBe(true);
   // the live battle is in the server state and uses one battle
   const live = await page.evaluate(() => window.__zt.state.battleLive);

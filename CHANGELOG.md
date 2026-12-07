@@ -20,7 +20,9 @@ Use only the sections you need: `Added`, `Changed`, `Fixed`, `Removed`. Bump the
 ### Added
 - The Battle Arena is now a voxel stadium: tiered stands with a colosseum front, an orange roof over the back stand, a big scoreboard, floodlights and two gate towers (blue for your team, red for your opponent).
 - A crowd fills the stands during battles. Each side's fans jump and cheer when their animal lands a hit, knocks out a foe or enters the arena.
-- A winners' podium and camera paths are ready for the upcoming battle intro and victory celebration.
+- Every new battle opens with an intro: the camera sweeps into the stadium, you and your opponent face off (VS), then both teams line up with their names and elements. Tap Skip (or press Space, Enter or Esc) to jump straight to the first turn.
+- Battles are more cinematic: your zookeeper points or raises a fist to give each command, the camera moves in for the attack and cuts to the target on a hit, element moves fire a bolt in their colour, Smash jumps and spins, and knock-outs spin and fall. Critical hits and the final blow play in slow motion.
+- A new ending: VICTORY! or DEFEAT, your zookeeper celebrates (or hangs their head), then the winning team's cards slide in before the result. Skip works here too. Auto battles keep it short, and slow motion and shaking are off if your device asks for reduced motion.
 ### Changed
 - Battles have a new move wheel in the bottom-right corner, around your active animal. Each move tile shows plain numbers (ATK, HIT, uses). Hover a tile, or hold it on a phone, to see them. Keys 1–4 still work.
 - Switching animals now happens on the same wheel: the tiles turn into your bench animals, with a Back tile.

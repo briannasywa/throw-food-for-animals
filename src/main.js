@@ -9,6 +9,8 @@ import { createGameClient, HEARTBEAT_MS } from './gameClient.js';
 import { PAYOUT_SECONDS, NICK_RE, battleEnergy, autoTeam } from './gameActions.js';
 import { ELEMENTS, SKILLS, TEAM_SIZE, ENERGY_PER_DAY, CHAMPION_WINS, fighterOf, fighterScore, movesOf, elementMultiplier } from './battleRules.js';
 import { glyph, elementIcon, mutName, SKILL_ICON } from './battleIcons.js';
+import { createBattleCine } from './battleCine.js';
+import { impactMs } from './battleStage.js';
 import { STICKERS, CHAT_MAX, CHAT_KEEP, CHAT_GAP_MS, TURN_SECONDS, isPin, cleanPin, formatPin, stickerById, cleanChat } from './roomRules.js';
 import { RARITY_ORDER, LEGENDARY_BAIT, meterMultiplier, zoneOfDistance, zoneOfAnimal } from './gameRules.js';
 import { FOOD_TIERS, ZONES, MUTATION_DATA, SKINS, foodZoneOf, foodsOfZone, foodRarityLabel } from './gameData.js';
@@ -3217,6 +3219,9 @@ document.querySelector('#bt-fight').onclick = () => startBattle();
 const bhEl = (id) => document.querySelector(`#bh-${id}`);
 const unitOf = (side) => bt.live.sides[side].team[bt.live.sides[side].active];
 const waitMs = (ms) => new Promise((res) => setTimeout(res, ms));
+// Sinematik battle (0.28.0, A3): intro VS + line up, outro juara dengan kartu tim. Lihat src/battleCine.js.
+const cine = createBattleCine({ world, hud: document.querySelector('#battle-hud'), thumb: getAnimalThumb, sfx, confetti });
+const reduceMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 /** @param {object} live  battle dari server. @param {{ room?: boolean }} [opts]  room = battle teman (lawan pemain langsung) */
 function enterBattle(live, { room: inRoom = false } = {}) {
@@ -3239,7 +3244,24 @@ function enterBattle(live, { room: inRoom = false } = {}) {
   document.querySelector('#battle-hud').classList.remove('hidden', 'is-over');
   bhEl('result').classList.add('hidden');
   closeSwitch();
-  setBattleMsg(live.turn > 0 ? 'Battle continues!' : `VS ${live.opp.name}`);
+  cine.reset();
+  // Battle baru: intro sinematik (VS + line up), bisa di-Skip. Resume (reload) langsung lanjut.
+  bt.intro = live.turn === 0;
+  setBattleMsg(bt.intro ? '' : 'Battle continues!');
+  if (bt.intro) {
+    const team = (s) => bt.live.sides[s].team;
+    cine.intro({
+      teams: [team(0), team(1)],
+      me: { name: 'You', skin: state.equippedSkin, trophies: state.battle.trophies, friend: inRoom },
+      foe: { name: live.opp.name, trophies: live.opp.trophies, bot: Boolean(live.opp.bot), friend: inRoom },
+      onDone: () => {
+        if (!bt?.intro) return;
+        bt.intro = false;
+        if (bt.room) roomPrompt();
+        renderBattleHud();
+      },
+    });
+  }
   renderBattleHud();
   syncModalState();
 }
@@ -3251,6 +3273,7 @@ function closeBattle() {
 }
 
 function exitBattle() {
+  cine.reset();
   world.stopBattle();
   clearInterval(roomClock);
   toggleRoomChat(false);
@@ -3360,7 +3383,7 @@ function renderBattleHud() {
   const me = unitOf(0);
   const mf = fighterOf(me);
   const foe = fighterOf(unitOf(1));
-  const locked = bt.busy || bt.over || bt.auto || (inRoom && Boolean(room?.moved)); // battle teman: sudah memilih = menunggu lawan
+  const locked = bt.busy || bt.over || bt.auto || bt.intro || (inRoom && Boolean(room?.moved)); // battle teman: sudah memilih = menunggu lawan
   const side0 = bt.live.sides[0];
   const bench = side0.team.map((m, i) => ({ m, i })).filter(({ i }) => i !== side0.active);
   if (locked || !bench.some(({ m }) => m.hp > 0)) bt.switching = false;
@@ -3430,17 +3453,45 @@ function battleFloat(side, text, cls = '') {
 /** Putar kejadian satu giliran di arena 3D sambil memajukan salinan state (bt.live). fast = tanpa animasi (Skip). */
 async function playBattleEvents(events, fast = false) {
   const stage = world.battleStage;
+  if (!fast) await cine.idle(); // giliran teman yang datang saat intro diputar setelah intro selesai
+  if (!bt) return;
   const pause = (ms) => (fast ? Promise.resolve() : waitMs(ms));
+  // Kamera sinematik (A3): sudut per jurus, close-up saat kena, slow-mo saat kritikal & pukulan terakhir.
+  // Auto: diringkas jadi bidikan lebar + close-up saat kena. Skip (fast): tanpa kamera.
+  const cam = !fast && !bt.auto;
+  const shot = (name, side, o) => { if (!fast) world.setBattleShot(name ? stage.shot(name, side, world.camera.aspect) : null, o); };
+  const rm = reduceMotion();
+  const hitStop = () => {
+    if (fast || rm) return;
+    world.battleTimeScale = 0;
+    setTimeout(() => { if (world.battleTimeScale === 0) world.battleTimeScale = 1; }, 60);
+  };
+  const slowmo = async (ms) => {
+    if (fast || rm) return;
+    world.battleTimeScale = 0.3;
+    await waitMs(ms);
+    world.battleTimeScale = 1;
+  };
+  const endsBattle = events.some((x) => x.t === 'end');
   for (let i = 0; i < events.length; i++) {
     const e = events[i];
     const next = events[i + 1];
     if (!bt) return;
     if (e.t === 'switch' || e.t === 'send') {
       const side = bt.live.sides[e.s];
-      if (e.t === 'switch' && !fast) { setBattleMsg(`${e.s === 0 ? '' : 'Foe '}${fighterOf(unitOf(e.s)).name} · back!`); await pause(stage.anim(e.s, 'out') + 80); }
+      if (e.t === 'switch' && !fast) {
+        if (cam && e.s === 0) { world.keeperAct('wave'); shot('keeper', 0, { cut: true }); }
+        setBattleMsg(`${e.s === 0 ? '' : 'Foe '}${fighterOf(unitOf(e.s)).name} · back!`);
+        await pause(stage.anim(e.s, 'out') + 80);
+      }
       side.active = e.to;
       const f = fighterOf(unitOf(e.s));
-      if (!fast) { stage.swap(e.s, unitOf(e.s)); sfx.playPop(); setBattleMsg(e.s === 0 ? `Go, ${f.name}!` : `Foe sends ${f.name}`); }
+      if (!fast) {
+        if (cam) shot('act', e.s, { speed: 5 });
+        stage.swap(e.s, unitOf(e.s));
+        sfx.playPop();
+        setBattleMsg(e.s === 0 ? `Go, ${f.name}!` : `Foe sends ${f.name}`);
+      }
       renderBattleHud();
       await pause(650);
     } else if (e.t === 'move') {
@@ -3449,26 +3500,46 @@ async function playBattleEvents(events, fast = false) {
       if (e.key === 'element') u.el = Math.max(0, u.el - 1);
       else if (e.key === 'skill') u.sk = Math.max(0, u.sk - 1);
       setBattleMsg(`${e.s === 0 ? '' : 'Foe '}${f.name} · ${e.name}!`);
-      if (next && (next.t === 'hit' || next.t === 'miss')) { if (!fast) { stage.anim(e.s, 'attack'); sfx.playThrow(e.key === 'strike' ? 8 : 16); } await pause(230); }
-      else await pause(350);
+      const attacks = next && (next.t === 'hit' || next.t === 'miss');
+      // zookeeper memberi perintah: menunjuk (Strike & elemen), kepal tangan (skill)
+      if (!fast && e.s === 0) world.keeperAct(e.key === 'skill' ? 'fist' : 'point');
+      if (cam && e.s === 0) { shot('keeper', 0, { cut: true }); await pause(380); }
+      if (attacks) {
+        const style = e.key === 'element' ? 'element' : e.key === 'skill' ? ({ striker: 'smash', swift: 'dash' }[f.role] || 'strike') : 'strike';
+        if (!fast) {
+          if (cam) shot(style === 'element' ? 'hero' : 'act', e.s, { cut: true });
+          stage.anim(e.s, 'attack', { style, color: ELEMENTS[f.element]?.color });
+          sfx.playThrow(e.key === 'strike' ? 8 : 16);
+        }
+        await pause(impactMs(style));
+      } else {
+        if (cam) shot('act', e.s, { cut: true });
+        await pause(350);
+      }
     } else if (e.t === 'guard') {
       if (!fast) stage.anim(e.s, 'guard');
       await pause(600);
     } else if (e.t === 'miss') {
-      if (!fast) stage.anim(1 - e.s, 'miss');
+      if (!fast) { shot('target', 1 - e.s, { cut: true }); stage.anim(1 - e.s, 'miss'); }
       setBattleMsg('Missed!');
       await pause(650);
     } else if (e.t === 'hit') {
       const attacker = fighterOf(unitOf(e.s));
       unitOf(e.ts).hp = e.hp;
+      // pukulan terakhir battle: hit ini menumbangkan lawan dan tidak ada hit lain sesudahnya
+      const final = endsBattle && next?.t === 'faint' && !events.slice(i + 1).some((x) => x.t === 'hit');
       if (!fast) {
+        shot('target', e.ts, { cut: true });
+        hitStop();
         stage.anim(e.ts, 'hit', { color: ELEMENTS[attacker.element]?.color });
         battleFloat(e.ts, `-${formatNum(e.dmg)}`, e.crit ? 'is-crit' : '');
         sfx.playPop();
+        if (!rm) world.battleShake(e.crit || final ? 0.7 : 0.25);
       }
       const notes = [e.crit ? 'Critical!' : '', e.eff > 1 ? 'Super effective!' : e.eff < 1 ? 'Resisted' : '', e.guard ? 'Guarded' : ''].filter(Boolean);
       if (notes.length) setBattleMsg(notes.join(' · '));
       renderBattleHud();
+      if (e.crit || final) await slowmo(450);
       await pause(700);
     } else if (e.t === 'heal') {
       unitOf(e.s).hp = e.hp;
@@ -3478,14 +3549,20 @@ async function playBattleEvents(events, fast = false) {
     } else if (e.t === 'faint') {
       const f = fighterOf(unitOf(e.s));
       setBattleMsg(`${e.s === 0 ? '' : 'Foe '}${f.name} · KO!`);
-      if (!fast) { stage.anim(e.s, 'faint'); sfx.playCoins(); }
+      if (!fast) {
+        shot('low', e.s, { speed: 3 });
+        stage.anim(e.s, 'faint');
+        sfx.playCoins();
+        if (e.s === 0) world.keeperAct('facepalm');
+      }
       renderBattleHud();
-      await pause(850);
+      await pause(1000);
     } else if (e.t === 'end') {
       if (!fast) stage.anim(e.winner, 'cheer');
       await pause(500);
     }
   }
+  if (!fast && !endsBattle) world.setBattleShot(null, { speed: 3 }); // kembali ke bidikan lebar untuk giliran berikutnya
   if (fast) {
     // Skip: langsung ke keadaan akhir; hewan yang tumbang tidak ditampilkan
     stage.start(unitOf(0), unitOf(1));
@@ -3535,18 +3612,35 @@ function showBattleFinal(final) {
   renderBattleHud();
   const champs = (final.champions || []).map((uid) => [...state.inventory, ...state.storage].find((a) => a.uid === uid)?.name).filter(Boolean);
   document.querySelector('#battle-hud').classList.add('is-over'); // tombol jurus disembunyikan, tinggal hasil
-  bhEl('result').className = `zt-panel zt-bresult ${final.win ? 'is-win' : 'is-lose'}`;
+  bhEl('result').className = `zt-panel zt-bresult ${final.win ? 'is-win' : 'is-lose'} hidden`; // muncul di akhir outro
   bhEl('result-title').textContent = final.win ? 'Victory!' : final.forfeit ? 'Forfeited' : 'Defeat';
   bhEl('result-body').innerHTML = `
     <div class="zt-bresult__reward">${final.trophyDelta > 0 ? '+' : ''}${final.trophyDelta} 🏆 · now ${formatNum(final.trophies)}${final.cash ? ` · +$${formatNum(final.cash)}` : ''}</div>
     ${champs.map((n) => `<div class="zt-bresult__champ">${esc(n.toUpperCase())} IS NOW A CHAMPION!</div>`).join('')}
     <div class="zt-row__desc">${final.energy} battle${final.energy === 1 ? '' : 's'} left today</div>`;
   setBattleMsg(final.win ? 'You won!' : final.forfeit ? 'You left the battle' : 'You lost');
-  if (final.win) {
-    sfx.playLevelUp();
-    confetti({ particleCount: champs.length ? 140 : 80, spread: 75, origin: { y: 0.5 } });
-  }
-  if (champs.length) showNotice(`${champs[0].toUpperCase()} IS NOW A CHAMPION · MINT IT AS AN NFT IN BATTLE`);
+  if (final.win) sfx.playLevelUp();
+  playOutro(final.win, final.win ? 'Victory!' : final.forfeit ? 'Forfeit' : 'Defeat',
+    final.win ? `${final.trophyDelta > 0 ? '+' : ''}${final.trophyDelta} 🏆` : 'Winner',
+    () => { if (champs.length) showNotice(`${champs[0].toUpperCase()} IS NOW A CHAMPION · MINT IT AS AN NFT IN BATTLE`); });
+}
+
+/** Outro juara (A3): stempel, selebrasi, kartu tim pemenang, lalu kartu hasil (#bh-result). */
+function playOutro(win, title, label, after) {
+  const side = win ? 0 : 1;
+  const opp = bt.live.opp;
+  cine.outro({
+    win, title,
+    team: bt.live.sides[side].team,
+    keeper: win ? { name: 'You', skin: state.equippedSkin, label }
+      : { name: opp.name, skin: 'classic', label, foe: true, wild: Boolean(opp.bot) },
+    onResult: () => {
+      if (!bt) return;
+      bt.resultShown = true;
+      bhEl('result').classList.remove('hidden');
+      after?.();
+    },
+  });
 }
 
 async function forfeitBattle() {
@@ -3810,6 +3904,8 @@ function restartRoomBattle(view) {
   bt.live = structuredClone(view.live);
   bt.over = false;
   bt.busy = false;
+  bt.resultShown = false;
+  cine.reset();
   document.querySelector('#battle-hud').classList.remove('is-over');
   bhEl('result').classList.add('hidden');
   closeSwitch();
@@ -3915,7 +4011,7 @@ function showRoomFinal(v) {
     left: win ? `${foe} left the battle.` : 'You were away for too long.',
   }[v.result.reason] || '';
   document.querySelector('#battle-hud').classList.add('is-over');
-  bhEl('result').className = `zt-panel zt-bresult ${win ? 'is-win' : 'is-lose'}`;
+  bhEl('result').className = `zt-panel zt-bresult ${win ? 'is-win' : 'is-lose'}${bt.resultShown ? '' : ' hidden'}`;
   bhEl('result-title').textContent = win ? 'Victory!' : 'Defeat';
   bhEl('result-body').innerHTML = `<div class="zt-bresult__reward">${esc(why)}</div>
     <div class="zt-row__desc">Friendly match · no trophies, cash or daily battles used</div>`;
@@ -3927,10 +4023,8 @@ function showRoomFinal(v) {
   if (!first) return;
   setBattleMsg(win ? 'You won!' : 'You lost');
   renderBattleHud();
-  if (win) {
-    sfx.playLevelUp();
-    confetti({ particleCount: 80, spread: 75, origin: { y: 0.5 } });
-  }
+  if (win) sfx.playLevelUp();
+  playOutro(win, win ? 'Victory!' : 'Defeat', win ? 'Friend match' : 'Winner');
 }
 
 bhEl('rematch').onclick = async () => {

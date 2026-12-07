@@ -20,6 +20,12 @@ The battle screen (since 0.28.0; icons in [`src/battleIcons.js`](../src/battleIc
 - **Icon buttons** top right: Auto, Skip, Chat, Forfeit / Leave.
 - **Narrow screens** (640 px wide or less) and **short screens** (480 px high or less, such as a phone held sideways) use a smaller wheel and smaller cards, so every control stays on screen (checked by `tests/e2e/battle.spec.mjs`).
 
+Cinematics (since 0.28.0, [`src/battleCine.js`](../src/battleCine.js); only presentation, the rules and the server protocol are unchanged):
+- **Intro** (about 4.8 s, new battles only, not on resume): the camera follows the stadium path from [`src/battleArena.js`](../src/battleArena.js) (`sampleIntroCam`), the VS panels show both players (a bot shows a silhouette and "Wild team", a friend battle shows "Friend match"), the teams pop up at the `lineup` spots with element icon and mutation-coloured names, then BATTLE! and the lead animals jump onto their pads. The moves stay locked until the intro ends. A friend's turn that arrives during the intro is played right after it.
+- **Each turn** (`playBattleEvents` in `main.js`): the zookeeper gives the command (`world.keeperAct`), the camera cuts between named shots (`battleStage.shot`: keeper, act, hero, target, low), the attack has a style (`strike`, `element` with a bolt, `smash`, `dash`), a hit gets a 60 ms hit-stop and a shake, and a critical hit or the final blow 0.45 s of slow motion (`world.battleTimeScale`). Auto keeps only the hit close-ups; Skip to end plays no camera work.
+- **Ending**: VICTORY! / DEFEAT stamp, the zookeeper cheers (the camera swings in front of them) or hangs their head, the winning team's cards (zookeeper + animals with HP left or KO), then the result card. The podium from Paket A is not used (the art director chose cards).
+- **Skip** (button, Space, Enter, Esc) jumps to the last frame of the intro or ending. `prefers-reduced-motion` turns off shaking and slow motion.
+
 There are two kinds of battle:
 - **Ranked** (the rest of this page): against another player's saved team played by the AI, for trophies, cash and Champion wins.
 - **Friend battle:** against a friend who is online, through a room with a PIN. See [Friend battles](#friend-battles-rooms-with-a-pin).
