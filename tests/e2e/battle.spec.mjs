@@ -28,7 +28,7 @@ test('battle: start in the 3D arena, play turns, finish and get the result', asy
   await expect(page.locator('[data-mm="battle"]')).toHaveCount(0);
   await openBattleAtArena(page);
   await expect(page.locator('#bt-energy')).toHaveText('10/10');
-  await expect(page.locator('#bt-team .zt-fighter')).toHaveCount(1); // automatic team: the one animal in the Pen
+  await expect(page.locator('#bt-team .zt-slot:not(.is-empty)')).toHaveCount(1); // automatic team: the one animal in the Pen
 
   await page.locator('#bt-fight').click();
   await expect(page.locator('#battle-hud')).toBeVisible();
@@ -86,7 +86,7 @@ test('battle: a reload resumes the same fight (the server keeps it)', async ({ p
   for (const size of [{ width: 750, height: 342 }, { width: 568, height: 320 }, { width: 320, height: 568 }]) {
     await page.setViewportSize(size);
     await moveReady(page);
-    for (const sel of ['#bh-auto', '#bh-forfeit', '#bh-msg', '.zt-bcard--foe', '.zt-bcard--me']) {
+    for (const sel of ['#bh-auto', '#bh-forfeit', '#bh-hub-img', '.zt-bcard--foe', '.zt-bcard--me']) {
       await expect(page.locator(sel), `${sel} at ${size.width}×${size.height}`).toBeInViewport({ ratio: 1 });
     }
     const moves = page.locator('#bh-moves .zt-bmove');

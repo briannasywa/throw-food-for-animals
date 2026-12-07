@@ -622,119 +622,289 @@ html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
 .zt-skin__price { font-size: 11px; opacity: .85; }
 .zt-root.is-touch .zt-skins { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
-/* ---------- Battle Arena (0.22.0) ---------- */
-.zt-battle { display: flex; flex-direction: column; gap: 12px; }
-.zt-battle__stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-.zt-battle__stat { background: var(--zt-white); border: 2px solid var(--zt-ink); border-radius: var(--zt-radius); padding: 6px 10px;
-  display: flex; flex-direction: column; align-items: center; text-align: center; }
-.zt-battle__stat span { font-size: 11px; font-weight: 600; color: #5E6B78; text-transform: uppercase; letter-spacing: .03em; }
-.zt-battle__stat b { font-family: var(--zt-font-title); font-size: 22px; line-height: 1.1; color: var(--zt-ink); }
-.zt-battle__stat small { font-size: 10px; color: #5E6B78; }
-.zt-battle__setup { display: flex; flex-direction: column; gap: 8px; }
-.zt-battle__team { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-.zt-battle__slot { position: relative; padding: 0; border: 0; background: none; cursor: pointer; text-align: inherit; }
-.zt-battle__slot.is-empty { cursor: default; min-height: 150px; border: 3px dashed #C9C2B3; border-radius: var(--zt-radius-lg);
-  display: flex; align-items: center; justify-content: center; font-family: var(--zt-font-title); color: #A39C8D; }
-.zt-battle__pos { position: absolute; z-index: 2; top: -8px; left: -6px; width: 22px; height: 22px; border-radius: 50%;
-  background: var(--zt-ink); color: var(--zt-white); font-family: var(--zt-font-title); font-size: 13px;
-  display: flex; align-items: center; justify-content: center; }
-.zt-battle__fight { width: 100%; }
-.zt-battle__fight:disabled { filter: grayscale(.7); opacity: .7; cursor: not-allowed; }
-.zt-battle__hint { font-size: 12px; color: #5E6B78; text-align: center; }
-.zt-battle__pen { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; }
-.zt-battle__pick { padding: 0; border: 0; background: none; cursor: pointer; text-align: inherit; border-radius: var(--zt-radius-lg); }
-.zt-battle__pick.is-on .zt-fighter { outline: 3px solid var(--zt-good); outline-offset: 2px; }
-.zt-battle__pick:hover .zt-fighter, .zt-battle__slot:not(.is-empty):hover .zt-fighter { transform: translateY(-2px); }
+/* ---------- Battle Arena (0.22.0; dikelompokkan 0.28.0) ----------
+   Line Up, Play (Quickmatch & Room Match), bar ikon (Stats, Champions, How to play) yang membuka sub-modal.
+   Desain: art-direction/battle/battle-mockup-v1.html (tab Arena modal) + revisi AD. */
+.zt-ba { width: 100%; display: flex; flex-direction: column; gap: 18px; }
+.zt-ba__bar { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+.zt-pill { display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 12px 0 8px; border: 2px solid var(--zt-ink); border-radius: 20px;
+  background: var(--zt-white); font-family: var(--zt-font-title); font-size: 17px; color: var(--zt-ink); box-shadow: 0 3px 0 var(--zt-ink); cursor: pointer; }
+.zt-pill b { font-weight: 400; }
+.zt-pill:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--zt-ink); }
+.zt-pill__i { width: 26px; height: 26px; flex: none; }
+.zt-pill--sq { width: 40px; padding: 0; justify-content: center; border-radius: 8px; }
+.zt-pill--sq .zt-pill__i { width: 24px; height: 24px; }
+.zt-ba__sec { position: relative; border: 3px solid var(--zt-ink); border-radius: 12px; background: var(--zt-panel-d); padding: 22px 12px 14px;
+  box-shadow: inset 0 -5px 0 rgba(27,34,51,.1); display: flex; flex-direction: column; gap: 12px; }
+.zt-ba__label { position: absolute; top: -15px; left: 12px; font-family: var(--zt-font-title); font-size: 16px; letter-spacing: .04em; color: var(--zt-white);
+  background: var(--zt-ink); padding: 4px 12px 6px; border-radius: 6px; transform: rotate(-2deg); }
+/* Tombol Edit di bawah Line Up (revisi AD) */
+.zt-ba__edit { align-self: center; min-width: 160px; }
+.zt-lineup { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.zt-slot { --r: var(--zt-common); position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 6px 12px; min-width: 0;
+  border-radius: 12px; cursor: pointer; font: inherit; color: var(--zt-ink);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--r) 30%, #fff), #fff 70%); border: 3px solid var(--zt-ink);
+  box-shadow: inset 0 -5px 0 rgba(27,34,51,.12), 0 4px 0 var(--zt-ink); transition: transform .12s; }
+.zt-slot:hover { transform: translateY(-2px); }
+.zt-slot img { width: 86px; height: 86px; object-fit: contain; filter: drop-shadow(0 4px 0 rgba(27,34,51,.2)); }
+.zt-slot__name { display: flex; align-items: center; justify-content: center; gap: 5px; max-width: 100%; min-width: 0; }
+.zt-slot__name .zt-mname { font-size: 15px; line-height: 1.1; text-align: center; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 1px 2px 2px; }
+.zt-slot__name .zt-elb { width: 22px; height: 22px; padding: 2px; }
+.zt-slot__pow { font-family: var(--zt-font-title); font-size: 12px; color: var(--zt-ink); white-space: nowrap; }
+.zt-slot__pow s { text-decoration: none; color: #5E6B78; margin-right: 2px; }
+.zt-slot__pos { position: absolute; top: -12px; left: -8px; font-family: var(--zt-font-title); font-size: 12px; color: var(--zt-white); background: var(--zt-ink);
+  border-radius: 6px; padding: 3px 7px 4px; transform: rotate(-6deg); }
+.zt-slot__pos.is-lead { background: var(--zt-primary); border: 2px solid var(--zt-ink); }
+.zt-slot__crown { position: absolute; top: 8px; right: 8px; width: 22px; height: 22px; }
+.zt-slot.is-empty { background: transparent; border-style: dashed; border-color: #A39C8D; box-shadow: none; justify-content: center; min-height: 150px;
+  color: #8A8270; font-family: var(--zt-font-title); }
+.zt-slot__plus { font-size: 40px; line-height: 1; }
+.zt-slot--rare { --r: var(--zt-rare); } .zt-slot--epic { --r: var(--zt-epic); } .zt-slot--legendary { --r: var(--zt-legendary); } .zt-slot--mythic { --r: var(--zt-mythic); }
 
-.zt-fighter { --r: var(--zt-common); --rd: var(--zt-common-d); position: relative; background: var(--zt-white);
-  border: 3px solid var(--rd); border-bottom-width: 5px; border-radius: var(--zt-radius-lg); padding: 6px 6px 7px;
-  display: flex; flex-direction: column; align-items: center; gap: 3px; text-align: center; transition: transform .12s, filter .3s; }
-.zt-fighter__img { width: 64px; height: 64px; object-fit: contain; image-rendering: pixelated; }
-.zt-fighter__name { font-family: var(--zt-font-title); font-size: 12px; line-height: 1.1; color: var(--zt-ink);
-  max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.zt-fighter__tags { display: flex; gap: 3px; flex-wrap: wrap; justify-content: center; }
-.zt-fighter__tags .zt-mut { font-size: 9px; padding: 0 4px; }
-.zt-el { font-size: 9px; font-weight: 700; color: var(--zt-white); border: 1.5px solid var(--zt-ink); border-radius: 4px;
-  padding: 0 4px; text-transform: uppercase; letter-spacing: .03em; }
-.zt-fighter__hp { width: 100%; height: 8px; background: #E8E2D4; border: 2px solid var(--zt-ink); border-radius: 4px; overflow: hidden; }
-.zt-fighter__hp i { display: block; height: 100%; background: var(--zt-good); transition: width .3s ease-out; }
-.zt-fighter__stats { font-size: 10px; font-weight: 600; color: #3A4256; white-space: nowrap; }
-.zt-fighter__wins { font-size: 10px; color: #5E6B78; }
-.zt-fighter__wins b { color: var(--zt-legendary-d); font-family: var(--zt-font-title); font-weight: 400; }
+.zt-play { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.zt-play__card { border: 3px solid var(--zt-ink); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 8px; align-items: stretch;
+  box-shadow: 0 4px 0 var(--zt-ink); position: relative; min-width: 0; }
+.zt-play__card--quick { background: linear-gradient(160deg, #FFE1C9, #FFF4DC 60%); }
+.zt-play__card--room { background: linear-gradient(160deg, #FFD3E3, #FFF4DC 60%); }
+.zt-play__title { font-family: var(--zt-font-title); font-size: 22px; letter-spacing: .03em; display: flex; align-items: center; gap: 8px; color: var(--zt-ink); }
+.zt-play__i { width: 28px; height: 28px; flex: none; }
+.zt-play__sub { font-size: 12.5px; color: #5E6B78; font-weight: 600; margin-top: -4px; }
+/* Battle hari ini: piala penuh = masih ada, piala kosong = sudah dipakai (revisi AD) */
+.zt-play__energy { display: flex; flex-wrap: wrap; gap: 2px; }
+.zt-play__energy i { width: 24px; height: 24px; flex: none; }
+.zt-play__energy i.is-used { opacity: .75; }
+/* Tombol Fight menempel di bawah kartu (revisi AD) */
+.zt-play__go { margin-top: auto; width: 100%; }
+.zt-play__go:disabled { filter: grayscale(.7); opacity: .7; cursor: not-allowed; }
+
+/* Sub-modal di atas menu Battle */
+.zt-bsub { position: fixed; inset: 0; z-index: 60; background: rgba(27,34,51,.55); display: grid; place-items: center; padding: 16px; animation: zt-fade .15s ease-out; }
+.zt-bsub__box { width: min(460px, 92vw); max-height: 82vh; animation: zt-pop .18s ease-out; }
+.zt-bsub__body { gap: 12px; }
+.zt-bsub__panel { display: flex; flex-direction: column; gap: 10px; }
+.zt-bsub__done { align-self: center; min-width: 140px; }
+.zt-statgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.zt-stat2 { background: var(--zt-white); border: 2px solid var(--zt-ink); border-radius: 8px; padding: 8px; text-align: center; }
+.zt-stat2 span { display: block; font-size: 11px; font-weight: 600; color: #5E6B78; text-transform: uppercase; }
+.zt-stat2 b { font-family: var(--zt-font-title); font-weight: 400; font-size: 24px; color: var(--zt-ink); }
+.zt-cycle { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px; font-family: var(--zt-font-title); }
+.zt-cycle .zt-elb { width: 38px; height: 38px; padding: 5px; }
+.zt-cycle__arr { font-size: 18px; color: #5E6B78; }
+.zt-cycle__gap { width: 10px; }
+.zt-mvlist { display: grid; grid-template-columns: 34px 1fr; gap: 6px 10px; align-items: center; font-size: 13px; color: var(--zt-ink); }
+.zt-mvlist__t { width: 34px; height: 34px; border-radius: 8px; border: 2px solid var(--zt-ink); padding: 5px; background: var(--c); }
+.zt-mvlist b { font-family: var(--zt-font-title); font-weight: 400; font-size: 15px; }
+.zt-pengrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 10px 8px; padding-top: 6px; }
+.zt-pen { --r: var(--zt-common); position: relative; border: 2px solid var(--zt-ink); border-radius: 10px; padding: 6px 4px 8px; min-width: 0;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--r) 25%, #fff), #fff 70%); font: inherit; color: var(--zt-ink);
+  display: flex; flex-direction: column; align-items: center; gap: 2px; cursor: pointer; box-shadow: 0 3px 0 var(--zt-ink); }
+.zt-pen img { width: 56px; height: 56px; object-fit: contain; }
+.zt-pen .zt-slot__name .zt-mname { font-size: 12px; }
+.zt-pen .zt-slot__name .zt-elb { width: 18px; height: 18px; padding: 1px; border-radius: 5px; }
+.zt-pen .zt-slot__pow { font-size: 10px; }
+.zt-pen.is-on { outline: 4px solid var(--zt-good); outline-offset: 1px; }
+.zt-pen__n { position: absolute; top: -8px; right: -6px; width: 22px; height: 22px; border-radius: 50%; background: var(--zt-good); border: 2px solid var(--zt-ink);
+  color: var(--zt-white); font-family: var(--zt-font-title); font-size: 12px; line-height: 19px; text-align: center; }
 
 .zt-champ { align-items: center; gap: 10px; }
 .zt-champ .zt-bar { margin-top: 4px; }
+.zt-champ .zt-mname { font-size: 15px; }
 .zt-champ__tag { font-size: 10px; padding: 1px 5px; border-radius: 4px; background: var(--zt-legendary); border: 1.5px solid var(--zt-ink); vertical-align: middle; }
-@media (max-width: 480px) {
-  .zt-fighter { padding: 4px 4px 5px; gap: 2px; }
-  .zt-fighter__img { width: 44px; height: 44px; }
-  .zt-fighter__name { font-size: 11px; }
-  .zt-battle__stat { padding: 4px 6px; }
-  .zt-battle__stat span { font-size: 10px; }
-  .zt-battle__stat b { font-size: 18px; }
+@media (max-width: 560px) {
+  .zt-play { grid-template-columns: 1fr; }
+  .zt-lineup { gap: 8px; }
+  .zt-slot img { width: 60px; height: 60px; }
+  .zt-slot__name .zt-mname { font-size: 12px; }
+  .zt-slot__name .zt-elb { width: 18px; height: 18px; padding: 1px; }
+  .zt-slot__pow { font-size: 10px; }
+  .zt-slot.is-empty { min-height: 120px; }
+  .zt-play__energy i { width: 20px; height: 20px; }
+}
+@media (max-height: 480px) {
+  .zt-ba { gap: 16px; }
+  .zt-slot img { width: 52px; height: 52px; }
+  .zt-slot.is-empty { min-height: 100px; }
+  .zt-play__title { font-size: 18px; }
 }
 
-/* ---------- Battle 3D bergiliran: HUD (0.25.0) ---------- */
-.zt-bhud { position: absolute; inset: 0; z-index: 25; display: flex; flex-direction: column; gap: 8px; padding: 12px; pointer-events: none; }
+/* ---------- Battle 3D bergiliran: HUD (0.25.0; tampilan baru 0.28.0) ----------
+   Desain: art-direction/battle/battle-mockup-v1.html. Kartu HP di kiri, wheel jurus di kanan bawah, tombol ikon kanan atas. */
+.zt-ico { display: block; width: 100%; height: 100%; overflow: visible; }
+
+/* badge elemen: balok kecil warna elemen (--c) dengan ikon */
+.zt-elb { --c: #64748B; flex: none; display: grid; place-items: center; width: 26px; height: 26px; padding: 3px; border-radius: 7px;
+  background: var(--c); border: 2px solid var(--zt-ink); box-shadow: inset 0 -3px 0 rgba(27,34,51,.28); transform: rotate(-6deg); }
+
+/* nama hewan berwarna mutasi (Normal = putih), selalu bergaris navy */
+.zt-mname { --m: #fff; font-family: var(--zt-font-title); font-weight: 400; letter-spacing: .03em; text-transform: uppercase; color: var(--m); line-height: 1.05;
+  filter: drop-shadow(.075em 0 0 var(--zt-ink)) drop-shadow(-.075em 0 0 var(--zt-ink)) drop-shadow(0 .075em 0 var(--zt-ink)) drop-shadow(0 -.075em 0 var(--zt-ink)) drop-shadow(0 .1em 0 var(--zt-ink)); }
+.zt-mname--gold { --m: var(--zt-mut-gold); }
+.zt-mname--diamond { --m: var(--zt-mut-diamond); }
+.zt-mname--emerald { --m: var(--zt-mut-emerald); }
+/* Gold & Diamond: kilau lewat sesekali, supaya tidak terbaca sebagai teks kuning / biru biasa */
+.zt-mname--gold, .zt-mname--diamond { color: transparent; background: linear-gradient(110deg, var(--m) 40%, #fff 50%, var(--m) 60%) 0 0 / 300% 100%;
+  -webkit-background-clip: text; background-clip: text; animation: zt-glint 3.2s ease-in-out infinite; }
+@keyframes zt-glint { 0%, 55% { background-position: 100% 0; } 100% { background-position: -50% 0; } }
+.zt-mname--rainbow { color: transparent; background: linear-gradient(90deg, #FF4B4B, #FF8A1F, #FFE14D, #3CCB5A, #2F8CFF, #A24BFF, #FF4B4B) 0 0 / 200% 100%;
+  -webkit-background-clip: text; background-clip: text; animation: zt-rainbow 2.4s linear infinite; }
+
+.zt-bhud { position: absolute; inset: 0; z-index: 25; pointer-events: none; }
 .zt-bhud > * { pointer-events: auto; }
-.zt-bcard { width: min(320px, 64vw); padding: 8px 12px 10px; display: flex; flex-direction: column; gap: 4px; }
-.zt-bcard--foe { align-self: flex-start; }
-.zt-bcard--me { align-self: flex-end; margin-top: auto; }
-.zt-bcard__owner { font-size: 11px; font-weight: 700; color: #5E6B78; text-transform: uppercase; letter-spacing: .03em; }
-.zt-bcard__name { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 18px; line-height: 1.1; }
-.zt-bcard__tags { display: inline-flex; gap: 4px; align-items: center; }
-.zt-bcard__tags .zt-mut { font-size: 9px; padding: 0 4px; }
-.zt-bcard__hp { height: 14px; background: #E8E2D4; border: 2px solid var(--zt-ink); border-radius: 7px; overflow: hidden; }
-.zt-bcard__hp i { display: block; height: 100%; width: 100%; background: var(--zt-good); transition: width .35s ease-out, background-color .2s; }
+
+/* kartu HP: tab miring (pemilik) + kotak krem */
+.zt-bcard { --w: 290px; position: absolute; left: 16px; width: min(var(--w), 62vw); font-family: var(--zt-font-ui); }
+.zt-bcard--foe { top: 26px; }
+.zt-bcard--me { bottom: 22px; }
+.zt-bcard__tab { position: absolute; z-index: 1; top: -13px; left: 12px; max-width: calc(100% - 24px); padding: 3px 9px 4px; border-radius: 5px; transform: skewX(-12deg);
+  background: var(--zt-ink); color: #fff; font-family: var(--zt-font-title); font-size: 11px; letter-spacing: .05em; text-transform: uppercase; white-space: nowrap; overflow: hidden; }
+.zt-bcard__tab > span { display: inline-block; transform: skewX(12deg); }
+.zt-bcard__tab.is-me { top: -14px; background: var(--zt-primary); border: 2px solid var(--zt-ink); }
+.zt-bcard__box { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: 8px; row-gap: 6px; padding: 10px 11px 12px;
+  background: var(--zt-panel); border: 3px solid var(--zt-ink); border-radius: 10px; box-shadow: inset 0 -5px 0 var(--zt-panel-d), 0 4px 0 var(--zt-ink); }
+/* nama mengecil sendiri kalau panjang: --len = jumlah huruf, lebar area nama ≈ lebar kartu − 150px (ikon elemen + pip tim) */
+.zt-bcard__name { --len: 8; min-width: 0; white-space: nowrap; overflow: hidden; padding: 2px 2px 3px;
+  font-size: clamp(11px, calc((min(var(--w), 62vw) - 150px) / var(--len) * 1.6), 20px); line-height: 1; }
+.zt-bteam { display: inline-flex; gap: 3px; }
+.zt-bteam i { width: 10px; height: 14px; border-radius: 3px; background: var(--zt-good); border: 2px solid var(--zt-ink); transform: skewX(-10deg); }
+.zt-bteam i.is-on { background: var(--zt-legendary); }
+.zt-bteam i.is-out { background: #A39C8D; border-color: #6B6558; }
+.zt-bcard__hp { grid-column: 1 / 3; position: relative; height: 16px; overflow: hidden; background: #E8E2D4; border: 2px solid var(--zt-ink); border-radius: 4px; transform: skewX(-12deg); }
+.zt-bcard__hp i, .zt-bcard__hp b { position: absolute; inset: 0 auto 0 0; width: 100%; }
+.zt-bcard__hp i { background: var(--zt-good); box-shadow: inset 0 -4px 0 rgba(27,34,51,.18); transition: width .35s ease-out, background-color .2s; }
+.zt-bcard__hp b { background: var(--zt-white); transition: width .7s ease-in .4s; } /* jejak damage putih yang menyusul */
 .zt-bcard__hp i[data-level="low"] { background: var(--zt-legendary); }
 .zt-bcard__hp i[data-level="crit"] { background: var(--zt-danger); }
-.zt-bcard__row { display: flex; justify-content: space-between; align-items: center; font-size: 12px; font-weight: 600; color: #3A4256; }
-.zt-bteam { display: inline-flex; gap: 4px; }
-.zt-bteam i { width: 11px; height: 11px; border-radius: 50%; background: var(--zt-good); border: 2px solid var(--zt-ink); }
-.zt-bteam i.is-on { background: var(--zt-white); }
-.zt-bteam i.is-out { background: #A39C8D; border-color: #6B6558; }
+.zt-bcard__hpnum { font-family: var(--zt-font-title); font-size: 18px; line-height: 1; color: var(--zt-ink); text-align: right; white-space: nowrap; }
+.zt-bcard__hpnum small { font-size: 11px; color: #5E6B78; }
 
-.zt-bpanel { align-self: center; width: min(780px, 100%); padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
-.zt-bpanel__msg { min-height: 22px; font-family: var(--zt-font-title); font-size: 17px; color: var(--zt-ink); text-align: center; }
-.zt-bpanel__moves { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
-.zt-bmove { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 6px 12px; min-height: 64px; text-align: center; }
-.zt-bmove__name { font-family: var(--zt-font-title); font-size: 16px; line-height: 1.1; }
-.zt-bmove__sub { font-family: var(--zt-font-ui); font-size: 10.5px; font-weight: 600; line-height: 1.2; opacity: .9; text-transform: none; letter-spacing: 0; }
-.zt-bmove .zt-hk { position: absolute; top: 3px; left: 4px; }
-.zt-root.is-touch .zt-bmove .zt-hk { display: none; }
-.zt-bmove--strike { --c: var(--zt-primary); --cd: var(--zt-primary-d); color: var(--zt-white); }
-.zt-bmove--element { --cd: color-mix(in srgb, var(--c) 68%, #000); color: var(--zt-white); }
-.zt-bmove--skill { --c: var(--zt-accent); --cd: var(--zt-accent-d); color: var(--zt-white); }
-.zt-bmove:disabled { filter: grayscale(.85); opacity: .6; cursor: not-allowed; }
-.zt-bpanel__switch { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
-.zt-bpanel__foot { display: flex; justify-content: center; gap: 8px; }
+/* pita pesan: hanya muncul saat ada kejadian */
+.zt-bmsg { position: absolute; top: 100px; left: 50%; max-width: calc(100% - 24px); padding: 6px 18px 8px; visibility: hidden;
+  transform: translateX(-50%) rotate(-2deg); clip-path: polygon(3% 0, 100% 0, 97% 100%, 0 100%); background: var(--zt-ink); color: #fff;
+  font-family: var(--zt-font-title); font-size: 20px; letter-spacing: .04em; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none !important; }
+.zt-bmsg.is-on { visibility: visible; animation: zt-bmsg .22s cubic-bezier(.3,1.6,.5,1); }
+@keyframes zt-bmsg { from { scale: .7; opacity: 0; } }
+
+/* tombol ikon kanan atas: Auto, Skip, Chat, Forfeit / Leave */
+.zt-bicons { position: absolute; top: 16px; right: 16px; display: flex; gap: 10px; }
+.zt-bicon { position: relative; width: 46px; height: 46px; padding: 9px; border: 3px solid var(--zt-ink); border-radius: 8px; cursor: pointer;
+  background: var(--zt-panel); box-shadow: inset 0 -4px 0 var(--zt-panel-d), 0 3px 0 var(--zt-ink); transition: transform .06s; }
+.zt-bicon:active { transform: translateY(2px); }
+.zt-bicon:disabled { filter: grayscale(.8); opacity: .6; cursor: not-allowed; }
+.zt-bicon.is-on { background: var(--zt-good); box-shadow: inset 0 -4px 0 var(--zt-good-d), 0 3px 0 var(--zt-ink); }
+.zt-bicon__lbl { position: absolute; top: calc(100% + 4px); left: 50%; transform: translateX(-50%); font-family: var(--zt-font-title); font-size: 10px; letter-spacing: .03em; color: #fff;
+  text-transform: uppercase; white-space: nowrap; pointer-events: none;
+  text-shadow: 1px 1px 0 var(--zt-ink), -1px 1px 0 var(--zt-ink), 1px -1px 0 var(--zt-ink), -1px -1px 0 var(--zt-ink); }
+.zt-bicon__dot { position: absolute; top: -6px; right: -6px; width: 14px; height: 14px; border-radius: 50%; background: var(--zt-danger); border: 2px solid var(--zt-white); }
+
+/* ---- WHEEL: titik (0,0) .zt-wheel = pusat hub; tile di busur kiri-atas (lihat WHEEL_ANGLE di main.js) ---- */
+.zt-wheel { --hub: 104px; --tile: 88px; --R: 178px; position: absolute; width: 0; height: 0;
+  right: calc(var(--hub) / 2 + 34px); bottom: calc(var(--hub) / 2 + 30px); }
+.zt-wheel > * { pointer-events: auto; }
+.zt-wheel__arc { position: absolute; pointer-events: none !important; border-radius: 50%; transition: opacity .25s;
+  left: calc(var(--R) * -1 - var(--tile) * .62); top: calc(var(--R) * -1 - var(--tile) * .62);
+  width: calc((var(--R) + var(--tile) * .62) * 2); height: calc((var(--R) + var(--tile) * .62) * 2);
+  background: radial-gradient(circle, transparent calc(var(--R) - var(--tile) * .7), rgba(27,34,51,.4) calc(var(--R) - var(--tile) * .68), rgba(27,34,51,.4) calc(var(--R) + var(--tile) * .6), transparent calc(var(--R) + var(--tile) * .62));
+  -webkit-mask: conic-gradient(from 240deg, #000 0 150deg, transparent 0); mask: conic-gradient(from 240deg, #000 0 150deg, transparent 0); }
+.zt-wheel__hub { position: absolute; left: calc(var(--hub) / -2); top: calc(var(--hub) / -2); width: var(--hub); height: var(--hub); border-radius: 50%; display: grid; place-items: center;
+  background: radial-gradient(circle at 50% 40%, #CDEBFF, var(--zt-sky)); border: 4px solid var(--zt-ink); box-shadow: inset 0 -6px 0 #4FA9E0, 0 5px 0 var(--zt-ink); }
+.zt-wheel__hub img { width: 80%; height: 80%; object-fit: contain; transform: scaleX(-1); transition: opacity .2s; }
+.zt-wheel__ring { --left: 1; position: absolute; inset: -11px; width: calc(100% + 22px); height: calc(100% + 22px); transform: rotate(-90deg); pointer-events: none; }
+.zt-wheel__ring circle { fill: none; stroke-width: 7; }
+.zt-wheel__ring .bg { stroke: rgba(27,34,51,.55); }
+.zt-wheel__ring .fg { stroke: var(--zt-legendary); stroke-linecap: round; stroke-dasharray: 289.03; stroke-dashoffset: calc(289.03 * (1 - var(--left))); transition: stroke-dashoffset .9s linear, stroke .3s; }
+.zt-wheel__ring.is-low .fg { stroke: var(--zt-danger); }
+.zt-wheel__tag { position: absolute; left: 50%; top: calc(100% - 6px); padding: 2px 8px 4px; transform: translateX(-50%) rotate(-4deg); white-space: nowrap;
+  background: var(--zt-accent); border: 2px solid var(--zt-ink); border-radius: 5px; box-shadow: 0 2px 0 var(--zt-ink);
+  font-family: var(--zt-font-title); font-size: 13px; letter-spacing: .04em; color: #fff; text-transform: uppercase; }
+.zt-wheel__tag:empty { display: none; }
+.zt-wheel.is-closed .zt-wheel__tag { background: var(--zt-sil); }
+
+.zt-wheel__tile { --c: var(--zt-primary); --cd: var(--zt-primary-d); --a: 270deg; --tilt: 0deg; --sc: 1;
+  position: absolute; left: calc(var(--tile) / -2); top: calc(var(--tile) / -2); width: var(--tile); height: var(--tile); padding: 0; border: 0; background: none;
+  cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+  transform: rotate(var(--a)) translateX(var(--R)) rotate(calc(var(--a) * -1)) rotate(var(--tilt)) scale(var(--sc));
+  transition: transform .16s cubic-bezier(.3,1.6,.5,1) calc(var(--i) * 35ms), opacity .2s calc(var(--i) * 35ms), filter .2s; }
+.zt-wheel__face { position: absolute; inset: 0; border-radius: 12px; background: var(--c); border: 3px solid var(--zt-ink); transform: skewX(-8deg);
+  box-shadow: inset 0 -6px 0 var(--cd), 0 5px 0 var(--zt-ink); }
+.zt-wheel__in { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 6px 4px 10px; }
+.zt-wheel__ico { width: 46%; height: 46%; display: grid; place-items: center; }
+.zt-wheel__ico img { width: 100%; height: 100%; object-fit: contain; }
+.zt-wheel__name { max-width: 100%; font-family: var(--zt-font-title); font-size: calc(var(--tile) * .14); line-height: .95; letter-spacing: .02em; color: #fff; text-transform: uppercase; text-align: center;
+  text-shadow: 1.5px 1.5px 0 var(--zt-ink), -1.5px 1.5px 0 var(--zt-ink), 1.5px -1.5px 0 var(--zt-ink), -1.5px -1.5px 0 var(--zt-ink), 0 2px 0 var(--zt-ink); }
+.zt-wheel__key { position: absolute; top: -9px; left: -7px; width: 24px; height: 24px; border-radius: 6px; background: var(--zt-ink); color: #fff; box-shadow: 0 2px 0 #000; transform: rotate(-8deg);
+  font-family: var(--zt-font-title); font-size: 14px; line-height: 25px; text-align: center; }
+.zt-root.is-touch .zt-wheel__key { display: none; }
+.zt-wheel__uses { position: absolute; top: -8px; right: -8px; min-width: 24px; height: 24px; padding: 0 5px; border-radius: 12px; background: #fff; border: 2px solid var(--zt-ink);
+  font-family: var(--zt-font-title); font-size: 13px; line-height: 21px; text-align: center; color: var(--zt-ink); }
+.zt-wheel__uses.is-zero { background: var(--zt-disabled); color: #6B6558; }
+.zt-wheel__tile--strike { --c: var(--zt-primary); --cd: var(--zt-primary-d); }
+.zt-wheel__tile--element { --cd: color-mix(in srgb, var(--c) 66%, #000); }
+.zt-wheel__tile--skill { --c: var(--zt-accent); --cd: var(--zt-accent-d); }
+.zt-wheel__tile--plain { --c: var(--zt-panel); --cd: var(--zt-panel-d); }
+.zt-wheel__tile--plain .zt-wheel__name { color: var(--zt-ink); text-shadow: none; }
+.zt-wheel__tile--mon { --c: var(--zt-good); --cd: var(--zt-good-d); }
+.zt-wheel__tile--mon .zt-wheel__ico { width: 60%; height: 50%; }
+.zt-wheel__tile--mon .zt-wheel__name { display: flex; flex-direction: column; align-items: center; gap: 2px; width: 100%; text-shadow: none; font-size: calc(var(--tile) * .12); }
+.zt-wheel__tile--mon .zt-mname { max-width: 100%; overflow: hidden; white-space: nowrap; }
+.zt-wheel__mhp { width: 70%; height: 7px; border: 2px solid var(--zt-ink); border-radius: 3px; background: #E8E2D4; overflow: hidden; }
+.zt-wheel__mhp i { display: block; height: 100%; background: var(--zt-white); }
+.zt-wheel__tile:disabled { cursor: not-allowed; filter: grayscale(.9) brightness(.92); }
+/* label angka (hover di PC, tahan di HP): di atas tile */
+.zt-wheel__hint { position: absolute; left: 50%; bottom: calc(100% + 10px); z-index: 2; display: flex; gap: 8px; align-items: baseline; padding: 4px 9px 5px; white-space: nowrap;
+  transform: translateX(-50%) rotate(-3deg); background: #fff; border: 2px solid var(--zt-ink); border-radius: 5px; box-shadow: 0 3px 0 var(--zt-ink);
+  font-family: var(--zt-font-title); font-size: 15px; letter-spacing: .03em; color: var(--zt-ink); opacity: 0; transition: opacity .12s; pointer-events: none; }
+.zt-wheel__hint s { margin-right: 2px; text-decoration: none; font-family: var(--zt-font-ui); font-weight: 700; font-size: 10px; letter-spacing: .04em; color: #5E6B78; }
+.zt-wheel__hint .is-up { color: var(--zt-good-d); }
+.zt-wheel__hint .is-down { color: var(--zt-danger-d); }
+.zt-wheel__tile[data-k="0"] .zt-wheel__hint { left: auto; right: -6px; transform: rotate(-3deg); } /* tile paling kanan: label tidak keluar layar */
+.zt-wheel__tile.is-peek, .zt-wheel__tile:focus-visible { --sc: 1.13; z-index: 3; outline: none; }
+.zt-wheel__tile.is-peek .zt-wheel__hint, .zt-wheel__tile:focus-visible .zt-wheel__hint { opacity: 1; }
+@media (hover: hover) {
+  .zt-wheel__tile:not(:disabled):hover { --sc: 1.13; z-index: 3; }
+  .zt-wheel__tile:hover .zt-wheel__hint { opacity: 1; }
+  .zt-wheel__tiles:has(.zt-wheel__tile:hover) .zt-wheel__tile:not(:hover) { opacity: .62; }
+}
+.zt-wheel__tile:not(:disabled):active { --sc: .94; }
+/* tertutup (animasi / menunggu lawan / Auto): tile masuk ke hub */
+.zt-wheel.is-closed .zt-wheel__tile { transform: rotate(var(--a)) translateX(0) rotate(calc(var(--a) * -1)) scale(.2); opacity: 0; pointer-events: none; }
+.zt-wheel.is-closed .zt-wheel__arc { opacity: 0; }
+.zt-wheel.is-closed .zt-wheel__hub img { opacity: .45; }
+.zt-bhud.is-over .zt-wheel, .zt-bhud.is-over #bh-auto, .zt-bhud.is-over #bh-skip, .zt-bhud.is-over #bh-forfeit { display: none; }
+
 .zt-bfloat { position: absolute; inset: 0; pointer-events: none !important; overflow: hidden; }
-.zt-bnum { position: absolute; transform: translate(-50%, -100%); white-space: nowrap; font-family: var(--zt-font-title); font-size: 34px; color: var(--zt-danger);
-  text-shadow: 3px 3px 0 var(--zt-ink), -3px 3px 0 var(--zt-ink), 3px -3px 0 var(--zt-ink), -3px -3px 0 var(--zt-ink);
+.zt-bnum { position: absolute; transform: translate(-50%, -100%) rotate(-6deg); white-space: nowrap; font-family: var(--zt-font-title); font-size: 38px; color: var(--zt-danger);
+  text-shadow: 3px 3px 0 var(--zt-ink), -3px 3px 0 var(--zt-ink), 3px -3px 0 var(--zt-ink), -3px -3px 0 var(--zt-ink), 0 5px 0 var(--zt-ink);
   animation: zt-bnum 1s ease-out forwards; }
-.zt-bnum.is-crit { color: var(--zt-legendary); font-size: 44px; }
+.zt-bnum.is-crit { color: var(--zt-legendary); font-size: 50px; }
 .zt-bnum.is-heal { color: var(--zt-good); }
 @keyframes zt-bnum { 0% { opacity: 0; margin-top: 10px; } 15% { opacity: 1; margin-top: -8px; } 100% { opacity: 0; margin-top: -70px; } }
 .zt-bresult { position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%); width: min(420px, calc(100% - 32px));
   padding: 16px 18px; display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }
-.zt-bhud.is-over .zt-bpanel__moves, .zt-bhud.is-over .zt-bpanel__foot, .zt-bhud.is-over .zt-bpanel__switch { display: none; }
 .zt-bresult.is-win { background: #E3FBE8; }
 .zt-bresult.is-lose { background: #FFE6E6; }
 .zt-bresult__title { font-size: 38px; color: var(--zt-good); }
 .zt-bresult.is-lose .zt-bresult__title { color: var(--zt-danger); }
 .zt-bresult__reward { font-family: var(--zt-font-title); font-size: 18px; color: var(--zt-ink); }
 .zt-bresult__champ { font-family: var(--zt-font-title); font-size: 15px; color: var(--zt-legendary-d); }
+
+/* HP tegak / layar sempit: kartu lebih kecil, kartu pemain naik di atas wheel, tombol ikon bersusun di kanan */
 @media (max-width: 640px) {
-  .zt-bhud { padding: 8px; gap: 6px; }
-  .zt-bcard { width: min(250px, 70vw); padding: 6px 9px 8px; }
-  .zt-bcard__name { font-size: 15px; }
-  .zt-bpanel { padding: 8px; gap: 6px; }
-  .zt-bpanel__msg { font-size: 14px; min-height: 18px; }
-  .zt-bpanel__moves { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
-  .zt-bmove { min-height: 54px; padding: 7px 4px 9px; }
-  .zt-bmove__name { font-size: 14px; }
-  .zt-bnum { font-size: 26px; }
-  .zt-bnum.is-crit { font-size: 34px; }
+  .zt-bcard { --w: 210px; left: 8px; }
+  .zt-bcard--foe { top: 22px; }
+  .zt-bcard--me { bottom: 280px; }
+  .zt-bcard__box { padding: 6px 8px 9px; column-gap: 6px; row-gap: 4px; }
+  .zt-bcard .zt-elb { width: 22px; height: 22px; padding: 2px; }
+  .zt-bcard__name { font-size: clamp(9px, calc((min(var(--w), 62vw) - 124px) / var(--len) * 1.6), 15px); }
+  .zt-bcard__hp { height: 12px; }
+  .zt-bcard__hpnum { font-size: 14px; }
+  .zt-bteam i { width: 8px; height: 11px; }
+  .zt-bicons { top: 10px; right: 8px; flex-direction: column; gap: 22px; }
+  .zt-bmsg { top: 104px; left: 8px; max-width: calc(100% - 80px); transform: rotate(-2deg); font-size: 15px; padding: 5px 14px 6px; }
+  .zt-wheel { --hub: 84px; --tile: 72px; --R: 142px; right: calc(var(--hub) / 2 + 26px); bottom: calc(var(--hub) / 2 + 28px); }
+  .zt-wheel__hint { font-size: 13px; gap: 6px; }
+  .zt-wheel__uses { min-width: 21px; height: 21px; font-size: 12px; line-height: 18px; top: -7px; right: -7px; }
+  .zt-bnum { font-size: 28px; }
+  .zt-bnum.is-crit { font-size: 36px; }
 }
 
 /* Kontainer utama tidak boleh ter-scroll (overflow: hidden masih bisa digeser lewat fokus / scrollIntoView ke elemen
@@ -753,24 +923,12 @@ html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
 .zt-friend__label { font-size: 12px; font-weight: 700; color: #5E6B78; text-transform: uppercase; letter-spacing: .06em; }
 .zt-friend__pin { font-size: 44px; line-height: 1.05; letter-spacing: .08em; color: var(--zt-ink); user-select: text; }
 
-.zt-btimer { min-width: 46px; padding: 3px 8px; border: 2px solid var(--zt-ink); border-radius: 999px; background: var(--zt-white);
-  font-family: var(--zt-font-title); font-size: 14px; line-height: 1.3; text-align: center; color: var(--zt-ink); }
-.zt-btimer.is-low { background: var(--zt-danger); color: var(--zt-white); }
-.zt-bpanel__foot { align-items: center; }
 .zt-bresult__actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 .zt-bresult__actions .zt-btn:disabled { filter: grayscale(.7); opacity: .7; cursor: not-allowed; }
 /* Battle teman selesai: chat tetap bisa dipakai (tombol Leave ada di panel hasil) */
-.zt-bhud.is-room.is-over .zt-bpanel__foot { display: flex; }
-.zt-bhud.is-room.is-over #bh-forfeit, .zt-bhud.is-room.is-over #bh-timer { display: none; }
-
-.zt-bpanel { position: relative; }
-.zt-bchat__btn { position: relative; }
-.zt-bchat__dot { position: absolute; top: -6px; right: -6px; width: 13px; height: 13px; border-radius: 50%; background: var(--zt-danger); border: 2px solid var(--zt-ink); }
-.zt-bchat { position: absolute; left: 0; bottom: calc(100% + 8px); z-index: 3; width: min(330px, 100%); padding: 8px 10px 10px;
+/* Panel chat (0.28.0): di kiri, di atas kartu HP pemain, supaya wheel tetap terlihat */
+.zt-bchat { position: absolute; left: 16px; bottom: 132px; z-index: 3; width: min(330px, calc(100% - 32px)); padding: 8px 10px 10px;
   display: flex; flex-direction: column; gap: 6px; }
-/* Layar lebar: panel chat di tepi kiri layar (di samping arena), supaya tidak menutupi hewan pemain.
-   Panel jurus selebar 780px di tengah, jadi tepi kirinya (100vw − 780px) / 2 dari tepi layar. */
-@media (min-width: 1100px) { .zt-bchat { left: calc(402px - 50vw); } }
 .zt-bchat__head { display: flex; align-items: center; gap: 6px; }
 .zt-bchat__title { flex: 1; font-size: 16px; color: var(--zt-ink); }
 .zt-bchat__log { height: 104px; overflow-y: auto; padding: 6px 8px; border: 2px solid var(--zt-ink); border-radius: 10px; background: var(--zt-white);
@@ -799,7 +957,7 @@ html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
 @keyframes zt-bbubble { 0% { opacity: 0; margin-top: 12px; scale: .6; } 8% { opacity: 1; margin-top: 0; scale: 1.06; } 14% { scale: 1; } 85% { opacity: 1; } 100% { opacity: 0; margin-top: -14px; } }
 @media (max-width: 640px) {
   .zt-friend__pin { font-size: 36px; }
-  .zt-bchat { width: 100%; }
+  .zt-bchat { left: 8px; right: 8px; width: auto; bottom: auto; top: 96px; }
   .zt-bchat__log { height: 84px; }
   .zt-bbubble { max-width: 150px; font-size: 13px; }
   .zt-bbubble.is-sticker { font-size: 32px; }
@@ -809,25 +967,26 @@ html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
    Dulu kartu + panel jurus lebih tinggi dari layar, sehingga baris bawah panel (Auto / Chat / Forfeit) di luar layar.
    Blok ini harus di bawah aturan max-width: 640px supaya menang di HP kecil yang mendatar. */
 @media (max-height: 480px) {
-  .zt-bhud { padding: 6px 8px; gap: 4px; }
-  /* dua kartu di pojok atas (lawan kiri, pemain kanan); arena terlihat di antaranya */
-  .zt-bcard { width: min(240px, 34vw); padding: 5px 9px 7px; gap: 3px; }
-  .zt-bcard--me { position: absolute; top: 6px; right: 8px; margin-top: 0; }
-  .zt-bcard__name { font-size: 15px; }
+  .zt-bcard { --w: 230px; left: 8px; }
+  .zt-bcard--foe { top: 18px; }
+  .zt-bcard--me { bottom: 10px; top: auto; }
+  .zt-bcard__box { padding: 5px 8px 8px; column-gap: 6px; row-gap: 3px; }
+  .zt-bcard .zt-elb { width: 22px; height: 22px; padding: 2px; }
+  .zt-bcard__name { font-size: clamp(9px, calc((min(var(--w), 62vw) - 124px) / var(--len) * 1.6), 15px); }
   .zt-bcard__hp { height: 12px; }
-  /* panel: pesan + tombol bawah di satu baris, keempat jurus di satu baris */
-  .zt-bpanel { margin-top: auto; padding: 6px 8px; gap: 4px 8px; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
-  .zt-bpanel__msg { grid-column: 1; grid-row: 1; min-height: 16px; font-size: 14px; text-align: left; }
-  .zt-bpanel__foot { grid-column: 2; grid-row: 1; }
-  .zt-bpanel__moves { grid-column: 1 / -1; grid-row: 2; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
-  .zt-bpanel__switch { grid-column: 1 / -1; grid-row: 3; }
-  .zt-bmove { min-height: 44px; padding: 5px 4px 8px; }
-  .zt-bmove__name { font-size: 14px; }
-  .zt-bmove__sub { font-size: 9.5px; }
+  .zt-bcard__hpnum { font-size: 14px; }
+  .zt-bteam i { width: 8px; height: 11px; }
+  .zt-bicons { top: 8px; right: 8px; flex-direction: row; gap: 8px; }
+  .zt-bicon { width: 40px; height: 40px; padding: 7px; }
+  .zt-bmsg { top: 84px; left: 8px; max-width: min(50%, calc(100% - 300px)); transform: rotate(-2deg); font-size: 14px; padding: 4px 12px 5px; }
+  .zt-wheel { --hub: 70px; --tile: 60px; --R: 120px; right: calc(var(--hub) / 2 + 22px); bottom: calc(var(--hub) / 2 + 20px); }
+  .zt-wheel__tag { font-size: 11px; }
+  .zt-wheel__hint { font-size: 12px; gap: 5px; padding: 3px 7px 4px; }
+  .zt-wheel__uses { min-width: 20px; height: 20px; font-size: 11px; line-height: 17px; top: -7px; right: -7px; }
   .zt-bresult { top: 44%; max-height: calc(100% - 16px); overflow-y: auto; padding: 10px 14px; gap: 5px; }
   .zt-bresult__title { font-size: 28px; }
-  /* chat: daftar pesan lebih pendek, stiker satu baris */
-  .zt-bchat { width: min(440px, 100%); padding: 6px 8px 8px; gap: 4px; }
+  /* chat: di kiri antara dua kartu, daftar pesan lebih pendek, stiker satu baris */
+  .zt-bchat { left: 8px; right: auto; top: 76px; bottom: auto; width: min(400px, calc(100% - 300px)); padding: 6px 8px 8px; gap: 4px; }
   .zt-bchat__log { height: 46px; }
   .zt-bchat__stickers { grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 3px; }
   .zt-bchat__sticker { height: 30px; font-size: 16px; }

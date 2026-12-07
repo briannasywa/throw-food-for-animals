@@ -16,6 +16,15 @@ Format (newest on top):
 
 Use only the sections you need: `Added`, `Changed`, `Fixed`, `Removed`. Bump the version in `package.json` to match the top entry.
 
+## 0.28.0 — 2026-12-07
+### Changed
+- Battles have a new move wheel in the bottom-right corner, around your active animal. Each move tile shows plain numbers (ATK, HIT, uses). Hover a tile, or hold it on a phone, to see them. Keys 1–4 still work.
+- Switching animals now happens on the same wheel: the tiles turn into your bench animals, with a Back tile.
+- HP cards are cleaner. The element is now an icon, and the animal's name takes its mutation colour (Gold, Diamond, Emerald, Rainbow). The red trail on the HP bar shows how much was just lost.
+- Battle messages are shorter ("Critical!", "Super effective!", "KO!") and Auto, Skip, Chat and Forfeit are now icon buttons.
+- In friend battles, the turn timer is a ring around your animal on the wheel.
+- The Battle Arena menu is grouped: your Line Up on top, then Quickmatch and Room Match side by side. Battles left today show as trophies. Stats, Champions, How to play and picking from your Pen open in their own small windows.
+
 ## 0.27.1 — 2026-12-06
 ### Fixed
 - Friend battles: after your own move or chat message, the game went back to asking the server every second until your friend did something. It now stays on the quiet rhythm (the news still arrives instantly either way).

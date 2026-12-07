@@ -7,8 +7,9 @@ import { D, MODE, PRESETS } from './difficulty.js';
 import { cloud, SERVER_GAME } from './cloudSave.js';
 import { createGameClient, HEARTBEAT_MS } from './gameClient.js';
 import { PAYOUT_SECONDS, NICK_RE, battleEnergy, autoTeam } from './gameActions.js';
-import { ELEMENTS, ROLES, TEAM_SIZE, ENERGY_PER_DAY, CHAMPION_WINS, fighterOf, fighterScore, movesOf } from './battleRules.js';
-import { STICKERS, CHAT_MAX, CHAT_KEEP, CHAT_GAP_MS, isPin, cleanPin, formatPin, stickerById, cleanChat } from './roomRules.js';
+import { ELEMENTS, SKILLS, TEAM_SIZE, ENERGY_PER_DAY, CHAMPION_WINS, fighterOf, fighterScore, movesOf, elementMultiplier } from './battleRules.js';
+import { glyph, elementIcon, mutName, SKILL_ICON } from './battleIcons.js';
+import { STICKERS, CHAT_MAX, CHAT_KEEP, CHAT_GAP_MS, TURN_SECONDS, isPin, cleanPin, formatPin, stickerById, cleanChat } from './roomRules.js';
 import { RARITY_ORDER, LEGENDARY_BAIT, meterMultiplier, zoneOfDistance, zoneOfAnimal } from './gameRules.js';
 import { FOOD_TIERS, ZONES, MUTATION_DATA, SKINS, foodZoneOf, foodsOfZone, foodRarityLabel } from './gameData.js';
 import { RobloxSeamlessWorld, LAYOUT } from './robloxSeamlessWorld.js';
@@ -223,44 +224,55 @@ app.innerHTML = `
     </div>
   </div>
 
-  <!-- Battle 3D bergiliran (0.25.0): kartu HP lawan & pemain, panel jurus, hasil. Arena & hewan di dunia 3D. -->
+  <!-- Battle 3D bergiliran (0.25.0; tampilan baru 0.28.0): kartu HP lawan & pemain, wheel jurus, tombol ikon, hasil.
+       Arena & hewan di dunia 3D. Desain: art-direction/battle/battle-mockup-v1.html -->
   <div id="battle-hud" class="zt-bhud hidden">
-    <div class="zt-panel zt-bcard zt-bcard--foe">
-      <div id="bh-foe-owner" class="zt-bcard__owner"></div>
-      <div class="zt-bcard__name"><span id="bh-foe-name" class="zt-title"></span><span id="bh-foe-tags" class="zt-bcard__tags"></span></div>
-      <div class="zt-bcard__hp"><i id="bh-foe-hp"></i></div>
-      <div class="zt-bcard__row"><span id="bh-foe-hptext"></span><span id="bh-foe-team" class="zt-bteam"></span></div>
+    <div class="zt-bcard zt-bcard--foe">
+      <div class="zt-bcard__tab"><span id="bh-foe-owner"></span></div>
+      <div class="zt-bcard__box">
+        <span id="bh-foe-el" class="zt-bcard__el"></span><span id="bh-foe-name" class="zt-bcard__name"></span><span id="bh-foe-team" class="zt-bteam"></span>
+        <div class="zt-bcard__hp"><b id="bh-foe-ghost"></b><i id="bh-foe-hp"></i></div>
+        <div id="bh-foe-hptext" class="zt-bcard__hpnum"></div>
+      </div>
     </div>
-    <div class="zt-panel zt-bcard zt-bcard--me">
-      <div class="zt-bcard__name"><span id="bh-me-name" class="zt-title"></span><span id="bh-me-tags" class="zt-bcard__tags"></span></div>
-      <div class="zt-bcard__hp"><i id="bh-me-hp"></i></div>
-      <div class="zt-bcard__row"><span id="bh-me-hptext"></span><span id="bh-me-team" class="zt-bteam"></span></div>
+    <div class="zt-bcard zt-bcard--me">
+      <div class="zt-bcard__tab is-me"><span>You</span></div>
+      <div class="zt-bcard__box">
+        <span id="bh-me-el" class="zt-bcard__el"></span><span id="bh-me-name" class="zt-bcard__name"></span><span id="bh-me-team" class="zt-bteam"></span>
+        <div class="zt-bcard__hp"><b id="bh-me-ghost"></b><i id="bh-me-hp"></i></div>
+        <div id="bh-me-hptext" class="zt-bcard__hpnum"></div>
+      </div>
     </div>
     <div id="bh-float" class="zt-bfloat"></div>
-    <div class="zt-panel zt-bpanel">
-      <!-- Battle teman (0.26.0): chat & stiker. Pesan juga muncul sebagai balon di atas hewan pengirimnya. -->
-      <div id="bh-chat" class="zt-panel zt-bchat hidden">
-        <div class="zt-bchat__head">
-          <span class="zt-title zt-bchat__title">Chat</span>
-          <button id="bh-chat-mute" class="zt-btn zt-btn--plain zt-btn--sm" type="button">Mute</button>
-          <button id="bh-chat-close" class="zt-btn zt-btn--danger zt-btn--sm" type="button" aria-label="Close chat">✕</button>
-        </div>
-        <div id="bh-chat-log" class="zt-bchat__log" aria-live="polite"></div>
-        <div id="bh-chat-stickers" class="zt-bchat__stickers"></div>
-        <form id="bh-chat-form" class="zt-bchat__form">
-          <input id="bh-chat-input" class="zt-lb__input" maxlength="${CHAT_MAX}" placeholder="Say something…" autocomplete="off" enterkeyhint="send" aria-label="Chat message">
-          <button class="zt-btn zt-btn--primary zt-btn--sm" type="submit">Send</button>
-        </form>
+    <div id="bh-msg" class="zt-bmsg" aria-live="polite"></div>
+    <div class="zt-bicons">
+      <button id="bh-auto" class="zt-bicon" type="button" aria-label="Auto battle">${glyph('auto')}<span class="zt-bicon__lbl">Auto</span></button>
+      <button id="bh-skip" class="zt-bicon hidden" type="button" aria-label="Skip to the end">${glyph('skip')}<span class="zt-bicon__lbl">Skip</span></button>
+      <button id="bh-chat-btn" class="zt-bicon hidden" type="button" aria-label="Chat">${glyph('chat')}<i id="bh-chat-dot" class="zt-bicon__dot hidden"></i><span class="zt-bicon__lbl">Chat</span></button>
+      <button id="bh-forfeit" class="zt-bicon" type="button" aria-label="Forfeit">${glyph('flag')}<span id="bh-forfeit-lbl" class="zt-bicon__lbl">Forfeit</span></button>
+    </div>
+    <!-- Battle teman (0.26.0): chat & stiker. Pesan juga muncul sebagai balon di atas hewan pengirimnya. -->
+    <div id="bh-chat" class="zt-panel zt-bchat hidden">
+      <div class="zt-bchat__head">
+        <span class="zt-title zt-bchat__title">Chat</span>
+        <button id="bh-chat-mute" class="zt-btn zt-btn--plain zt-btn--sm" type="button">Mute</button>
+        <button id="bh-chat-close" class="zt-btn zt-btn--danger zt-btn--sm" type="button" aria-label="Close chat">✕</button>
       </div>
-      <div id="bh-msg" class="zt-bpanel__msg"></div>
-      <div id="bh-moves" class="zt-bpanel__moves"></div>
-      <div id="bh-switch" class="zt-bpanel__switch hidden"></div>
-      <div class="zt-bpanel__foot">
-        <span id="bh-timer" class="zt-btimer hidden" title="Time left to pick a move"></span>
-        <button id="bh-auto" class="zt-btn zt-btn--plain zt-btn--sm">Auto: Off</button>
-        <button id="bh-skip" class="zt-btn zt-btn--plain zt-btn--sm hidden">Skip to end</button>
-        <button id="bh-chat-btn" class="zt-btn zt-btn--primary zt-btn--sm zt-bchat__btn hidden">Chat<i id="bh-chat-dot" class="zt-bchat__dot hidden"></i></button>
-        <button id="bh-forfeit" class="zt-btn zt-btn--plain zt-btn--sm">Forfeit</button>
+      <div id="bh-chat-log" class="zt-bchat__log" aria-live="polite"></div>
+      <div id="bh-chat-stickers" class="zt-bchat__stickers"></div>
+      <form id="bh-chat-form" class="zt-bchat__form">
+        <input id="bh-chat-input" class="zt-lb__input" maxlength="${CHAT_MAX}" placeholder="Say something…" autocomplete="off" enterkeyhint="send" aria-label="Chat message">
+        <button class="zt-btn zt-btn--primary zt-btn--sm" type="submit">Send</button>
+      </form>
+    </div>
+    <!-- Wheel jurus (0.28.0): 4 tile di busur sekitar hub (hewan aktif). Ganti hewan = tile berisi hewan cadangan. -->
+    <div id="bh-wheel" class="zt-wheel">
+      <div class="zt-wheel__arc"></div>
+      <div id="bh-moves" class="zt-wheel__tiles"></div>
+      <div class="zt-wheel__hub">
+        <img id="bh-hub-img" alt="">
+        <svg id="bh-timer" class="zt-wheel__ring hidden" viewBox="0 0 100 100" aria-hidden="true"><circle class="bg" cx="50" cy="50" r="46"/><circle class="fg" cx="50" cy="50" r="46"/></svg>
+        <span id="bh-hub-tag" class="zt-wheel__tag"></span>
       </div>
     </div>
     <div id="bh-result" class="zt-panel zt-bresult hidden">
@@ -469,24 +481,80 @@ app.innerHTML = `
     `<div id="plot-capacity-text" class="zt-modal__sub">0 / 4 SLOTS</div>`)}
 
   ${modal('battle', 'Battle Arena', `
-    <div class="zt-battle">
-      <div class="zt-battle__stats">
-        <div class="zt-battle__stat"><span>Trophies</span><b id="bt-trophies">0</b></div>
-        <div class="zt-battle__stat"><span>Battles today</span><b id="bt-energy">10/10</b><small id="bt-refill"></small></div>
-        <div class="zt-battle__stat"><span>Won · Lost</span><b id="bt-record">0 · 0</b></div>
+    <!-- 0.28.0: dikelompokkan jadi Line Up, Play (Quickmatch & Room Match), dan bar ikon untuk info lain (sub-modal) -->
+    <div class="zt-ba">
+      <div class="zt-ba__bar">
+        <button class="zt-pill" type="button" data-btsub="stats" aria-label="Trophies"><span class="zt-pill__i">${glyph('trophy', '#FFC21A')}</span><b id="bt-trophies">0</b></button>
+        <button class="zt-pill" type="button" data-btsub="stats" aria-label="Battles today"><span class="zt-pill__i">${glyph('bolt', '#FFC21A')}</span><b id="bt-energy">10/10</b></button>
+        <button class="zt-pill zt-pill--sq" type="button" data-btsub="champs" aria-label="Champions" title="Champions"><span class="zt-pill__i">${glyph('crown', '#FFC21A')}</span></button>
+        <button class="zt-pill zt-pill--sq" type="button" data-btsub="help" aria-label="How to play" title="How to play"><span class="zt-pill__i">${glyph('help', '#FF3D7F')}</span></button>
       </div>
-      <div id="bt-setup" class="zt-battle__setup">
-        <div class="zt-title zt-shop__section">Your team</div>
-        <div class="zt-row__desc">Front first. This team also defends when other players challenge you.</div>
-        <div id="bt-team" class="zt-battle__team"></div>
-        <button id="bt-fight" class="zt-btn zt-btn--danger zt-btn--lg zt-battle__fight">Find opponent &amp; fight</button>
-        <div class="zt-battle__hint">Turn-based: each turn pick Strike, your element move, your skill, or switch animals.<br>${'Water › Fire › Ice › Nature › Toxic › Water'} (×1.5 damage) · Cosmic is neutral</div>
-        <div class="zt-title zt-shop__section">Play with a friend</div>
-        <div id="bt-friend" class="zt-friend"></div>
-        <div class="zt-title zt-shop__section">Pick from your Pen</div>
-        <div id="bt-pen" class="zt-battle__pen"></div>
-        <div class="zt-title zt-shop__section">Champions</div>
-        <div id="bt-champions" class="flex flex-col gap-2"></div>
+      <section class="zt-ba__sec">
+        <span class="zt-ba__label">Line up</span>
+        <div id="bt-team" class="zt-lineup"></div>
+        <button id="bt-edit" class="zt-btn zt-btn--plain zt-btn--sm zt-ba__edit" type="button" data-btsub="pen">Edit line up</button>
+      </section>
+      <section class="zt-ba__sec">
+        <span class="zt-ba__label">Play</span>
+        <div class="zt-play">
+          <div class="zt-play__card zt-play__card--quick">
+            <div class="zt-play__title"><span class="zt-play__i">${glyph('flag', '#FF4B4B')}</span>Quickmatch</div>
+            <div class="zt-play__sub">Fight a player near your trophies</div>
+            <div id="bt-energy-bar" class="zt-play__energy" aria-hidden="true"></div>
+            <button id="bt-fight" class="zt-btn zt-btn--danger zt-btn--lg zt-play__go">Fight!</button>
+          </div>
+          <div class="zt-play__card zt-play__card--room">
+            <div class="zt-play__title"><span class="zt-play__i">${glyph('chat', '#FF3D7F')}</span>Room Match</div>
+            <div class="zt-play__sub">Live vs a friend · no trophies</div>
+            <div id="bt-friend" class="zt-friend"></div>
+          </div>
+        </div>
+      </section>
+      <div id="bt-sub" class="zt-bsub hidden" role="dialog" aria-modal="true" aria-labelledby="bt-sub-title">
+        <div class="zt-panel zt-modal zt-bsub__box">
+          <div id="bt-sub-title" class="zt-modal__head zt-title zt-outline"></div>
+          <button class="zt-btn zt-btn--danger zt-btn--icon zt-modal__close" type="button" data-btsub="" aria-label="Close">✕</button>
+          <div class="zt-modal__body zt-bsub__body">
+            <div data-btpanel="stats" class="zt-bsub__panel">
+              <div class="zt-statgrid">
+                <div class="zt-stat2"><span>Trophies</span><b id="bt-stat-trophies">0</b></div>
+                <div class="zt-stat2"><span>Won</span><b id="bt-stat-won">0</b></div>
+                <div class="zt-stat2"><span>Lost</span><b id="bt-stat-lost">0</b></div>
+              </div>
+              <div class="zt-row"><div class="zt-row__main">
+                <div class="zt-title zt-row__title">Battles today · <span id="bt-stat-energy">10/10</span></div>
+                <div id="bt-stat-energy-bar" class="zt-play__energy"></div>
+                <div id="bt-refill" class="zt-row__desc"></div>
+              </div></div>
+            </div>
+            <div data-btpanel="champs" class="zt-bsub__panel">
+              <div class="zt-row__desc">Win ${CHAMPION_WINS} battles with an animal to make it a Champion, then mint it as an NFT on Base Sepolia.</div>
+              <div id="bt-champions" class="flex flex-col gap-2"></div>
+            </div>
+            <div data-btpanel="help" class="zt-bsub__panel">
+              <div class="zt-title zt-shop__section">Elements</div>
+              <div class="zt-cycle">${['water', 'fire', 'ice', 'nature', 'toxic', 'water'].map((e, i) => (i ? '<span class="zt-cycle__arr">›</span>' : '') + elementIcon(e)).join('')}
+                <span class="zt-cycle__gap"></span>${elementIcon('cosmic')}<span class="zt-row__desc">neutral</span></div>
+              <div class="zt-row__desc" style="text-align:center">Each element beats the next one: ATK ×1.5. The other way round: ATK ×0.75.</div>
+              <div class="zt-title zt-shop__section">Moves</div>
+              <div class="zt-mvlist">
+                <span class="zt-mvlist__t" style="--c:var(--zt-primary)">${glyph('paw')}</span><div><b>Strike</b> · ATK ×1 · HIT 100% · no limit</div>
+                <span class="zt-mvlist__t" style="--c:var(--zt-good)">${glyph('nature')}</span><div><b>Element move</b> · ATK ×1.2 · HIT 95% · 6 uses</div>
+                <span class="zt-mvlist__t" style="--c:var(--zt-accent)">${glyph('shield')}</span><div><b>Guard</b> · DMG TAKEN −50% · ATK 0 · ${SKILLS.tank.uses} uses</div>
+                <span class="zt-mvlist__t" style="--c:var(--zt-accent)">${glyph('hammer')}</span><div><b>Smash</b> · ATK ×1.8 · HIT 70% · ${SKILLS.striker.uses} uses</div>
+                <span class="zt-mvlist__t" style="--c:var(--zt-accent)">${glyph('bolt')}</span><div><b>Dash</b> · ATK ×0.9 · moves 1st · ${SKILLS.swift.uses} uses</div>
+                <span class="zt-mvlist__t" style="--c:var(--zt-accent)">${glyph('heart')}</span><div><b>Breather</b> · HEAL 30% HP · ${SKILLS.balanced.uses} uses</div>
+                <span class="zt-mvlist__t" style="--c:var(--zt-panel)">${glyph('swap')}</span><div><b>Switch</b> · swap animal · ATK 0 this turn</div>
+              </div>
+              <div class="zt-row__desc" style="text-align:center">Damage varies ±15%. 1 in 10 hits is critical: ×1.5.</div>
+            </div>
+            <div data-btpanel="pen" class="zt-bsub__panel">
+              <div class="zt-row__desc" style="text-align:center">Tap to add or remove. First pick leads.</div>
+              <div id="bt-pen" class="zt-pengrid"></div>
+              <button class="zt-btn zt-btn--good zt-bsub__done" type="button" data-btsub="">Done</button>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
   `)}
@@ -2983,7 +3051,6 @@ const MINT_ERROR_TEXT = {
 };
 
 const penAnimal = (uid) => state.inventory.find(a => a.uid === uid);
-const elementTag = (el) => `<span class="zt-el" style="background:${ELEMENTS[el]?.color || '#64748B'}">${esc(ELEMENTS[el]?.name || el)}</span>`;
 const winsOf = (uid) => state.animalWins[uid] || 0;
 
 /** Tim di modal: pilihan pemain, tim tersimpan, atau 3 hewan Pen terkuat. */
@@ -3002,21 +3069,36 @@ function scheduleTeamSave() {
   }, 1200);
 }
 
-function fighterCard(f, { id = '', extra = '', wins = null } = {}) {
-  const role = ROLES[f.role]?.name || '';
-  return `<div class="zt-fighter zt-card--${cls(f.rarity)}" ${id ? `id="${id}"` : ''}>
-    <img class="zt-fighter__img" src="${getAnimalThumb(f.id)}" alt="">
-    <div class="zt-fighter__name">${esc(f.name)}</div>
-    <div class="zt-fighter__tags">${elementTag(f.element)}${mutTag(f.mutation)}</div>
-    <div class="zt-fighter__hp"><i style="width:100%"></i></div>
-    <div class="zt-fighter__stats" title="${esc(role)}">♥${formatNum(f.maxHp)} ⚔${formatNum(f.atk)} ⚡${f.spd}</div>
-    ${wins !== null ? `<div class="zt-fighter__wins">${wins >= CHAMPION_WINS ? '<b>CHAMPION</b>' : `${wins}/${CHAMPION_WINS} wins`}</div>` : ''}
-    ${extra}
-  </div>`;
+/** Angka ringkas hewan (ATK / HP) untuk slot Line Up. */
+const fighterNums = (f) => `<span class="zt-slot__pow"><s>ATK</s>${formatNum(f.atk)} <s>HP</s>${formatNum(f.maxHp)}</span>`;
+/** Ikon piala per battle hari ini: penuh = masih ada, kosong = sudah dipakai. */
+const energyTrophies = (left) => Array.from({ length: ENERGY_PER_DAY }, (_, i) =>
+  `<i class="${i < left ? '' : 'is-used'}">${glyph('trophy', i < left ? '#FFC21A' : '#E3D9C2')}</i>`).join('');
+
+/** Buka sub-modal di dalam menu Battle (stats, champs, help, pen) atau tutup (''). */
+function openBattleSub(kind) {
+  const sub = document.querySelector('#bt-sub');
+  sub.classList.toggle('hidden', !kind);
+  if (!kind) return;
+  document.querySelector('#bt-sub-title').textContent = { stats: 'Stats', champs: 'Champions', help: 'How to play', pen: 'Pick from Pen' }[kind];
+  sub.querySelectorAll('[data-btpanel]').forEach((el) => el.classList.toggle('hidden', el.dataset.btpanel !== kind));
 }
+document.querySelector('#modal-battle').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-btsub]');
+  if (!b) return;
+  sfx.playPop();
+  openBattleSub(b.dataset.btsub);
+});
+// Esc di sub-modal menutup sub-modal itu saja, bukan seluruh menu Battle
+window.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || !isShown('#bt-sub') || !isShown('#modal-battle')) return;
+  e.stopImmediatePropagation();
+  openBattleSub('');
+}, true);
 
 function openBattle() {
   btTeam = null;
+  openBattleSub('');
   renderBattle();
 }
 
@@ -3025,40 +3107,44 @@ function renderBattle() {
   const energy = battleEnergy(state);
   document.querySelector('#bt-trophies').textContent = formatNum(b.trophies);
   document.querySelector('#bt-energy').textContent = `${energy}/${ENERGY_PER_DAY}`;
+  document.querySelector('#bt-stat-trophies').textContent = formatNum(b.trophies);
+  document.querySelector('#bt-stat-won').textContent = formatNum(b.wins);
+  document.querySelector('#bt-stat-lost').textContent = formatNum(b.losses);
+  document.querySelector('#bt-stat-energy').textContent = `${energy}/${ENERGY_PER_DAY}`;
   const ms = state.msToDailyReset();
-  document.querySelector('#bt-refill').textContent = energy < ENERGY_PER_DAY ? `refills in ${Math.floor(ms / 3600000)}h ${Math.floor((ms % 3600000) / 60000)}m` : '';
-  document.querySelector('#bt-record').textContent = `${formatNum(b.wins)} · ${formatNum(b.losses)}`;
+  document.querySelector('#bt-refill').textContent = energy < ENERGY_PER_DAY ? `Refills in ${Math.floor(ms / 3600000)}h ${Math.floor((ms % 3600000) / 60000)}m` : 'Full · refills every midnight';
+  setHtml(document.querySelector('#bt-energy-bar'), energyTrophies(energy));
+  setHtml(document.querySelector('#bt-stat-energy-bar'), energyTrophies(energy));
 
   const team = currentTeam();
   const slots = [];
   for (let i = 0; i < TEAM_SIZE; i++) {
     const a = penAnimal(team[i]);
     const f = a && fighterOf(a);
+    const pos = `<span class="zt-slot__pos ${i === 0 ? 'is-lead' : ''}">${i === 0 ? 'Lead' : i + 1}</span>`;
     slots.push(f
-      ? `<button class="zt-battle__slot" data-unteam="${a.uid}" title="Remove from team"><span class="zt-battle__pos">${i + 1}</span>${fighterCard(f, { wins: winsOf(a.uid) })}</button>`
-      : `<div class="zt-battle__slot is-empty"><span class="zt-battle__pos">${i + 1}</span><span>Empty</span></div>`);
+      ? `<button class="zt-slot zt-slot--${cls(f.rarity)}" type="button" data-btsub="pen" title="Edit line up">${pos}
+          ${winsOf(a.uid) >= CHAMPION_WINS ? `<span class="zt-slot__crown" title="Champion">${glyph('crown', '#FFC21A')}</span>` : ''}
+          <img src="${getAnimalThumb(f.id)}" alt=""><span class="zt-slot__name">${elementIcon(f.element)}${mutName(f.name, f.mutation)}</span>${fighterNums(f)}</button>`
+      : `<button class="zt-slot is-empty" type="button" data-btsub="pen">${pos}<span class="zt-slot__plus">+</span>Add</button>`);
   }
   document.querySelector('#bt-team').innerHTML = slots.join('');
 
   const fight = document.querySelector('#bt-fight');
   const resume = Boolean(state.battleLive && !state.battleLive.over); // battle yang belum selesai (mis. setelah reload)
   fight.disabled = !resume && (!team.length || energy <= 0);
-  fight.textContent = resume ? 'Resume your battle' : !team.length ? 'Catch an animal first' : energy <= 0 ? 'No battles left today' : 'Find opponent & fight';
+  fight.textContent = resume ? 'Resume your battle' : !team.length ? 'Catch an animal first' : energy <= 0 ? 'No battles left today' : 'Fight!';
 
   const pen = state.inventory.map(a => ({ a, f: fighterOf(a) })).filter(x => x.f)
     .sort((x, y) => fighterScore(y.f) - fighterScore(x.f));
   document.querySelector('#bt-pen').innerHTML = pen.length
-    ? pen.map(({ a, f }) => `<button class="zt-battle__pick ${team.includes(a.uid) ? 'is-on' : ''}" data-team="${a.uid}">${fighterCard(f, { wins: winsOf(a.uid) })}</button>`).join('')
+    ? pen.map(({ a, f }) => {
+      const n = team.indexOf(a.uid);
+      return `<button class="zt-pen zt-slot--${cls(f.rarity)} ${n >= 0 ? 'is-on' : ''}" type="button" data-team="${a.uid}">${n >= 0 ? `<span class="zt-pen__n">${n + 1}</span>` : ''}
+        <img src="${getAnimalThumb(f.id)}" alt=""><span class="zt-slot__name">${elementIcon(f.element)}${mutName(f.name, f.mutation)}</span>${fighterNums(f)}</button>`;
+    }).join('')
     : '<div class="zt-empty">YOUR PEN IS EMPTY · CATCH ANIMALS TO BUILD A TEAM</div>';
 
-  document.querySelectorAll('#bt-team [data-unteam]').forEach(el => {
-    el.onclick = () => {
-      sfx.playPop();
-      btTeam = team.filter(u => String(u) !== el.dataset.unteam);
-      scheduleTeamSave();
-      renderBattle();
-    };
-  });
   document.querySelectorAll('#bt-pen [data-team]').forEach(el => {
     el.onclick = () => {
       const uid = team.find(u => String(u) === el.dataset.team) ?? state.inventory.find(a => String(a.uid) === el.dataset.team)?.uid;
@@ -3081,7 +3167,7 @@ function renderChampions() {
   const list = [...state.inventory, ...state.storage].filter(a => winsOf(a.uid) > 0)
     .sort((x, y) => winsOf(y.uid) - winsOf(x.uid)).slice(0, 8);
   if (!list.length) {
-    box.innerHTML = `<div class="zt-row__desc">Every animal that wins ${CHAMPION_WINS} battles becomes a Champion, and you can mint it as an NFT on Base Sepolia.</div>`;
+    box.innerHTML = '<div class="zt-empty">NO WINS YET · WIN A BATTLE TO START</div>';
     return;
   }
   box.innerHTML = list.map(a => {
@@ -3095,7 +3181,7 @@ function renderChampions() {
     return `<div class="zt-row zt-champ">
       <img class="zt-foodrow__thumb" src="${getAnimalThumb(a.id)}" alt="">
       <div class="zt-row__main">
-        <div class="zt-title zt-row__title">${esc(a.name)} ${w >= CHAMPION_WINS ? '<span class="zt-champ__tag">CHAMPION</span>' : ''}</div>
+        <div class="zt-row__title">${mutName(a.name, a.mutation)} ${w >= CHAMPION_WINS ? '<span class="zt-champ__tag">CHAMPION</span>' : ''}</div>
         <div class="zt-bar"><i style="width:${Math.min(100, (w / CHAMPION_WINS) * 100)}%;background:var(--zt-legendary)"></i></div>
       </div>
       ${btn}
@@ -3118,7 +3204,7 @@ async function startBattle() {
   if (room) dropRoom(); // room teman yang masih menunggu dibatalkan: satu battle sekaligus
   const fight = document.querySelector('#bt-fight');
   fight.disabled = true;
-  fight.textContent = resume ? 'Loading…' : 'Finding an opponent…';
+  fight.textContent = resume ? 'Loading…' : 'Finding…';
   sfx.playPop();
   const r = await play('battleStart', resume ? {} : { uids });
   if (!r) { renderBattle(); return; }
@@ -3130,7 +3216,6 @@ document.querySelector('#bt-fight').onclick = () => startBattle();
 // ----- Battle 3D: masuk / keluar -----
 const bhEl = (id) => document.querySelector(`#bh-${id}`);
 const unitOf = (side) => bt.live.sides[side].team[bt.live.sides[side].active];
-const sideName = (side) => (side === 0 ? 'You' : bt.live.opp.name);
 const waitMs = (ms) => new Promise((res) => setTimeout(res, ms));
 
 /** @param {object} live  battle dari server. @param {{ room?: boolean }} [opts]  room = battle teman (lawan pemain langsung) */
@@ -3153,8 +3238,8 @@ function enterBattle(live, { room: inRoom = false } = {}) {
   world.startBattle(unitOf(0), unitOf(1));
   document.querySelector('#battle-hud').classList.remove('hidden', 'is-over');
   bhEl('result').classList.add('hidden');
-  bhEl('switch').classList.add('hidden');
-  setBattleMsg(live.turn > 0 ? 'Your battle continues!' : `${live.opp.bot ? 'A' : 'Trainer'} ${live.opp.name} wants to battle!`);
+  closeSwitch();
+  setBattleMsg(live.turn > 0 ? 'Battle continues!' : `VS ${live.opp.name}`);
   renderBattleHud();
   syncModalState();
 }
@@ -3181,9 +3266,15 @@ function exitBattle() {
   if (reopen) { openBattle(); openModal('battle'); }
 }
 
-function setBattleMsg(text) { bhEl('msg').textContent = text; }
+/** Pesan pendek di pita atas layar (kosong = pita disembunyikan). Teks tampil huruf besar lewat CSS. */
+function setBattleMsg(text) {
+  const el = bhEl('msg');
+  if (el.textContent === text) return;
+  el.textContent = text;
+  el.classList.remove('is-on');
+  if (text) { void el.offsetWidth; el.classList.add('is-on'); } // ulang animasi "letup"
+}
 
-/** Kartu HP dua sisi + tombol jurus, dari bt.live (salinan yang dimajukan seiring animasi). */
 /**
  * innerHTML hanya kalau isinya berubah. HUD battle digambar ulang sangat sering (battle teman: tiap jawaban server,
  * ±1 dtk); tanpa ini tombol jurus dibuat ulang tiap kali, sehingga ketukan yang sedang berlangsung bisa hilang
@@ -3195,18 +3286,69 @@ function setHtml(el, html) {
   el.innerHTML = html;
 }
 
+/** Tutup pilihan ganti hewan di wheel (kembali ke 4 jurus). */
+function closeSwitch() { if (bt) bt.switching = false; }
+
+// Wheel (0.28.0): sudut tiap tile di busur kiri-atas hub (0° = kanan, searah jarum jam) dan kemiringannya.
+const WHEEL_ANGLE = [280, 243, 207, 170];
+const WHEEL_TILT = [-4, 3, -3, 4];
+const statChip = (label, value, tone = '') => `<span class="${tone}"><s>${label}</s>${value}</span>`;
+
+/**
+ * Label angka sebuah jurus (hover di PC, tahan di HP), dihitung dari rumus di battleRules.js tanpa mengubahnya.
+ * ATK = damage dasar sebelum acak ±15% dan kritikal.
+ */
+function moveStats(f, key, foe) {
+  if (key === 'strike') return statChip('ATK', formatNum(f.atk)) + statChip('HIT', '100%');
+  if (key === 'element') {
+    const eff = elementMultiplier(f.element, foe.element);
+    return statChip('ATK', formatNum(Math.round(f.atk * 1.2 * eff))) + statChip('HIT', '95%')
+      + (eff !== 1 ? statChip('VS', `×${eff}`, eff > 1 ? 'is-up' : 'is-down') : '');
+  }
+  if (key === 'switch') return statChip('ATK', '0') + statChip('TURN', 'USED');
+  if (f.role === 'tank') return statChip('DMG TAKEN', '−50%', 'is-up') + statChip('ATK', '0');
+  if (f.role === 'striker') return statChip('ATK', formatNum(Math.round(f.atk * 1.8))) + statChip('HIT', '70%');
+  if (f.role === 'swift') return statChip('ATK', formatNum(Math.round(f.atk * 0.9))) + statChip('HIT', '100%') + statChip('ORDER', '1ST', 'is-up');
+  return statChip('HEAL', `+${formatNum(Math.round(f.maxHp * 0.3))} HP`, 'is-up');
+}
+
+/** Satu tile wheel. k = posisi 0–3 (juga hotkey k+1). */
+function wheelTile(k, { data, cls = '', style = '', icon, name, uses = null, hint, off }) {
+  return `<button class="zt-bmove zt-wheel__tile ${cls}" type="button" ${data} data-k="${k}" ${off ? 'disabled' : ''}
+    style="--a:${WHEEL_ANGLE[k]}deg;--tilt:${WHEEL_TILT[k]}deg;--i:${k};${style}">
+    <span class="zt-wheel__face"></span><span class="zt-wheel__in"><span class="zt-wheel__ico">${icon}</span><span class="zt-wheel__name">${name}</span></span>
+    <kbd class="zt-wheel__key">${k + 1}</kbd>${uses === null ? '' : `<span class="zt-wheel__uses ${uses === 0 ? 'is-zero' : ''}">${uses}</span>`}
+    <span class="zt-wheel__hint">${hint}</span></button>`;
+}
+
+/** Label di bawah hub: giliran siapa / menunggu / sisa waktu (battle teman). */
+function hubTag() {
+  if (!bt || bt.over) return '';
+  const inRoom = Boolean(bt.room);
+  if (inRoom && room?.moved) return 'Waiting';
+  if (bt.auto) return 'Auto';
+  if (bt.busy) return '';
+  const v = inRoom ? room?.view : null;
+  const sec = v?.deadline ? ` · ${Math.max(0, Math.ceil((v.deadline - client.now()) / 1000))}` : '';
+  return (bt.switching ? 'Switch to' : 'Your move') + sec;
+}
+
+/** Kartu HP dua sisi + wheel jurus, dari bt.live (salinan yang dimajukan seiring animasi). */
 function renderBattleHud() {
   if (!bt) return;
   for (const [side, key] of [[1, 'foe'], [0, 'me']]) {
     const u = unitOf(side);
     const f = fighterOf(u);
-    bhEl(`${key}-name`).textContent = f.name;
-    setHtml(bhEl(`${key}-tags`), elementTag(f.element) + mutTag(f.mutation));
+    setHtml(bhEl(`${key}-el`), elementIcon(f.element));
+    const nameEl = bhEl(`${key}-name`);
+    setHtml(nameEl, mutName(f.name, f.mutation));
+    nameEl.style.setProperty('--len', Math.max(8, f.name.length));
     const pct = Math.max(0, Math.min(100, (u.hp / f.maxHp) * 100));
     const bar = bhEl(`${key}-hp`);
     bar.style.width = `${pct}%`;
     bar.dataset.level = pct > 50 ? 'ok' : pct > 20 ? 'low' : 'crit';
-    bhEl(`${key}-hptext`).textContent = `${formatNum(Math.ceil(u.hp))} / ${formatNum(f.maxHp)} HP`;
+    bhEl(`${key}-ghost`).style.width = `${pct}%`; // jejak putih menyusul pelan (CSS transition-delay)
+    setHtml(bhEl(`${key}-hptext`), `${formatNum(Math.ceil(u.hp))}<small>/${formatNum(f.maxHp)}</small>`);
     setHtml(bhEl(`${key}-team`), bt.live.sides[side].team
       .map((m, i) => `<i class="${m.hp <= 0 ? 'is-out' : i === bt.live.sides[side].active ? 'is-on' : ''}"></i>`).join(''));
   }
@@ -3217,36 +3359,59 @@ function renderBattleHud() {
 
   const me = unitOf(0);
   const mf = fighterOf(me);
-  const left = { strike: null, element: me.el, skill: me.sk };
+  const foe = fighterOf(unitOf(1));
   const locked = bt.busy || bt.over || bt.auto || (inRoom && Boolean(room?.moved)); // battle teman: sudah memilih = menunggu lawan
-  const bench = bt.live.sides[0].team.some((m, i) => i !== bt.live.sides[0].active && m.hp > 0);
-  setHtml(bhEl('moves'), movesOf(mf).map((m, i) => {
-    const uses = left[m.key];
-    const off = locked || uses === 0;
-    return `<button class="zt-btn zt-bmove zt-bmove--${m.key}" data-bmove="${m.key}" ${off ? 'disabled' : ''} title="${esc(m.desc)}"
-      ${m.key === 'element' ? `style="--c:${ELEMENTS[mf.element].color}"` : ''}>
-      <kbd class="zt-hk is-always">${i + 1}</kbd><span class="zt-bmove__name">${esc(m.name)}</span>
-      <span class="zt-bmove__sub">${uses === null ? esc(m.desc) : `${uses}/${m.max} left · ${esc(m.desc)}`}</span></button>`;
-  }).join('') + `<button class="zt-btn zt-btn--plain zt-bmove" data-bmove="switch" ${locked || !bench ? 'disabled' : ''}>
-      <kbd class="zt-hk is-always">4</kbd><span class="zt-bmove__name">Switch</span><span class="zt-bmove__sub">Send another animal (uses your turn)</span></button>`);
-  bhEl('auto').textContent = `Auto: ${bt.auto ? 'On' : 'Off'}`;
+  const side0 = bt.live.sides[0];
+  const bench = side0.team.map((m, i) => ({ m, i })).filter(({ i }) => i !== side0.active);
+  if (locked || !bench.some(({ m }) => m.hp > 0)) bt.switching = false;
+  let tiles;
+  if (bt.switching) {
+    tiles = bench.slice(0, 3).map(({ m, i }, k) => {
+      const f = fighterOf(m);
+      const up = m.hp > 0;
+      return wheelTile(k, {
+        data: `data-bswitch="${i}"`, cls: 'zt-wheel__tile--mon', off: !up,
+        icon: `<img src="${getAnimalThumb(f.id)}" alt="">`,
+        name: `${mutName(f.name, f.mutation)}<span class="zt-wheel__mhp"><i style="width:${Math.max(0, Math.min(100, (m.hp / f.maxHp) * 100))}%"></i></span>`,
+        hint: up ? statChip('HP', `${formatNum(Math.ceil(m.hp))}/${formatNum(f.maxHp)}`) + statChip('ATK', formatNum(f.atk)) : statChip('HP', 'KO', 'is-down'),
+      });
+    }).join('') + wheelTile(3, { data: 'data-bswitch="cancel"', cls: 'zt-wheel__tile--plain', icon: glyph('back'), name: 'Back', hint: statChip('MOVES', '1–3') });
+  } else {
+    const left = { strike: null, element: me.el, skill: me.sk };
+    const look = {
+      strike: { cls: 'zt-wheel__tile--strike', icon: glyph('paw') },
+      element: { cls: 'zt-wheel__tile--element', icon: glyph(mf.element), style: `--c:${ELEMENTS[mf.element].color}` },
+      skill: { cls: 'zt-wheel__tile--skill', icon: glyph(SKILL_ICON[mf.role]) },
+    };
+    tiles = movesOf(mf).map((m, k) => {
+      const uses = left[m.key];
+      return wheelTile(k, {
+        data: `data-bmove="${m.key}"`, ...look[m.key], name: esc(m.name), uses, off: locked || uses === 0,
+        hint: uses === 0 ? statChip('LEFT', '0', 'is-down') : moveStats(mf, m.key, foe),
+      });
+    }).join('') + wheelTile(3, {
+      data: 'data-bmove="switch"', cls: 'zt-wheel__tile--plain', icon: glyph('swap'), name: 'Switch',
+      off: locked || !bench.some(({ m }) => m.hp > 0), hint: moveStats(mf, 'switch', foe),
+    });
+  }
+  setHtml(bhEl('moves'), tiles);
+  const wheel = bhEl('wheel');
+  wheel.classList.toggle('is-closed', locked);
+  wheel.classList.toggle('is-switch', Boolean(bt.switching));
+  const hub = bhEl('hub-img');
+  const thumb = getAnimalThumb(mf.id);
+  if (hub.getAttribute('src') !== thumb) hub.src = thumb;
+  bhEl('hub-tag').textContent = hubTag();
+
+  bhEl('auto').classList.toggle('is-on', bt.auto);
   bhEl('auto').disabled = bt.over;
   bhEl('auto').classList.toggle('hidden', inRoom); // melawan teman: tidak ada Auto / Skip
   bhEl('skip').classList.toggle('hidden', inRoom || !bt.auto || bt.over);
   bhEl('chat-btn').classList.toggle('hidden', !inRoom);
-  bhEl('forfeit').textContent = inRoom ? 'Leave' : 'Forfeit';
+  bhEl('forfeit-lbl').textContent = inRoom ? 'Leave' : 'Forfeit';
+  bhEl('forfeit').setAttribute('aria-label', inRoom ? 'Leave' : 'Forfeit');
   bhEl('forfeit').disabled = inRoom ? bt.over : bt.busy || bt.over;
   if (inRoom) tickRoomClock();
-}
-
-function renderBattleSwitch() {
-  const side = bt.live.sides[0];
-  bhEl('switch').innerHTML = side.team.map((m, i) => {
-    if (i === side.active) return '';
-    const f = fighterOf(m);
-    return `<button class="zt-btn zt-btn--sm ${m.hp > 0 ? 'zt-btn--good' : ''}" data-bswitch="${i}" ${m.hp > 0 ? '' : 'disabled'}>
-      ${esc(f.name)} · ${m.hp > 0 ? `${formatNum(Math.ceil(m.hp))}/${formatNum(f.maxHp)} HP` : 'knocked out'}</button>`;
-  }).join('') + '<button class="zt-btn zt-btn--sm zt-btn--plain" data-bswitch="cancel">Back</button>';
 }
 
 /** Angka melayang di atas petarung (damage merah, pulih hijau). */
@@ -3272,10 +3437,10 @@ async function playBattleEvents(events, fast = false) {
     if (!bt) return;
     if (e.t === 'switch' || e.t === 'send') {
       const side = bt.live.sides[e.s];
-      if (e.t === 'switch' && !fast) { setBattleMsg(`${sideName(e.s)} call${e.s === 0 ? '' : 's'} ${fighterOf(unitOf(e.s)).name} back!`); await pause(stage.anim(e.s, 'out') + 80); }
+      if (e.t === 'switch' && !fast) { setBattleMsg(`${e.s === 0 ? '' : 'Foe '}${fighterOf(unitOf(e.s)).name} · back!`); await pause(stage.anim(e.s, 'out') + 80); }
       side.active = e.to;
       const f = fighterOf(unitOf(e.s));
-      if (!fast) { stage.swap(e.s, unitOf(e.s)); sfx.playPop(); setBattleMsg(`${sideName(e.s)} send${e.s === 0 ? '' : 's'} out ${f.name}!`); }
+      if (!fast) { stage.swap(e.s, unitOf(e.s)); sfx.playPop(); setBattleMsg(e.s === 0 ? `Go, ${f.name}!` : `Foe sends ${f.name}`); }
       renderBattleHud();
       await pause(650);
     } else if (e.t === 'move') {
@@ -3283,7 +3448,7 @@ async function playBattleEvents(events, fast = false) {
       const u = unitOf(e.s);
       if (e.key === 'element') u.el = Math.max(0, u.el - 1);
       else if (e.key === 'skill') u.sk = Math.max(0, u.sk - 1);
-      setBattleMsg(`${e.s === 0 ? '' : 'Foe '}${f.name} used ${e.name}!`);
+      setBattleMsg(`${e.s === 0 ? '' : 'Foe '}${f.name} · ${e.name}!`);
       if (next && (next.t === 'hit' || next.t === 'miss')) { if (!fast) { stage.anim(e.s, 'attack'); sfx.playThrow(e.key === 'strike' ? 8 : 16); } await pause(230); }
       else await pause(350);
     } else if (e.t === 'guard') {
@@ -3291,7 +3456,7 @@ async function playBattleEvents(events, fast = false) {
       await pause(600);
     } else if (e.t === 'miss') {
       if (!fast) stage.anim(1 - e.s, 'miss');
-      setBattleMsg('It missed!');
+      setBattleMsg('Missed!');
       await pause(650);
     } else if (e.t === 'hit') {
       const attacker = fighterOf(unitOf(e.s));
@@ -3301,8 +3466,8 @@ async function playBattleEvents(events, fast = false) {
         battleFloat(e.ts, `-${formatNum(e.dmg)}`, e.crit ? 'is-crit' : '');
         sfx.playPop();
       }
-      const notes = [e.crit ? 'Critical hit!' : '', e.eff > 1 ? 'Element advantage!' : e.eff < 1 ? 'Resisted…' : '', e.guard ? 'Guard halved it.' : ''].filter(Boolean);
-      if (notes.length) setBattleMsg(notes.join(' '));
+      const notes = [e.crit ? 'Critical!' : '', e.eff > 1 ? 'Super effective!' : e.eff < 1 ? 'Resisted' : '', e.guard ? 'Guarded' : ''].filter(Boolean);
+      if (notes.length) setBattleMsg(notes.join(' · '));
       renderBattleHud();
       await pause(700);
     } else if (e.t === 'heal') {
@@ -3312,7 +3477,7 @@ async function playBattleEvents(events, fast = false) {
       await pause(700);
     } else if (e.t === 'faint') {
       const f = fighterOf(unitOf(e.s));
-      setBattleMsg(`${e.s === 0 ? '' : 'Foe '}${f.name} is knocked out!`);
+      setBattleMsg(`${e.s === 0 ? '' : 'Foe '}${f.name} · KO!`);
       if (!fast) { stage.anim(e.s, 'faint'); sfx.playCoins(); }
       renderBattleHud();
       await pause(850);
@@ -3334,7 +3499,7 @@ async function battleMove(move, all = false) {
   if (bt?.room) { roomMove(move); return; }
   if (!bt || bt.busy || bt.over) return;
   bt.busy = true;
-  bhEl('switch').classList.add('hidden');
+  closeSwitch();
   renderBattleHud();
   let r;
   try {
@@ -3361,7 +3526,7 @@ async function battleMove(move, all = false) {
   afterAction(r.result);
   renderBattleHud();
   if (bt.auto) setTimeout(() => { if (bt?.auto && !bt.busy && !bt.over) battleMove('auto'); }, 350);
-  else setBattleMsg(`What will ${fighterOf(unitOf(0)).name} do?`);
+  else setBattleMsg('');
 }
 
 function showBattleFinal(final) {
@@ -3376,7 +3541,7 @@ function showBattleFinal(final) {
     <div class="zt-bresult__reward">${final.trophyDelta > 0 ? '+' : ''}${final.trophyDelta} 🏆 · now ${formatNum(final.trophies)}${final.cash ? ` · +$${formatNum(final.cash)}` : ''}</div>
     ${champs.map((n) => `<div class="zt-bresult__champ">${esc(n.toUpperCase())} IS NOW A CHAMPION!</div>`).join('')}
     <div class="zt-row__desc">${final.energy} battle${final.energy === 1 ? '' : 's'} left today</div>`;
-  setBattleMsg(final.win ? 'You won the battle!' : final.forfeit ? 'You left the battle.' : 'You lost the battle.');
+  setBattleMsg(final.win ? 'You won!' : final.forfeit ? 'You left the battle' : 'You lost');
   if (final.win) {
     sfx.playLevelUp();
     confetti({ particleCount: champs.length ? 140 : 80, spread: 75, origin: { y: 0.5 } });
@@ -3403,30 +3568,48 @@ async function forfeitBattle() {
   else renderBattleHud();
 }
 
-/** Tombol angka 1–4 selama battle. */
+/** Tombol angka 1–4 selama battle = tile wheel ke-1–4 (juga saat memilih hewan pengganti). */
 function battleHotkey(i) {
   if (!bt || bt.busy || bt.over || bt.auto) return;
-  const b = bhEl('moves').querySelectorAll('[data-bmove]')[i];
+  const b = bhEl('moves').querySelector(`[data-k="${i}"]`);
   if (b && !b.disabled) b.click();
 }
 
+// HP: tahan tile ±0,35 dtk = lihat angkanya tanpa menjalankan jurus (ketukan biasa langsung jalan).
+let wheelPeek = null;
+bhEl('moves').addEventListener('pointerdown', (e) => {
+  const b = e.target.closest('.zt-wheel__tile');
+  if (!b || e.pointerType === 'mouse') return;
+  clearTimeout(wheelPeek?.timer);
+  wheelPeek = { b, shown: false, timer: setTimeout(() => { wheelPeek.shown = true; b.classList.add('is-peek'); }, 350) };
+});
+const endPeek = () => {
+  if (!wheelPeek) return;
+  clearTimeout(wheelPeek.timer);
+  wheelPeek.b.classList.remove('is-peek');
+  if (!wheelPeek.shown) wheelPeek = null;
+};
+['pointerup', 'pointercancel', 'pointerleave'].forEach((t) => bhEl('moves').addEventListener(t, endPeek));
+bhEl('moves').addEventListener('contextmenu', (e) => { if (e.target.closest('.zt-wheel__tile')) e.preventDefault(); });
+
 bhEl('moves').addEventListener('click', (e) => {
-  const b = e.target.closest('[data-bmove]');
+  const b = e.target.closest('.zt-wheel__tile');
+  if (wheelPeek?.shown) { wheelPeek = null; return; } // tadi ditahan untuk melihat angka
+  wheelPeek = null;
   if (!b || b.disabled || !bt) return;
   sfx.playPop();
+  if (b.dataset.bswitch !== undefined) {
+    bt.switching = false;
+    if (b.dataset.bswitch === 'cancel') renderBattleHud();
+    else battleMove({ switch: Number(b.dataset.bswitch) });
+    return;
+  }
   if (b.dataset.bmove === 'switch') {
-    renderBattleSwitch();
-    bhEl('switch').classList.toggle('hidden');
+    bt.switching = true;
+    renderBattleHud();
     return;
   }
   battleMove(b.dataset.bmove);
-});
-bhEl('switch').addEventListener('click', (e) => {
-  const b = e.target.closest('[data-bswitch]');
-  if (!b || b.disabled || !bt) return;
-  sfx.playPop();
-  bhEl('switch').classList.add('hidden');
-  if (b.dataset.bswitch !== 'cancel') battleMove({ switch: Number(b.dataset.bswitch) });
 });
 bhEl('auto').onclick = () => {
   if (!bt || bt.over) return;
@@ -3629,7 +3812,7 @@ function restartRoomBattle(view) {
   bt.busy = false;
   document.querySelector('#battle-hud').classList.remove('is-over');
   bhEl('result').classList.add('hidden');
-  bhEl('switch').classList.add('hidden');
+  closeSwitch();
   world.battleStage.start(unitOf(0), unitOf(1));
   sfx.playPop();
   showNotice('REMATCH!');
@@ -3646,7 +3829,7 @@ async function pumpRoom() {
     while (r.alive && bt?.room && r.batches.length) {
       const b = r.batches.shift();
       bt.busy = true;
-      bhEl('switch').classList.add('hidden');
+      closeSwitch();
       renderBattleHud();
       await playBattleEvents(b.ev);
       if (bt) bt.busy = false;
@@ -3673,29 +3856,30 @@ async function pumpRoom() {
 function roomPrompt() {
   if (!bt?.room || !room || bt.busy || bt.over) return;
   const v = room.view;
-  if (!v.deadline && !room.moved) setBattleMsg(`Pick your move · waiting for ${foeName()} to enter the arena…`);
-  else if (room.moved) setBattleMsg(`Waiting for ${foeName()}…`);
-  else if (v.moved[1]) setBattleMsg(`${foeName()} is ready · pick your move!`);
-  else setBattleMsg(`What will ${fighterOf(unitOf(0)).name} do?`);
+  if (room.moved) setBattleMsg(`Waiting for ${foeName()}…`);
+  else if (!v.deadline) setBattleMsg(`Waiting for ${foeName()} to enter…`);
+  else if (v.moved[1]) setBattleMsg(`${foeName()} is ready!`);
+  else setBattleMsg('');
 }
 
-/** Hitung mundur giliran (jam server; lewat batas = AI memilihkan). */
+/** Hitung mundur giliran (jam server; lewat batas = AI memilihkan): cincin di sekeliling hub + detik di labelnya. */
 function tickRoomClock() {
   const el = bhEl('timer');
   const v = room?.view;
   const on = Boolean(bt?.room && !bt.over && !bt.busy && v?.deadline);
   el.classList.toggle('hidden', !on);
   if (!on) return;
-  const left = Math.max(0, Math.ceil((v.deadline - client.now()) / 1000));
-  el.textContent = `${left}s`;
+  const left = Math.max(0, (v.deadline - client.now()) / 1000);
+  el.style.setProperty('--left', Math.min(1, left / TURN_SECONDS).toFixed(3));
   el.classList.toggle('is-low', left <= 5);
+  bhEl('hub-tag').textContent = hubTag();
 }
 
 async function roomMove(move) {
   const r = room;
   if (!r?.alive || !bt?.room || bt.busy || bt.over || r.moved) return;
   r.moved = true;
-  bhEl('switch').classList.add('hidden');
+  closeSwitch();
   renderBattleHud();
   roomPrompt();
   r.sending = true;
@@ -3741,7 +3925,7 @@ function showRoomFinal(v) {
   again.textContent = v.foe?.left ? 'Friend left' : v.again[0] ? `Waiting for ${foe}…` : v.again[1] ? `${foe} wants a rematch!` : 'Rematch';
   bhEl('continue').textContent = 'Leave';
   if (!first) return;
-  setBattleMsg(win ? 'You won the battle!' : 'You lost the battle.');
+  setBattleMsg(win ? 'You won!' : 'You lost');
   renderBattleHud();
   if (win) {
     sfx.playLevelUp();
@@ -3954,7 +4138,7 @@ function renderFriend() {
   if (box.dataset.key === key) return;
   box.dataset.key = key;
   if (!ONLINE) {
-    box.innerHTML = '<div class="zt-row__desc">Friend battles need the online game (Hard mode with cloud save).</div>';
+    box.innerHTML = '<div class="zt-row__desc">Needs the online game (Hard mode with cloud save).</div>';
     return;
   }
   if (waiting) {
@@ -3962,7 +4146,7 @@ function renderFriend() {
       <div class="zt-friend__wait">
         <div class="zt-friend__label">Room PIN</div>
         <div id="fr-pin-show" class="zt-title zt-friend__pin">${esc(formatPin(v.pin))}</div>
-        <div class="zt-row__desc">Share this PIN with your friend. The battle starts as soon as they join, wherever you are in the zoo.</div>
+        <div class="zt-row__desc">Share it. The battle starts when your friend joins.</div>
         <div class="zt-friend__row">
           <button id="fr-copy" class="zt-btn zt-btn--primary zt-btn--sm">Copy PIN</button>
           <button id="fr-cancel" class="zt-btn zt-btn--plain zt-btn--sm">Cancel room</button>
@@ -3976,13 +4160,12 @@ function renderFriend() {
     return;
   }
   box.innerHTML = `
+    <button id="fr-create" class="zt-btn zt-btn--accent">Create room</button>
+    <div class="zt-friend__or">or join</div>
     <div class="zt-friend__row">
-      <button id="fr-create" class="zt-btn zt-btn--accent">Create room</button>
-      <span class="zt-friend__or">or</span>
       <input id="fr-pin" class="zt-friend__input" inputmode="numeric" maxlength="7" placeholder="Friend's PIN" autocomplete="off" aria-label="Room PIN">
       <button id="fr-join" class="zt-btn zt-btn--primary">Join</button>
-    </div>
-    <div class="zt-row__desc">Real-time match against a friend with the team above, with chat and stickers. Friendly: no trophies, cash or daily battles used.</div>`;
+    </div>`;
   const pinInput = box.querySelector('#fr-pin');
   pinInput.oninput = () => { pinInput.value = cleanPin(pinInput.value); };
   pinInput.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); joinRoom(); } };
