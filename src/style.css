@@ -64,16 +64,25 @@ body { font-family: var(--zt-font-ui, 'Fredoka', sans-serif); font-weight: 600; 
 .zt-web3__title { font-size: 18px; color: var(--zt-ink); }
 .zt-web3 .zt-row { background: var(--zt-panel); }
 /* ---------- Food Bag (kiri bawah) ---------- */
-/* satu baris: [ikon] Nama [Basic/Enhanced] ··· Zona [F] */
-.zt-foodbag { left: 12px; bottom: 104px; display: flex; flex-direction: row; align-items: center; gap: 8px; padding: 6px 10px 10px;
-  min-width: 240px; max-width: calc(100vw - 24px); cursor: pointer; text-align: left; font: inherit; color: var(--zt-ink); transition: transform .1s; }
+.zt-foodbag { left: 12px; bottom: 104px; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 8px 12px 12px;
+  min-width: 170px; cursor: pointer; text-align: left; font: inherit; color: var(--zt-ink); transition: transform .1s; }
 .zt-foodbag:hover { transform: translateY(-2px); }
 .zt-foodbag:active { transform: translateY(1px); }
-.zt-foodbag__swatch { width: 32px; height: 32px; flex: none; border: 3px solid var(--zt-ink); border-radius: 6px; box-shadow: inset 0 -5px 0 rgba(27,34,51,.25); }
-.zt-foodbag__name { font-size: 17px; line-height: 1.1; color: var(--zt-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.zt-foodbag .zt-foodtier { flex: none; margin-left: 0; }
-.zt-foodbag__zone { margin-left: auto; padding-left: 12px; flex: none; font-size: 14px; font-weight: 700; color: #5E6B78; white-space: nowrap; }
-.zt-foodbag .zt-hk { margin-left: 2px; flex: none; }
+.zt-foodbag__label { display: flex; align-items: center; gap: 6px; font-family: var(--zt-font-title); font-size: 12px; letter-spacing: .05em; color: #5E6B78; }
+.zt-foodbag__item { display: flex; align-items: center; gap: 10px; }
+.zt-foodbag__swatch { width: 34px; height: 34px; flex: none; border: 3px solid var(--zt-ink); border-radius: 6px; box-shadow: inset 0 -5px 0 rgba(27,34,51,.25); }
+.zt-foodbag__text { display: flex; flex-direction: column; line-height: 1.1; }
+.zt-foodbag__name { font-size: 18px; color: var(--zt-ink); }
+.zt-foodbag__sub { font-size: 12px; color: #5E6B78; }
+.zt-foodbag #foodbag-tier, .zt-foodbag__zone { display: none; }
+/* HP: satu baris [ikon] Nama [Basic/Enhanced] ··· Zona (tanpa label & rarity) */
+.zt-root.is-touch .zt-foodbag { flex-direction: row; align-items: center; }
+.zt-root.is-touch .zt-foodbag__label, .zt-root.is-touch .zt-foodbag__sub { display: none; }
+.zt-root.is-touch .zt-foodbag__item { flex: 1; min-width: 0; gap: 8px; }
+.zt-root.is-touch .zt-foodbag__text { min-width: 0; }
+.zt-root.is-touch .zt-foodbag__name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.zt-root.is-touch .zt-foodbag #foodbag-tier { display: inline-block; flex: none; margin-left: 0; }
+.zt-root.is-touch .zt-foodbag__zone { display: block; margin-left: auto; padding-left: 12px; flex: none; font-size: 14px; font-weight: 700; color: #5E6B78; white-space: nowrap; }
 .zt-foodbag.is-legend { background: #FFE9A8; box-shadow: inset 0 -6px 0 #F2C94C, 0 5px 0 var(--zt-ink); }
 .zt-foodrow__swatch { width: 30px; height: 30px; flex: none; border: 3px solid var(--zt-ink); border-radius: 6px; box-shadow: inset 0 -4px 0 rgba(27,34,51,.25); }
 .zt-foodrow.is-active { outline: 3px solid var(--zt-good); outline-offset: 1px; background: var(--zt-white); }
@@ -267,6 +276,7 @@ body { font-family: var(--zt-font-ui, 'Fredoka', sans-serif); font-weight: 600; 
   .zt-throw { bottom: 12px; left: auto !important; right: 8px; translate: none !important; transform: none; width: calc(100vw - 24px - 128px); padding: 10px 10px 14px; gap: 8px; }
   .zt-throw__btn { padding-left: .7em; padding-right: .7em; }
   .zt-foodbag { left: 8px; bottom: 12px; min-width: 0; width: 128px; padding: 6px 8px 10px; }
+  .zt-foodbag__label { font-size: 10px; }
   .zt-foodbag__name { font-size: 15px; }
   .zt-foodbag__swatch { width: 26px; height: 26px; }
   #context-action-bar { bottom: calc(var(--zt-throw-h, 220px) + 26px); }

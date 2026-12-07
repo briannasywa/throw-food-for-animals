@@ -182,13 +182,19 @@ app.innerHTML = `
     </div>
   </div>
 
-  <!-- Food Bag: satu baris [ikon] Nama [Basic/Enhanced] ··· Zona; klik / F → inventory makanan -->
-  <button id="btn-food-bag" class="zt-panel zt-foodbag absolute z-20" title="Food Bag (F)">
-    <span id="foodbag-swatch" class="zt-foodbag__swatch"></span>
-    <span id="foodbag-name" class="zt-title zt-foodbag__name">Carrot</span>
-    <span id="foodbag-tier" class="zt-foodtier zt-foodtier--basic">Basic</span>
-    <span id="foodbag-sub" class="zt-foodbag__zone">Lobby</span>
-    ${hk('F', true)}
+  <!-- Food Bag (kiri bawah): hanya makanan yang di-equip; klik → inventory.
+       PC: kartu "FOOD BAG" + nama + "Zona · rarity". HP: satu baris [ikon] Nama [Basic/Enhanced] ··· Zona. -->
+  <button id="btn-food-bag" class="zt-panel zt-foodbag absolute z-20">
+    <span class="zt-foodbag__label">FOOD BAG${hk('F', true)}</span>
+    <span class="zt-foodbag__item">
+      <span id="foodbag-swatch" class="zt-foodbag__swatch"></span>
+      <span class="zt-foodbag__text">
+        <span id="foodbag-name" class="zt-title zt-foodbag__name">Carrot</span>
+        <span id="foodbag-sub" class="zt-foodbag__sub">Luck ×1</span>
+      </span>
+      <span id="foodbag-tier" class="zt-foodtier zt-foodtier--basic">Basic</span>
+      <span id="foodbag-zone" class="zt-foodbag__zone">Lobby</span>
+    </span>
   </button>
 
   <!-- HP: joystick virtual (kiri bawah) -->
@@ -1061,15 +1067,22 @@ function renderFoodBag() {
   sw.style.backgroundImage = fthumb ? `url(${fthumb})` : '';
   sw.classList.toggle('has-thumb', !!fthumb);
   updateThrowEstimate(true);
-  // Satu baris: Nama [Basic/Enhanced] ··· Zona (Legendary Bait: jumlah di tag, kanan "Legendary")
-  document.querySelector('#foodbag-name').textContent = leg ? 'Legendary Bait' : f.name;
+  // PC: nama + "Zona · rarity". HP satu baris: Nama [Basic/Enhanced] ··· Zona (Legendary Bait: jumlah di tag)
+  document.querySelector('#foodbag-name').textContent = leg ? (isTouchUI ? 'Legendary Bait' : `Legendary ×${state.legendaryBaits}`) : f.name;
+  document.querySelector('#foodbag-sub').textContent = leg ? 'Guaranteed Legendary' : foodLuckLabel(f);
   const tier = document.querySelector('#foodbag-tier');
   tier.textContent = leg ? `×${state.legendaryBaits}` : (f.tier === 'enhanced' ? 'Enhanced' : 'Basic');
   tier.className = `zt-foodtier zt-foodtier--${leg || f.tier === 'enhanced' ? 'enhanced' : 'basic'}`;
-  document.querySelector('#foodbag-sub').textContent = leg ? 'Legendary' : (foodZoneOf(f)?.name || '');
+  document.querySelector('#foodbag-zone').textContent = leg ? 'Legendary' : (foodZoneOf(f)?.name || '');
   document.querySelector('#btn-food-bag').classList.toggle('is-enhanced', !leg && f.tier === 'enhanced');
   document.querySelector('#btn-food-bag').classList.toggle('is-legend', leg);
   if (!document.querySelector('#modal-food').classList.contains('hidden')) renderFoodBagModal();
+}
+
+// Teks singkat makanan (Food Bag PC): zona + rentang rarity, mis. "Farm · Common–Rare" (gameData.js → foodRarities)
+function foodLuckLabel(f) {
+  const z = foodZoneOf(f);
+  return z ? `${z.name} · ${foodRarityLabel(f)}` : '';
 }
 
 function equipFood(idx) {
