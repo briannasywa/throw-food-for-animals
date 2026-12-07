@@ -293,7 +293,11 @@ export function createDevMode({ state, world, sfx, isTouch = false, refreshAll, 
   });
 
   window.addEventListener('keydown', (e) => {
-    if (e.key === 'F9') { e.preventDefault(); toggle(); }
+    if (e.key === 'F9') {
+      if (world?.inBattle || document.body.classList.contains('has-overlay') || document.body.classList.contains('is-throwing')) return;
+      e.preventDefault();
+      toggle();
+    }
     if (e.key === 'Escape' && !root.classList.contains('hidden')) toggle(false);
   });
 

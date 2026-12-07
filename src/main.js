@@ -1549,6 +1549,7 @@ let cineMode = null;
 function showCinematic(mode, zone) {
   cineMode = mode;
   document.querySelector('.zt-root').classList.add('is-cinematic');
+  devToolsHandle?.toggle(false);
   document.querySelector('#cine').classList.remove('hidden');
   if (camLock) world.setCameraLock(false);
   document.querySelector('.zt-root').classList.toggle('is-cine-throw', mode === 'throw');
@@ -1736,7 +1737,9 @@ setInterval(() => {
     enterArea(world.currentStation.id);
   }
   // selama makanan terbang: pita sinematik disembunyikan supaya HUD jarak terlihat
-  document.querySelector('.zt-root').classList.toggle('is-throwing', cineMode === 'throw' && world.isThrowing);
+  const throwing = cineMode === 'throw' && world.isThrowing;
+  document.querySelector('.zt-root').classList.toggle('is-throwing', throwing);
+  document.body.classList.toggle('is-throwing', throwing);
 
   // Panel lempar (meter, Throw, Food Bag, slider) hanya muncul di mode lempar dan disembunyikan selama lemparan
   // supaya animasinya tidak tertutup; muncul lagi ±0,7 dtk setelah selesai, saat kamera kembali ke posisi lempar.
@@ -1773,9 +1776,12 @@ const anyModalOpen = () => MODALS.some(id => isShown(`#modal-${id}`))
 
 function syncModalState() {
   const open = anyModalOpen();
+  const ov = overlayOpen() || isShown('#modal-confirm');
   world.setInputBlocked(open);
   document.body.classList.toggle('has-modal', open);
-  if (open) devToolsHandle?.toggle(false);
+  document.body.classList.toggle('has-overlay', ov);
+  document.body.classList.toggle('is-battle', Boolean(bt));
+  if (open || bt) devToolsHandle?.toggle(false);
   // Camera lock: lepas kursor selama menu / mode sinematik, kunci lagi setelah ditutup
   if (camLock) world.setCameraLock(!open && !cineMode);
   syncCamLockUI();

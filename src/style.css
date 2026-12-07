@@ -1434,6 +1434,22 @@ body.has-modal .zt-demo {
   max-width: 520px;
   margin: 0 auto;
 }
+/* Sembunyikan badge/overlay Dev & Demo saat di Battle Arena, Gacha, Throw terbang, Pull-up, area HP, atau modal/overlay penuh */
+.zt-root.is-cinematic .zt-modebadge,
+.zt-root.is-in-area .zt-modebadge,
+.zt-root.is-battle .zt-modebadge,
+body.has-modal .zt-modebadge,
+body.has-overlay .zt-modebadge {
+  display: none !important;
+}
+body.is-battle .zt-dev,
+body.is-battle .zt-demo,
+body.has-overlay .zt-dev,
+body.has-overlay .zt-demo,
+body.is-throwing .zt-dev,
+body.is-throwing .zt-demo {
+  display: none !important;
+}
 @media (max-width: 480px) {
   .zt-dev__grid--5 { grid-template-columns: repeat(3, 1fr); }
   .zt-demo__card { padding: 9px 10px; }
