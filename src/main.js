@@ -610,6 +610,24 @@ app.innerHTML = `
   `, `<div class="zt-modal__sub">Your records and the global leaderboard (Hard mode)</div>`)}
 
   <!-- R1–R3 popup konfirmasi -->
+  <!-- Kartu hewan (0.29.0): kartu koleksi yang bisa disimpan sebagai PNG / dibagikan. Digambar di src/animalCard.js. -->
+  <div id="modal-card" class="zt-modal-shade hidden" style="z-index:65">
+    <div class="zt-cardview" role="dialog" aria-label="Animal card">
+      <div class="zt-cardview__stage">
+        <div id="card-tilt" class="zt-cardview__card">
+          <img id="card-img" alt="">
+          <i class="zt-cardview__holo"></i>
+        </div>
+        <div id="card-wait" class="zt-cardview__wait zt-title">Printing your card…</div>
+      </div>
+      <div class="zt-cardview__actions">
+        <button id="card-share" class="zt-btn zt-btn--primary hidden" type="button">${glyph('share')}Share</button>
+        <button id="card-save" class="zt-btn zt-btn--good" type="button">${glyph('download')}Save card</button>
+        <button id="card-close" class="zt-btn zt-btn--plain" type="button">Close</button>
+      </div>
+    </div>
+  </div>
+
   <div id="modal-confirm" class="zt-modal-shade hidden" style="z-index:70">
     <div class="zt-panel zt-modal zt-confirm">
       <div id="confirm-title" class="zt-modal__head zt-title zt-outline">Sure?</div>
@@ -1216,6 +1234,114 @@ function renderFoodBagModal() {
   });
 }
 
+// ---------- Kartu hewan (sejak 0.29.0) ----------
+// Semua hewan pemain punya kartu koleksi: gambar hewan di Pen / Inventory / Champions membukanya. Kartu digambar di
+// browser (src/animalCard.js, dimuat saat pertama dibuka) lalu bisa disimpan sebagai PNG atau dibagikan (HP).
+
+/** Gambar hewan yang bisa diklik untuk membuka kartunya (dipakai di kartu Pen & Inventory). */
+const cardThumb = (item) => `<button class="zt-cardthumb" type="button" data-cardview="${item.uid}" title="View ${esc(item.name)}'s card" aria-label="View ${esc(item.name)}'s card">
+  <img class="zt-card__img" src="${getAnimalThumb(item.id)}" alt=""><span class="zt-cardthumb__ico">${glyph('card')}</span></button>`;
+
+let cardView = null; // { url, blob, name, token } kartu yang sedang ditampilkan
+const cardEl = (id) => document.querySelector(`#card-${id}`);
+
+async function openCardView(animal) {
+  if (!animal) return;
+  sfx.playPop();
+  closeCardView(true);
+  const token = {};
+  cardView = { token };
+  const modal = document.querySelector('#modal-card');
+  modal.classList.remove('hidden');
+  cardEl('tilt').classList.add('is-loading');
+  cardEl('img').removeAttribute('src');
+  cardEl('wait').classList.remove('hidden');
+  cardEl('save').disabled = true;
+  cardEl('share').disabled = true;
+  syncModalState();
+  try {
+    const card = await import('./animalCard.js');
+    const info = { wins: winsOf(animal.uid), nftToken: state.nftTokens[animal.uid] || null, owner: state.nickname || '' };
+    const canvas = await card.drawAnimalCard(animal, info);
+    const blob = await card.cardBlob(canvas);
+    if (cardView?.token !== token) return; // sudah ditutup / kartu lain dibuka
+    const d = card.cardData(animal, info);
+    cardView = { token, blob, url: URL.createObjectURL(blob), name: card.cardFileName(d) };
+    cardEl('img').src = cardView.url;
+    cardEl('img').alt = `${d.name} card`;
+    cardEl('tilt').classList.remove('is-loading');
+    cardEl('wait').classList.add('hidden');
+    cardEl('save').disabled = false;
+    cardEl('share').disabled = false;
+    cardEl('share').classList.toggle('hidden', !canShareCard(blob, cardView.name));
+  } catch (err) {
+    console.warn('[card] could not draw the card', err);
+    if (cardView?.token === token) { closeCardView(); showNotice('COULD NOT MAKE THE CARD · TRY AGAIN'); }
+  }
+}
+
+function closeCardView(silent = false) {
+  if (cardView?.url) URL.revokeObjectURL(cardView.url);
+  cardView = null;
+  document.querySelector('#modal-card').classList.add('hidden');
+  resetCardTilt();
+  if (!silent) syncModalState();
+}
+
+/** Bagikan berkas (lembar Share HP) hanya di perangkat sentuh yang mendukungnya; di PC tombol Save sudah cukup. */
+function canShareCard(blob, name) {
+  if (!isTouchUI || typeof navigator.canShare !== 'function') return false;
+  try { return navigator.canShare({ files: [new File([blob], name, { type: 'image/png' })] }); } catch { return false; }
+}
+
+function saveCard() {
+  if (!cardView?.url) return;
+  sfx.playPop();
+  const a = document.createElement('a');
+  a.href = cardView.url;
+  a.download = cardView.name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  showNotice('CARD SAVED');
+}
+
+async function shareCard() {
+  if (!cardView?.blob) return;
+  sfx.playPop();
+  const file = new File([cardView.blob], cardView.name, { type: 'image/png' });
+  try {
+    await navigator.share({ files: [file], title: 'My Zoo Toss card' });
+  } catch (err) {
+    if (err?.name !== 'AbortError') saveCard(); // lembar Share gagal: simpan saja
+  }
+}
+
+// Kartu bisa dimiringkan (mouse / jari); kilau holo mengikuti
+function tiltCard(e) {
+  const el = cardEl('tilt');
+  const r = el.getBoundingClientRect();
+  const x = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
+  const y = Math.min(1, Math.max(0, (e.clientY - r.top) / r.height));
+  el.style.setProperty('--rx', `${(0.5 - y) * 18}deg`);
+  el.style.setProperty('--ry', `${(x - 0.5) * 22}deg`);
+  el.style.setProperty('--mx', `${x * 100}%`);
+  el.style.setProperty('--my', `${y * 100}%`);
+  el.classList.add('is-tilt');
+}
+function resetCardTilt() {
+  const el = cardEl('tilt');
+  ['--rx', '--ry', '--mx', '--my'].forEach((p) => el.style.removeProperty(p));
+  el.classList.remove('is-tilt');
+}
+cardEl('tilt').addEventListener('pointermove', tiltCard);
+cardEl('tilt').addEventListener('pointerleave', resetCardTilt);
+cardEl('tilt').addEventListener('pointercancel', resetCardTilt);
+cardEl('save').onclick = saveCard;
+cardEl('share').onclick = shareCard;
+cardEl('close').onclick = () => { sfx.playPop(); closeCardView(); };
+document.querySelector('#modal-card').addEventListener('click', (e) => { if (e.target.id === 'modal-card') closeCardView(); });
+
 function renderPlotAnimals() {
   const container = document.querySelector('#plot-animals-list');
   container.innerHTML = '';
@@ -1231,7 +1357,7 @@ function renderPlotAnimals() {
     const card = document.createElement('div');
     card.className = `zt-card zt-card--${item.rarity.toLowerCase()}`;
     card.innerHTML = `
-      <img class="zt-card__img" src="${getAnimalThumb(item.id)}" alt="">
+      ${cardThumb(item)}
       <div class="zt-card__name">${esc(item.name)}</div>
       <div class="zt-tags" style="justify-content:center">${rarityTag(item.rarity)}${mutTag(item.mutation)}</div>
       <div class="zt-card__income">+$${perMin(incomeOf(item))}/min</div>
@@ -1241,6 +1367,7 @@ function renderPlotAnimals() {
       </div>
     `;
 
+    card.querySelector('[data-cardview]').onclick = () => openCardView(item);
     card.querySelector('[data-equip]').onclick = () => {
       sfx.playPop();
       play('togglePet', { uid: item.uid });
@@ -1756,7 +1883,8 @@ document.querySelector('#btn-throw').onclick = () => triggerThrow();
 const MODALS = ['shop', 'plot', 'quests', 'index', 'rank', 'food', 'menu', 'changelog', 'storage', 'battle'];
 const isShown = (sel) => { const el = document.querySelector(sel); return Boolean(el) && !el.classList.contains('hidden'); };
 // Overlay Mystery Egg, panduan MetaMask HP & "terbuka di tab lain" juga modal: input, shortcut & camera lock berhenti
-const overlayOpen = () => isShown('#gacha-overlay') || isShown('#modal-metamask-mobile') || isShown('#modal-tab-blocked') || isShown('#modal-net');
+const overlayOpen = () => isShown('#gacha-overlay') || isShown('#modal-metamask-mobile') || isShown('#modal-tab-blocked') || isShown('#modal-net')
+  || isShown('#modal-card');
 const anyModalOpen = () => MODALS.some(id => isShown(`#modal-${id}`))
   || isShown('#modal-confirm') || overlayOpen();
 
@@ -1851,6 +1979,7 @@ window.addEventListener('keydown', (e) => {
     if (confirmResolve) { if (confirmEscapable) confirmResolve(false); return; }
     if (isShown('#gacha-overlay')) { if (!isGachaSpinning) document.querySelector('#btn-gacha-close').click(); return; }
     if (isShown('#modal-metamask-mobile')) { document.querySelector('#btn-close-mobile-mm').click(); return; }
+    if (isShown('#modal-card')) { closeCardView(); return; }
     if (cineMode && !anyModalOpen()) { exitCinematic(); return; }
     MODALS.forEach(id => closeModal(id, true));
     syncModalState();
@@ -2797,7 +2926,7 @@ function renderStorageModal() {
   const rows = [...state.storage].sort((a, b) => (RARITY_ORDER.indexOf(a.rarity) - RARITY_ORDER.indexOf(b.rarity)) || (incomeOf(b) - incomeOf(a)));
   list.innerHTML = rows.map(item => `
     <div class="zt-card zt-card--${item.rarity.toLowerCase()}">
-      <img class="zt-card__img" src="${getAnimalThumb(item.id)}" alt="">
+      ${cardThumb(item)}
       <div class="zt-card__name">${esc(item.name)}</div>
       <div class="zt-tags" style="justify-content:center">${rarityTag(item.rarity)}${mutTag(item.mutation)}</div>
       <div class="zt-card__income">+$${perMin(incomeOf(item))}/min in Pen</div>
@@ -2805,6 +2934,9 @@ function renderStorageModal() {
         ? `<button class="zt-btn zt-btn--sm zt-btn--good" data-topen="${item.uid}">Put in Pen</button>`
         : `<button class="zt-btn zt-btn--sm zt-btn--danger" data-sellst="${item.uid}">Sell $${formatNum(sellPriceOf(item))}</button>`}</div>
     </div>`).join('');
+  list.querySelectorAll('[data-cardview]').forEach(b => {
+    b.onclick = () => { const a = state.storage.find(x => String(x.uid) === b.dataset.cardview); if (a) openCardView(a); };
+  });
   list.querySelectorAll('[data-sellst]').forEach(b => {
     b.onclick = async () => {
       const item = state.storage.find(a => String(a.uid) === b.dataset.sellst);
@@ -3201,7 +3333,8 @@ function renderChampions() {
       : NFT_CONTRACT_ADDRESS && ONLINE ? `<button class="zt-btn zt-btn--accent zt-btn--sm" data-mint="${a.uid}">Mint NFT</button>`
       : '<span class="zt-row__desc">NFT minting opens soon</span>';
     return `<div class="zt-row zt-champ">
-      <img class="zt-foodrow__thumb" src="${getAnimalThumb(a.id)}" alt="">
+      <button class="zt-cardthumb zt-cardthumb--row" type="button" data-cardview="${a.uid}" title="View ${esc(a.name)}'s card" aria-label="View ${esc(a.name)}'s card">
+        <img class="zt-foodrow__thumb" src="${getAnimalThumb(a.id)}" alt=""><span class="zt-cardthumb__ico">${glyph('card')}</span></button>
       <div class="zt-row__main">
         <div class="zt-row__title">${mutName(a.name, a.mutation)} ${w >= CHAMPION_WINS ? '<span class="zt-champ__tag">CHAMPION</span>' : ''}</div>
         <div class="zt-bar"><i style="width:${Math.min(100, (w / CHAMPION_WINS) * 100)}%;background:var(--zt-legendary)"></i></div>
@@ -3209,6 +3342,9 @@ function renderChampions() {
       ${btn}
     </div>`;
   }).join('');
+  box.querySelectorAll('[data-cardview]').forEach(b => {
+    b.onclick = () => { const a = list.find(x => String(x.uid) === b.dataset.cardview); if (a) openCardView(a); };
+  });
   box.querySelectorAll('[data-mint]').forEach(b => {
     b.onclick = () => mintChampionNft(list.find(a => String(a.uid) === b.dataset.mint)?.uid, b);
   });
