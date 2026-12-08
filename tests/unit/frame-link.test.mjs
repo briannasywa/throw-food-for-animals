@@ -2,7 +2,7 @@
 // seperti firmware (champion-frame/src/main.cpp). Tanpa browser dan tanpa papan.
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { createFrameSession, parseInfo, FRAME_FAIL_TEXT } from '../../src/frameLink.js';
+import { createFrameSession, openSerialTransport, helloProblem, parseInfo, FRAME_FAIL_TEXT } from '../../src/frameLink.js';
 
 const WALLET = '0x40a97dfada59f8a4099c5be00fdfd831a3809df2';
 
@@ -99,7 +99,43 @@ describe('sending a Champion to the frame', () => {
 
   test('a board without the firmware never answers: hello gives null after its time', async () => {
     const silent = { onLine() {}, async write() {}, async close() {} };
-    assert.equal(await createFrameSession(silent, fakeClock()).hello(9000), null);
+    const s = createFrameSession(silent, fakeClock());
+    assert.equal(await s.hello(9000), null);
+    assert.equal(helloProblem(s.heard()), 'no-data');
+  });
+
+  test('a board running another program is told apart from a silent one', async () => {
+    // what the user's board did: it had an OLED test sketch on it, which prints one line and never answers "ZT?"
+    let listener = () => {};
+    const other = { onLine: (fn) => { listener = fn; }, async write() { queueMicrotask(() => listener('RESULT: SH1106_DISPLAY_SENT')); }, async close() {} };
+    const s = createFrameSession(other, fakeClock());
+    assert.equal(await s.hello(9000), null);
+    assert.equal(s.heard().last, 'RESULT: SH1106_DISPLAY_SENT');
+    assert.equal(helloProblem(s.heard()), 'not-frame');
+    assert.equal(helloProblem({ bytes: 120, lines: 0 }), 'not-frame'); // text at another speed: bytes but no whole line
+    for (const none of [null, undefined, { bytes: 0, lines: 0 }]) assert.equal(helloProblem(none), 'no-data');
+    for (const r of ['not-frame', 'no-data']) assert.ok(FRAME_FAIL_TEXT[r], r);
+  });
+
+  test('a frame that restarts when the port opens says ZT BOOT and is asked again at once', async () => {
+    // firmware 3: the first "ZT?" is lost in the restart; the frame announces itself, then answers the next one
+    let listener = () => {};
+    const sent = [];
+    const say = (line) => queueMicrotask(() => listener(line));
+    const frame = {
+      onLine: (fn) => { listener = fn; },
+      async close() {},
+      async write(text) {
+        sent.push(text.trim());
+        if (sent.length === 1) { say('ets Jul 29 2019 12:21:46'); say('ZT BOOT fw=3'); }
+        else say('ZT INFO fw=3 ssid=uhuy wallet=- token=0 cards=0 wifi=off');
+      },
+    };
+    const clock = fakeClock();
+    const info = await createFrameSession(frame, clock).hello();
+    assert.equal(info.fw, 3);
+    assert.deepEqual(sent, ['ZT?', 'ZT?']);
+    assert.ok(clock.now() < 1000, `no waiting for the next round (${clock.now()} ms)`);
   });
 
   test('Wi-Fi is sent when given, and its problems come back as reasons with a text', async () => {
@@ -145,5 +181,75 @@ describe('sending a Champion to the frame', () => {
     const write = f.transport.write;
     f.transport.write = async (text) => { if (text !== 'ZT GO\n') return write(text); };
     assert.deepEqual(await createFrameSession(f.transport, fakeClock()).send({ token: 1 }), { ok: false, reason: 'silent' });
+  });
+});
+
+describe('the Web Serial transport', () => {
+  /** A port like the one Chrome gives: after a read error that is not fatal, `readable` hands out a fresh stream. */
+  function fakePort() {
+    const enc = new TextEncoder();
+    let ctrl;
+    const fresh = () => new ReadableStream({ start(c) { ctrl = c; } });
+    let readable = fresh();
+    const port = {
+      opened: null, signals: 0, closed: false, written: '',
+      async open(o) { port.opened = o; },
+      async close() { port.closed = true; },
+      async setSignals() { port.signals++; },
+      get readable() { return readable; },
+      writable: new WritableStream({ write(chunk) { port.written += new TextDecoder().decode(chunk); } }),
+      say: (text) => ctrl.enqueue(enc.encode(text)),
+      glitch: () => { const old = ctrl; readable = fresh(); old.error(new Error('FramingError')); },
+      unplug: () => { const old = ctrl; readable = null; old.error(new Error('NetworkError')); },
+    };
+    return port;
+  }
+  const settle = () => new Promise((r) => setTimeout(r, 60));
+
+  test('lines arrive whole, and the control lines are left alone', async () => {
+    const port = fakePort();
+    const t = await openSerialTransport(port);
+    const got = [];
+    t.onLine((l) => got.push(l));
+    assert.deepEqual(port.opened, { baudRate: 115200 });
+    port.say('ZT INFO fw=3 ss');
+    port.say('id=uhuy wallet=- token=0 cards=0 wifi=off\r\n[frame] hi\r\n');
+    await settle();
+    assert.deepEqual(got, ['ZT INFO fw=3 ssid=uhuy wallet=- token=0 cards=0 wifi=off', '[frame] hi']);
+    await t.write('ZT?\n');
+    assert.equal(port.written, 'ZT?\n');
+    assert.equal(port.signals, 0, 'setSignals restarted the real board a second time');
+    assert.ok(t.heard().bytes > 50);
+    await t.close();
+    assert.equal(port.closed, true);
+  });
+
+  test('a read error while the board restarts does not end the listening', async () => {
+    const port = fakePort();
+    const t = await openSerialTransport(port);
+    const got = [];
+    t.onLine((l) => got.push(l));
+    port.say('half a li');
+    await settle();
+    port.glitch(); // framing error / break: this reader dies, the port lives
+    await settle();
+    port.say('ZT BOOT fw=3\r\n');
+    await settle();
+    port.glitch();
+    await settle();
+    port.say('ZT INFO fw=3 ssid=- wallet=- token=0 cards=0 wifi=off\r\n');
+    await settle();
+    assert.deepEqual(got, ['ZT BOOT fw=3', 'ZT INFO fw=3 ssid=- wallet=- token=0 cards=0 wifi=off']);
+    await t.close();
+    assert.equal(port.closed, true);
+  });
+
+  test('an unplugged board ends the listening, and close still works', async () => {
+    const port = fakePort();
+    const t = await openSerialTransport(port);
+    port.unplug();
+    await settle();
+    await t.close();
+    assert.equal(port.closed, true);
   });
 });

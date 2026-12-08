@@ -5,14 +5,25 @@ import { test, expect, openGame, throwUntilCatch, teleportTo, ARENA } from './fi
 /** Runs in the page before the game: navigator.serial hands out a pretend frame that has no Wi-Fi yet. */
 function installFakeFrame() {
   const enc = new TextEncoder(), dec = new TextDecoder();
-  window.__frame = { sent: [], asked: 0 };
+  window.__frame = { sent: [], asked: 0, signals: 0 };
   function fakePort() {
     const cfg = { ssid: '', pass: '', wallet: '', token: 0 };
-    let ctrl, buf = '';
+    let ctrl, buf = '', restarted = false;
+    const fresh = () => new ReadableStream({ start(c) { ctrl = c; } });
+    let readable = fresh();
     const say = (line) => setTimeout(() => ctrl.enqueue(enc.encode(`${line}\r\n`)), 15);
     const handle = (line) => {
       window.__frame.sent.push(line);
-      if (line === 'ZT?') return say(`ZT INFO fw=2 ssid=${cfg.ssid || '-'} wallet=${cfg.wallet || '-'} token=${cfg.token} cards=0 wifi=off`);
+      if (!restarted) {
+        // Like the real board: opening the port restarts it. The first hello is lost, the line noise ends the
+        // page's reader with an error that is not fatal (the port hands out a new stream), then the frame starts.
+        restarted = true;
+        const old = ctrl;
+        readable = fresh();
+        old.error(new DOMException('Framing error', 'FramingError'));
+        return say('ZT BOOT fw=3');
+      }
+      if (line === 'ZT?') return say(`ZT INFO fw=3 ssid=${cfg.ssid || '-'} wallet=${cfg.wallet || '-'} token=${cfg.token} cards=0 wifi=off`);
       if (line.startsWith('ZT SET ')) {
         const eq = line.indexOf('=');
         cfg[line.slice(7, eq)] = line.slice(eq + 1);
@@ -27,8 +38,8 @@ function installFakeFrame() {
       }
     };
     return {
-      open: async () => {}, close: async () => {}, setSignals: async () => {},
-      readable: new ReadableStream({ start(c) { ctrl = c; } }),
+      open: async () => {}, close: async () => {}, setSignals: async () => { window.__frame.signals++; },
+      get readable() { return readable; },
       writable: new WritableStream({ write(chunk) {
         buf += dec.decode(chunk);
         let i;
@@ -90,6 +101,8 @@ test('champion frame: connect over USB, set Wi-Fi, send a minted Champion from t
   expect(sent).toContain('ZT SET ssid=home wifi');
   expect(sent.at(-1)).toBe('ZT GO');
   expect(await page.evaluate(() => window.__frame.asked)).toBe(1); // the port is asked for once
+  expect(sent.slice(0, 2)).toEqual(['ZT?', 'ZT?']); // the hello lost in the restart was asked again
+  expect(await page.evaluate(() => window.__frame.signals)).toBe(0); // DTR / RTS are left alone (changing them restarts the board again)
 
   // "All my Champions" needs a signed-in wallet; without one the single token is sent again
   await page.locator('[data-scope="all"]').click();

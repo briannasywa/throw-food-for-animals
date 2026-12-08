@@ -16,6 +16,11 @@ Format (newest on top):
 
 Use only the sections you need: `Added`, `Changed`, `Fixed`, `Removed`. Bump the version in `package.json` to match the top entry.
 
+## 0.31.1 — 2026-12-08
+### Fixed
+- Connecting a Champion Frame is quicker and steadier. The game no longer restarts the board a second time, and it keeps listening while the board restarts after being connected.
+- When the board you chose is not a Champion Frame, the game now says why: the board is running another program, or it sent nothing at all (cable, or the port is in use).
+
 ## 0.31.0 — 2026-12-08
 ### Added
 - Send a Champion to your Champion Frame from the game: in the Battle Arena menu, open Champions and press To Frame next to a minted Champion. Plug the frame (an ESP32 board with a small screen) into your computer, press Connect frame, then Send to frame. The first time, the game also asks for the Wi-Fi the frame should use. Works in Chrome or Edge on a computer.

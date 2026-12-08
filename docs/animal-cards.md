@@ -48,6 +48,11 @@ A Champion Frame is a small desk frame (ESP32 DevKit + SH1106 OLED) that shows C
   - "This Champion" sends that token; "All my Champions" makes the frame show every Champion of the signed-in wallet.
 - **What is sent:** the token number, the account's wallet address and, when needed, Wi-Fi. Nothing goes through the game server. The Wi-Fi password goes only down the cable and is cleared from the page after sending.
 - **After that** the frame needs no computer: it reads the chain every two minutes.
+- **Connecting restarts the board (0.31.1).** Opening the port resets an ESP32, like the Arduino tools do. So:
+  - the page leaves DTR / RTS alone (0.31.0 switched them off, which reset the board a second time);
+  - the page takes a new reader after a read error that is not fatal (line noise during the restart);
+  - firmware 3 says `ZT BOOT` when it starts and listens 3 s for `ZT?` before its first chain read, so the page gets an answer in about two seconds. Firmware 2 answers only after its first chain read (about 12 s); the page keeps asking for 45 s.
+- **"That board is running another program"** means text came from the board but never a `ZT` answer: another sketch was uploaded to it. Install the frame firmware again. **"The board sent nothing back"** means no bytes at all: a charge-only cable, or another program holds the port.
 - **Code:** [`src/frameLink.js`](../src/frameLink.js) (the line protocol and the Web Serial transport), `openFrameDialog` in [`src/main.js`](../src/main.js).
 - **Header:** `Permissions-Policy` in [`vercel.json`](../vercel.json) has `serial=(self)`; with `serial=()` the browser refuses Web Serial on the site.
 - **Not in the game:** installing the firmware on a new board. That is done once from the `champion-frame` project (`send-to-frame.bat`).

@@ -20,7 +20,7 @@ import { getAnimalThumb } from './animalThumbs.js';
 import { web3Manager } from './web3Manager.js';
 import { SHOP_ITEM_DEFAULT_PRICES, FAUCETS, BASE_SEPOLIA_CONFIG, NFT_CONTRACT_ADDRESS } from './web3Config.js';
 import { CHANGELOG, LATEST_VERSION } from './changelog.js';
-import { frameSupported, createFrameSession, openSerialTransport, FRAME_USB_FILTERS, FRAME_FAIL_TEXT } from './frameLink.js';
+import { frameSupported, createFrameSession, openSerialTransport, helloProblem, FRAME_USB_FILTERS, FRAME_FAIL_TEXT } from './frameLink.js';
 
 // Mode online (Supabase terkonfigurasi & mode Hard): semua progres dihitung server game (api/game.js, sejak 0.21.0).
 // Dideklarasikan paling atas: handler error di bawah bisa terpanggil sebelum sisa modul selesai dimuat.
@@ -3443,7 +3443,7 @@ async function connectFrame(u) {
     return;
   }
   u.step = 'busy';
-  frameStatus('Talking to the frame… It can take half a minute while it starts.');
+  frameStatus('Talking to the frame… It restarts when it is connected, so this can take a moment.');
   renderFrameDialog();
   let session;
   try {
@@ -3458,9 +3458,11 @@ async function connectFrame(u) {
   const info = await session.hello();
   if (frameUi !== u) { session.close().catch(() => {}); return; } // dialog ditutup selagi menunggu
   if (!info) {
+    const heard = session.heard();
+    console.warn('[frame] no Champion Frame answered', heard);
     session.close().catch(() => {});
     u.step = 'connect';
-    frameStatus('That board did not answer as a Champion Frame. Install the frame firmware on it first.', 'bad');
+    frameStatus(FRAME_FAIL_TEXT[helloProblem(heard)], 'bad');
     renderFrameDialog();
     return;
   }
