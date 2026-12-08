@@ -11,6 +11,8 @@ export const SELECTORS = {
   items: '0xbfb231d2',
   tokenOfAnimal: '0x4029f264', // ZooTossChampions.tokenOfAnimal(bytes32)
   purchasedUnits: '0x8745f657', // ZooTossShop v2 purchasedUnits(address,uint256)
+  champion: '0x6080d841', // ZooTossChampions.champion(uint256) → ChampionData
+  ownerOf: '0x6352211e', // ERC-721 ownerOf(uint256)
 };
 
 const ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/;
@@ -22,6 +24,29 @@ function word(hex, i) {
   return /^[0-9a-fA-F]{64}$/.test(w) ? BigInt(`0x${w}`) : null;
 }
 const toNum = (b) => Number(b > MAX ? MAX : b);
+
+/** String ABI di offset byte `at` (kata panjang, lalu isinya). Hanya karakter yang diizinkan kontrak; null kalau rusak. */
+function textAt(hex, at) {
+  const len = word(hex, at / 32);
+  if (!Number.isInteger(at / 32) || len === null || len > 64n) return null;
+  const raw = hex.slice(2 + (at + 32) * 2, 2 + (at + 32 + Number(len)) * 2);
+  if (raw.length !== Number(len) * 2) return null;
+  const text = Buffer.from(raw, 'hex').toString('latin1');
+  return /^[A-Za-z0-9 _.-]*$/.test(text) ? text : null;
+}
+
+/** Hasil champion(tokenId): tuple dinamis (4 string, wins, mintedAt, animalKey). null kalau bentuknya tidak cocok. */
+export function decodeChampion(hex) {
+  const base = word(hex, 0);
+  if (base === null || base > 4096n || base % 32n) return null;
+  const b = Number(base) / 32;
+  const offs = [0, 1, 2, 3].map((i) => word(hex, b + i));
+  const wins = word(hex, b + 4), mintedAt = word(hex, b + 5);
+  if (offs.some((o) => o === null || o > 8192n || o % 32n) || wins === null || mintedAt === null) return null;
+  const [animalId, name, rarity, mutation] = offs.map((o) => textAt(hex, Number(base) + Number(o)));
+  if (!animalId || !name || rarity === null || mutation === null) return null;
+  return { animalId, name, rarity, mutation, wins: toNum(wins), mintedAt: toNum(mintedAt) };
+}
 
 /**
  * @param {object} opts
@@ -83,6 +108,29 @@ export function chainReader({ rpcUrl, fetchImpl = (...a) => fetch(...a), timeout
         out[id] = toNum(units);
       }));
       return out;
+    },
+
+    /**
+     * Data NFT Champion + pemiliknya saat ini, atau null kalau token itu tidak ada (kontrak me-revert).
+     * @returns {Promise<{ animalId, name, rarity, mutation, wins, mintedAt, owner } | null>}
+     */
+    async champion(contract, tokenId) {
+      if (!ADDRESS_RE.test(contract) || !Number.isInteger(tokenId) || tokenId <= 0) throw new Error('bad argument');
+      const arg = tokenId.toString(16).padStart(64, '0');
+      let data, owner;
+      try {
+        [data, owner] = await Promise.all([
+          rpc('eth_call', [{ to: contract, data: SELECTORS.champion + arg }, 'latest']),
+          rpc('eth_call', [{ to: contract, data: SELECTORS.ownerOf + arg }, 'latest']),
+        ]);
+      } catch (err) {
+        if (/revert/i.test(err?.message || '')) return null; // ERC721NonexistentToken
+        throw err;
+      }
+      const c = decodeChampion(data);
+      const who = word(owner, 0);
+      if (!c || who === null) throw new Error('unexpected champion result');
+      return { ...c, owner: `0x${who.toString(16).padStart(40, '0')}` };
     },
 
     /** Token NFT Champion untuk animalKey ini (0 = belum di-mint). */
