@@ -16,6 +16,15 @@ Format (newest on top):
 
 Use only the sections you need: `Added`, `Changed`, `Fixed`, `Removed`. Bump the version in `package.json` to match the top entry.
 
+## 0.31.0 — 2026-12-08
+### Added
+- Send a Champion to your Champion Frame from the game: in the Battle Arena menu, open Champions and press To Frame next to a minted Champion. Plug the frame (an ESP32 board with a small screen) into your computer, press Connect frame, then Send to frame. The first time, the game also asks for the Wi-Fi the frame should use. Works in Chrome or Edge on a computer.
+- You can send one Champion or all the Champions in your wallet.
+### Removed
+- The Champion link added in 0.30.0 (`?champion=1`). Champions are opened from the menus inside the game, so no special link is needed.
+### Fixed
+- In the Champions window, Esc now closes an open animal card first, not the window behind it.
+
 ## 0.30.0 — 2026-12-08
 ### Added
 - Champion pages: a link to the game that ends in `?champion=1` opens the card of Champion NFT #1, with its current owner and mint date read from the blockchain, and a link to BaseScan. Anyone can open it, no sign-in needed. It is where the QR code on a Champion Frame leads.

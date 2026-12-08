@@ -16,3 +16,10 @@ test('API answers are never cached', () => {
   const api = vercel.headers.find((h) => h.source === '/api/(.*)');
   assert.ok(api?.headers.some((h) => h.key === 'Cache-Control' && h.value === 'no-store'));
 });
+
+test('the page may use Web Serial (Champion Frame), and no other device access', () => {
+  const all = vercel.headers.find((h) => h.source === '/(.*)');
+  const policy = all.headers.find((h) => h.key === 'Permissions-Policy').value;
+  assert.match(policy, /serial=\(self\)/, 'needed for sending a Champion to a frame over USB');
+  for (const off of ['camera', 'microphone', 'geolocation', 'payment', 'usb', 'hid', 'bluetooth']) assert.match(policy, new RegExp(`${off}=\\(\\)`), off);
+});

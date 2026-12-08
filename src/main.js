@@ -20,6 +20,7 @@ import { getAnimalThumb } from './animalThumbs.js';
 import { web3Manager } from './web3Manager.js';
 import { SHOP_ITEM_DEFAULT_PRICES, FAUCETS, BASE_SEPOLIA_CONFIG, NFT_CONTRACT_ADDRESS } from './web3Config.js';
 import { CHANGELOG, LATEST_VERSION } from './changelog.js';
+import { frameSupported, createFrameSession, openSerialTransport, FRAME_USB_FILTERS, FRAME_FAIL_TEXT } from './frameLink.js';
 
 // Mode online (Supabase terkonfigurasi & mode Hard): semua progres dihitung server game (api/game.js, sejak 0.21.0).
 // Dideklarasikan paling atas: handler error di bawah bisa terpanggil sebelum sisa modul selesai dimuat.
@@ -620,14 +621,33 @@ app.innerHTML = `
         </div>
         <div id="card-wait" class="zt-cardview__wait zt-title">Printing your card…</div>
       </div>
-      <div id="card-caption" class="zt-cardview__caption hidden">
-        <span id="card-caption-text"></span>
-        <a id="card-link" class="hidden" target="_blank" rel="noopener noreferrer">View on BaseScan</a>
-      </div>
       <div class="zt-cardview__actions">
         <button id="card-share" class="zt-btn zt-btn--primary hidden" type="button">${glyph('share')}Share</button>
         <button id="card-save" class="zt-btn zt-btn--good" type="button">${glyph('download')}Save card</button>
         <button id="card-close" class="zt-btn zt-btn--plain" type="button">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Champion Frame (0.31.0): kirim NFT Champion ke bingkai ESP32 lewat kabel USB (Web Serial). src/frameLink.js -->
+  <div id="modal-frame" class="zt-modal-shade hidden" style="z-index:66">
+    <div class="zt-panel zt-modal zt-frame" role="dialog" aria-label="Champion Frame">
+      <div class="zt-modal__head zt-title zt-outline">Champion Frame</div>
+      <div id="frame-what" class="zt-frame__what"></div>
+      <div id="frame-status" class="zt-frame__status" aria-live="polite"></div>
+      <div id="frame-scope" class="zt-frame__scope hidden">
+        <button type="button" class="zt-chip is-on" data-scope="one">This Champion</button>
+        <button type="button" class="zt-chip" data-scope="all">All my Champions</button>
+      </div>
+      <div id="frame-wifi" class="zt-frame__wifi hidden">
+        <label>Wi-Fi name<input id="frame-ssid" class="zt-lb__input" maxlength="32" autocomplete="off" spellcheck="false"></label>
+        <label>Wi-Fi password<input id="frame-pass" class="zt-lb__input" type="password" maxlength="64" autocomplete="off"></label>
+        <div class="zt-row__desc">2.4 GHz networks only. It goes to the frame over the cable, never to the game server.</div>
+      </div>
+      <button id="frame-wifi-change" class="zt-frame__link hidden" type="button">Change the frame's Wi-Fi</button>
+      <div class="zt-confirm__actions">
+        <button id="frame-close" class="zt-btn zt-btn--plain" type="button">Close</button>
+        <button id="frame-go" class="zt-btn zt-btn--primary" type="button">Connect frame</button>
       </div>
     </div>
   </div>
@@ -1249,13 +1269,8 @@ const cardThumb = (item) => `<button class="zt-cardthumb" type="button" data-car
 let cardView = null; // { url, blob, name, token } kartu yang sedang ditampilkan
 const cardEl = (id) => document.querySelector(`#card-${id}`);
 
-/**
- * Buka kartu seekor hewan. Tanpa opsi = hewan milik pemain (angka dari save). Halaman Champion (?champion=N)
- * memberi `info` dari blockchain, `caption` (teks di bawah kartu), `link` (BaseScan), dan `load` (janji yang harus
- * selesai dulu: membaca chain) → { animal, info, caption, link } atau null kalau tidak ada.
- */
-async function openCardView(animal, { info: givenInfo = null, caption = '', link = '', load = null, waitText = 'Printing your card…' } = {}) {
-  if (!animal && !load) return;
+async function openCardView(animal) {
+  if (!animal) return;
   sfx.playPop();
   closeCardView(true);
   const token = {};
@@ -1264,24 +1279,13 @@ async function openCardView(animal, { info: givenInfo = null, caption = '', link
   modal.classList.remove('hidden');
   cardEl('tilt').classList.add('is-loading');
   cardEl('img').removeAttribute('src');
-  cardEl('wait').textContent = waitText;
   cardEl('wait').classList.remove('hidden');
   cardEl('save').disabled = true;
   cardEl('share').disabled = true;
-  cardEl('caption').classList.add('hidden');
-  cardEl('link').classList.add('hidden');
-  modal.classList.remove('has-caption');
   syncModalState();
   try {
-    if (load) {
-      const got = await load();
-      if (cardView?.token !== token) return;
-      if (!got) { closeCardView(); return; }
-      ({ animal, info: givenInfo, caption = '', link = '' } = got);
-    }
     const card = await import('./animalCard.js');
-    const info = givenInfo || { wins: winsOf(animal.uid), nftToken: state.nftTokens[animal.uid] || null, owner: state.nickname || '' };
-    if (!card.cardData(animal, info)) throw new Error(`unknown animal ${animal.id}`);
+    const info = { wins: winsOf(animal.uid), nftToken: state.nftTokens[animal.uid] || null, owner: state.nickname || '' };
     const canvas = await card.drawAnimalCard(animal, info);
     const blob = await card.cardBlob(canvas);
     if (cardView?.token !== token) return; // sudah ditutup / kartu lain dibuka
@@ -1294,47 +1298,11 @@ async function openCardView(animal, { info: givenInfo = null, caption = '', link
     cardEl('save').disabled = false;
     cardEl('share').disabled = false;
     cardEl('share').classList.toggle('hidden', !canShareCard(blob, cardView.name));
-    cardEl('caption-text').textContent = caption;
-    cardEl('caption').classList.toggle('hidden', !caption);
-    modal.classList.toggle('has-caption', Boolean(caption));
-    if (link) cardEl('link').href = link;
-    cardEl('link').classList.toggle('hidden', !link);
   } catch (err) {
     console.warn('[card] could not draw the card', err);
     if (cardView?.token === token) { closeCardView(); showNotice('COULD NOT MAKE THE CARD · TRY AGAIN'); }
   }
 }
-
-/**
- * Halaman Champion: alamat game dengan ?champion=<nomor token> (mis. dari kode QR di Champion Frame) membuka kartu
- * NFT itu, dengan data & pemilik yang dibaca server dari blockchain (GET /api/champion). Siapa pun bisa melihatnya,
- * tanpa login; hewan di kartu ini bukan milik pengunjung.
- */
-function openChampionPage(id) {
-  const short = (a) => `${a.slice(0, 6)}…${a.slice(-4)}`;
-  openCardView(null, {
-    waitText: `Reading Champion #${id} from the chain…`,
-    load: async () => {
-      let res, body;
-      try {
-        res = await fetch(`/api/champion?id=${id}`);
-        body = await res.json();
-      } catch { res = null; }
-      if (res?.status === 404) { showNotice(`THERE IS NO CHAMPION NFT #${id}`); return null; }
-      const c = body?.champion;
-      if (!res?.ok || !c) { showNotice('COULD NOT READ THE CHAIN · TRY AGAIN LATER'); return null; }
-      const minted = new Date(c.mintedAt * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
-      return {
-        animal: { id: c.animalId, mutation: c.mutation, uid: `nft-${id}` },
-        info: { wins: c.wins, nftToken: id, owner: short(c.owner) },
-        caption: `Champion NFT #${id} · owned by ${short(c.owner)} · minted ${minted}`,
-        link: `${EXPLORER}/nft/${NFT_CONTRACT_ADDRESS}/${id}`,
-      };
-    },
-  });
-}
-// ?champion=N hanya dibuka sekali; alamatnya dirapikan supaya muat ulang tidak membukanya lagi
-const championParam = new URLSearchParams(location.search).get('champion');
 
 function closeCardView(silent = false) {
   if (cardView?.url) URL.revokeObjectURL(cardView.url);
@@ -1940,7 +1908,7 @@ const MODALS = ['shop', 'plot', 'quests', 'index', 'rank', 'food', 'menu', 'chan
 const isShown = (sel) => { const el = document.querySelector(sel); return Boolean(el) && !el.classList.contains('hidden'); };
 // Overlay Mystery Egg, panduan MetaMask HP & "terbuka di tab lain" juga modal: input, shortcut & camera lock berhenti
 const overlayOpen = () => isShown('#gacha-overlay') || isShown('#modal-metamask-mobile') || isShown('#modal-tab-blocked') || isShown('#modal-net')
-  || isShown('#modal-card');
+  || isShown('#modal-card') || isShown('#modal-frame');
 const anyModalOpen = () => MODALS.some(id => isShown(`#modal-${id}`))
   || isShown('#modal-confirm') || overlayOpen();
 
@@ -2035,6 +2003,7 @@ window.addEventListener('keydown', (e) => {
     if (confirmResolve) { if (confirmEscapable) confirmResolve(false); return; }
     if (isShown('#gacha-overlay')) { if (!isGachaSpinning) document.querySelector('#btn-gacha-close').click(); return; }
     if (isShown('#modal-metamask-mobile')) { document.querySelector('#btn-close-mobile-mm').click(); return; }
+    if (isShown('#modal-frame')) { closeFrameDialog(); return; }
     if (isShown('#modal-card')) { closeCardView(); return; }
     if (cineMode && !anyModalOpen()) { exitCinematic(); return; }
     MODALS.forEach(id => closeModal(id, true));
@@ -3302,6 +3271,8 @@ document.querySelector('#modal-battle').addEventListener('click', (e) => {
 // Esc di sub-modal menutup sub-modal itu saja, bukan seluruh menu Battle
 window.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape' || !isShown('#bt-sub') || !isShown('#modal-battle')) return;
+  // dialog yang terbuka di atasnya (kartu hewan, Champion Frame, konfirmasi) ditutup lebih dulu oleh handler umum
+  if (isShown('#modal-card') || isShown('#modal-frame') || isShown('#modal-confirm')) return;
   e.stopImmediatePropagation();
   openBattleSub('');
 }, true);
@@ -3384,7 +3355,8 @@ function renderChampions() {
     const w = winsOf(a.uid);
     const token = state.nftTokens[a.uid];
     const btn = token
-      ? `<a class="zt-btn zt-btn--plain zt-btn--sm" href="${EXPLORER}/token/${NFT_CONTRACT_ADDRESS}?a=${token}" target="_blank" rel="noopener noreferrer">NFT #${token}</a>`
+      ? `<span class="zt-champ__nft"><a class="zt-btn zt-btn--plain zt-btn--sm" href="${EXPLORER}/token/${NFT_CONTRACT_ADDRESS}?a=${token}" target="_blank" rel="noopener noreferrer">NFT #${token}</a>${
+        frameSupported() ? `<button class="zt-btn zt-btn--primary zt-btn--sm" type="button" data-frame="${a.uid}" title="Show this Champion on your Champion Frame">To Frame</button>` : ''}</span>`
       : w < CHAMPION_WINS ? `<span class="zt-row__desc">${w}/${CHAMPION_WINS} wins</span>`
       : NFT_CONTRACT_ADDRESS && ONLINE ? `<button class="zt-btn zt-btn--accent zt-btn--sm" data-mint="${a.uid}">Mint NFT</button>`
       : '<span class="zt-row__desc">NFT minting opens soon</span>';
@@ -3404,7 +3376,140 @@ function renderChampions() {
   box.querySelectorAll('[data-mint]').forEach(b => {
     b.onclick = () => mintChampionNft(list.find(a => String(a.uid) === b.dataset.mint)?.uid, b);
   });
+  box.querySelectorAll('[data-frame]').forEach(b => {
+    b.onclick = () => { const a = list.find(x => String(x.uid) === b.dataset.frame); if (a) openFrameDialog(a, state.nftTokens[a.uid]); };
+  });
 }
+
+// ---------- Champion Frame (sejak 0.31.0): kirim NFT Champion ke bingkai ESP32 + OLED lewat kabel USB ----------
+// Tombol "To Frame" di daftar Champions (hanya untuk yang sudah di-mint, dan hanya di browser yang punya Web Serial).
+// Alurnya: colok bingkai → Connect frame (browser menanyakan port) → Send. Yang dikirim: nomor token, wallet akun,
+// dan Wi-Fi kalau bingkai belum punya. Bingkai lalu membaca blockchain sendiri. Lihat src/frameLink.js.
+let frameUi = null; // { animal, token, scope: 'one' | 'all', step: 'connect' | 'ready' | 'busy' | 'done', session, info }
+const frameEl = (id) => document.querySelector(`#frame-${id}`);
+
+function frameStatus(text, kind = '') {
+  const el = frameEl('status');
+  el.textContent = text;
+  el.dataset.kind = kind; // '', 'good', 'bad'
+}
+
+/** Tampilkan / sembunyikan kolom Wi-Fi & tombol sesuai langkah. */
+function renderFrameDialog() {
+  const u = frameUi;
+  if (!u) return;
+  const connected = Boolean(u.session && u.info);
+  const needWifi = connected && (!u.info.ssid || u.askWifi);
+  frameEl('wifi').classList.toggle('hidden', !needWifi);
+  frameEl('wifi-change').classList.toggle('hidden', !connected || needWifi || u.step === 'busy');
+  frameEl('scope').classList.toggle('hidden', !connected);
+  frameEl('scope').querySelectorAll('[data-scope]').forEach((b) => b.classList.toggle('is-on', b.dataset.scope === u.scope));
+  const go = frameEl('go');
+  go.classList.toggle('hidden', !frameSupported());
+  go.disabled = u.step === 'busy';
+  go.textContent = u.step === 'busy' ? 'Working…' : connected ? (u.step === 'done' ? 'Send again' : 'Send to frame') : 'Connect frame';
+}
+
+function openFrameDialog(animal, token) {
+  if (!animal || !token) return;
+  sfx.playPop();
+  frameUi = { animal, token, scope: 'one', step: 'connect', session: null, info: null, askWifi: false };
+  frameEl('what').textContent = `NFT #${token} · ${animal.name}`;
+  frameEl('ssid').value = '';
+  frameEl('pass').value = '';
+  frameStatus(frameSupported()
+    ? 'Plug your Champion Frame into this computer with a USB cable, then press Connect frame.'
+    : 'Sending to a frame works in Chrome or Edge on a computer.');
+  renderFrameDialog();
+  document.querySelector('#modal-frame').classList.remove('hidden');
+  syncModalState();
+}
+
+function closeFrameDialog() {
+  const u = frameUi;
+  frameUi = null;
+  u?.session?.close().catch(() => {});
+  frameEl('pass').value = '';
+  document.querySelector('#modal-frame').classList.add('hidden');
+  syncModalState();
+}
+
+async function connectFrame(u) {
+  let port;
+  try {
+    port = await navigator.serial.requestPort({ filters: FRAME_USB_FILTERS });
+  } catch {
+    frameStatus('No frame was chosen. Plug it in and press Connect frame again.');
+    return;
+  }
+  u.step = 'busy';
+  frameStatus('Talking to the frame… It can take half a minute while it starts.');
+  renderFrameDialog();
+  let session;
+  try {
+    session = createFrameSession(await openSerialTransport(port));
+  } catch (err) {
+    console.warn('[frame] could not open the port', err);
+    u.step = 'connect';
+    frameStatus('Could not open that port. Close other programs that use it (a serial monitor) and try again.', 'bad');
+    renderFrameDialog();
+    return;
+  }
+  const info = await session.hello();
+  if (frameUi !== u) { session.close().catch(() => {}); return; } // dialog ditutup selagi menunggu
+  if (!info) {
+    session.close().catch(() => {});
+    u.step = 'connect';
+    frameStatus('That board did not answer as a Champion Frame. Install the frame firmware on it first.', 'bad');
+    renderFrameDialog();
+    return;
+  }
+  Object.assign(u, { session, info, step: 'ready' });
+  frameStatus(info.ssid ? `Frame connected. Its Wi-Fi: ${info.ssid}.` : 'Frame connected. It has no Wi-Fi yet: fill it in below.', 'good');
+  renderFrameDialog();
+}
+
+async function sendToFrame(u) {
+  const needWifi = !u.info.ssid || u.askWifi;
+  const ssid = frameEl('ssid').value.trim(), pass = frameEl('pass').value;
+  if (needWifi && !ssid) { frameStatus('Fill in the Wi-Fi name first.', 'bad'); return; }
+  u.step = 'busy';
+  frameStatus('Sending… The frame is joining Wi-Fi and reading the blockchain.');
+  renderFrameDialog();
+  const wallet = cloud.user?.wallet || '';
+  const out = await u.session.send({ wallet, token: u.scope === 'all' && wallet ? 0 : u.token, wifi: needWifi ? { ssid, pass } : null });
+  if (frameUi !== u) return;
+  frameEl('pass').value = '';
+  if (out.ok) {
+    if (needWifi) { u.info.ssid = ssid; u.askWifi = false; }
+    u.step = 'done';
+    sfx.playLevelUp();
+    frameStatus(out.cards.length
+      ? `On the frame now: ${out.cards.map((c) => `#${c.id} ${c.name}`).join(', ')}.`
+      : 'The frame is set up, but it found no Champion to show yet.', out.cards.length ? 'good' : '');
+  } else {
+    u.step = 'ready';
+    if (out.reason === 'wifi-join' || out.reason === 'wifi-not-seen' || out.reason === 'no-wifi-set') u.askWifi = true;
+    frameStatus(FRAME_FAIL_TEXT[out.reason] || 'The frame reported a problem. Try again.', 'bad');
+  }
+  renderFrameDialog();
+}
+
+frameEl('go').onclick = () => {
+  const u = frameUi;
+  if (!u || u.step === 'busy' || !frameSupported()) return;
+  sfx.playPop();
+  if (u.session && u.info) sendToFrame(u); else connectFrame(u);
+};
+frameEl('close').onclick = () => { sfx.playPop(); closeFrameDialog(); };
+frameEl('wifi-change').onclick = () => { if (frameUi) { frameUi.askWifi = true; frameEl('ssid').value = frameUi.info?.ssid || ''; renderFrameDialog(); frameEl('pass').focus(); } };
+frameEl('scope').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-scope]');
+  if (!b || !frameUi || frameUi.step === 'busy') return;
+  frameUi.scope = b.dataset.scope;
+  renderFrameDialog();
+});
+document.querySelector('#modal-frame').addEventListener('click', (e) => { if (e.target.id === 'modal-frame' && frameUi?.step !== 'busy') closeFrameDialog(); });
 
 async function startBattle() {
   if (bt) return;
@@ -4725,11 +4830,3 @@ setInterval(() => {
 }, 1000);
 
 updateUI();
-
-// Halaman Champion: dibuka paling akhir, setelah semua bagian UI di atas siap (lihat openChampionPage)
-if (/^[1-9][0-9]{0,6}$/.test(championParam || '')) {
-  openChampionPage(Number(championParam));
-  const clean = new URL(location.href);
-  clean.searchParams.delete('champion');
-  history.replaceState(null, '', clean);
-}
