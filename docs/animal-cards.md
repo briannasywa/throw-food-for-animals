@@ -38,17 +38,19 @@ The design is Zoo Toss's own (Chunky Voxel: navy outlines, cream panel, rarity f
   - **Share** appears only on touch devices that can share files (`navigator.canShare`), and falls back to saving.
 - **Test:** `tests/e2e/cards.spec.mjs` opens a card from the Pen, checks the image is 750 × 1050, saves it and checks the file is a PNG.
 
-## Champion pages (0.30.0)
+## Champion Frame: sending a Champion to an ESP32 frame (0.31.0)
 
-`https://<game>/?champion=<token id>` opens the card of that Champion NFT for anyone, signed in or not.
+A Champion Frame is a small desk frame (ESP32 DevKit + SH1106 OLED) that shows Champion NFTs it reads from the chain itself. Its firmware is a separate, local project (`champion-frame/`, next to this repo). The game can set a frame up over the USB cable.
 
-- **Data:** the browser asks `GET /api/champion?id=<n>` ([`api/champion.js`](../api/champion.js)). The server reads `champion(id)` and `ownerOf(id)` from the `ZooTossChampions` contract ([`server/chain.js`](../server/chain.js)), tries a second RPC when the first does not answer, and remembers an answer for one minute.
-  - `200 { champion: { id, animalId, name, rarity, mutation, wins, mintedAt, owner } }`
-  - `404 { error: "not_found" }` for a token that is not minted, `400` for a bad id, `503` when no RPC answered.
-- **Why the server reads it:** some networks block public RPC endpoints, and the browser's content security policy only allows one of them.
-- **The card** is drawn by the same code as a player's own card. The owner line is the wallet address (shortened), wins are those stored at mint time, and the caption under the card gives the owner, the mint date and a BaseScan link.
-- **Strings from the chain** are only accepted with the characters the contract allows (`[A-Za-z0-9 _.-]`) and are written with `textContent` or drawn on the canvas, never as HTML.
-- **After opening**, `?champion=…` is removed from the address, so a reload shows the normal game.
-- **Tests:** `tests/unit/champion-page.test.mjs` (decoding with the real answer for Champion #1, the route), `tests/e2e/champion-page.spec.mjs`.
+- **Where:** Battle Arena menu → Champions → **To Frame**, next to a minted Champion. The button only exists where the browser has Web Serial (Chrome or Edge on a computer).
+- **Steps:** plug the frame in → **Connect frame** (the browser asks which port) → **Send to frame**.
+  - If the frame has no Wi-Fi yet, or joining fails, the dialog asks for the Wi-Fi name and password.
+  - "This Champion" sends that token; "All my Champions" makes the frame show every Champion of the signed-in wallet.
+- **What is sent:** the token number, the account's wallet address and, when needed, Wi-Fi. Nothing goes through the game server. The Wi-Fi password goes only down the cable and is cleared from the page after sending.
+- **After that** the frame needs no computer: it reads the chain every two minutes.
+- **Code:** [`src/frameLink.js`](../src/frameLink.js) (the line protocol and the Web Serial transport), `openFrameDialog` in [`src/main.js`](../src/main.js).
+- **Header:** `Permissions-Policy` in [`vercel.json`](../vercel.json) has `serial=(self)`; with `serial=()` the browser refuses Web Serial on the site.
+- **Not in the game:** installing the firmware on a new board. That is done once from the `champion-frame` project (`send-to-frame.bat`).
+- **Tests:** `tests/unit/frame-link.test.mjs` (protocol against a simulated frame), `tests/e2e/frame.spec.mjs` (the dialog with a simulated serial port). The protocol code was also run against a real board.
 
-The QR code on a [Champion Frame](../../champion-frame/README.md) (an ESP32 + OLED desk frame, a separate local project) points here.
+There is no link that opens a Champion. The `?champion=<id>` page and `GET /api/champion` from 0.30.0 were removed in 0.31.0: everything is reached from the menus.
