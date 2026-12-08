@@ -64,6 +64,15 @@ export function createBattleCine({ world, hud, thumb, sfx, confetti }) {
   }
 
   function hide() {
+    // Intro yang dipotong sinematik lain (mis. battle teman berakhir saat intro: outro langsung diputar) atau reset:
+    // rapikan panggungnya & beri tahu pemanggil, seperti saat intro selesai. Tanpa ini hewan petarung tetap
+    // tersembunyi, line up tetap berdiri, dan onDone tidak pernah dipanggil (bt.intro tetap true → wheel terkunci).
+    if (run?.kind === 'intro' && !run.skipped) {
+      const r = run;
+      r.skipped = true;
+      stopRun();
+      r.abort?.();
+    }
     stopRun();
     root.className = 'zt-cin hidden';
     stageEl.replaceChildren();
@@ -168,6 +177,12 @@ export function createBattleCine({ world, hud, thumb, sfx, confetti }) {
       onDone?.();
     };
     run.finish = finish;
+    run.abort = () => { // dipanggil hide() saat intro dipotong (lihat di sana)
+      stage.clearLineup();
+      stage.enterFighters();
+      root.classList.remove('is-lb');
+      onDone?.();
+    };
 
     requestAnimationFrame(() => root.classList.add('is-lb'));
     sfx.playPop();

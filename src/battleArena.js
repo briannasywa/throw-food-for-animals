@@ -195,7 +195,9 @@ export function attachBattleCamCull(mat, instanced = false) {
     sh.fragmentShader = 'uniform vec4 uBattleCam;\nuniform vec4 uBattleFocus;\nvarying vec3 vBattleWorldPos;\n' + sh.fragmentShader.replace(
       '#include <clipping_planes_fragment>',
       `#include <clipping_planes_fragment>
-      if (uBattleFocus.w > 0.5) {
+      // Lantai & apron (y < 0,3 m) tidak pernah menghalangi kamera. Tanpa batas ini garis kamera→titik bidik (yang ada
+      // di bawah lantai) membolongi lantai pasir di antara kedua hewan di setiap battle.
+      if (uBattleFocus.w > 0.5 && vBattleWorldPos.y > 0.3) {
         vec3 _toFrag = vBattleWorldPos - uBattleCam.xyz;
         if (length(_toFrag) < uBattleCam.w) discard;
         vec3 _seg = uBattleFocus.xyz - uBattleCam.xyz;

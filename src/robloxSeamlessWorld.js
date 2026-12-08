@@ -1336,8 +1336,19 @@ export class RobloxSeamlessWorld {
   }
 
   /** Posisi layar (px) di atas kepala petarung sisi ini, untuk angka damage. null kalau di belakang kamera. */
-  battleScreenPos(side) {
-    const v = this.battleStage.anchor(side, this._tmpV).project(this.camera);
+  battleScreenPos(side, { rest = false } = {}) {
+    let cam = this.camera;
+    if (rest && this._battleCam) {
+      // Posisi di bidikan lebar standar (tempat kamera kembali setelah tiap giliran), bukan di kamera saat ini: kamera
+      // bisa sedang close-up jurus, atau masih meluncur setelah layar diputar. Dipakai untuk balon chat, yang diam
+      // di tempatnya 3,6 dtk dan tidak boleh jatuh di luar layar.
+      cam = this._restCam ??= this.camera.clone();
+      cam.copy(this.camera);
+      cam.position.copy(this._battleCam.pos);
+      cam.lookAt(this._battleCam.look);
+      cam.updateMatrixWorld(true);
+    }
+    const v = this.battleStage.anchor(side, this._tmpV).project(cam);
     if (v.z > 1) return null;
     return { x: (v.x * 0.5 + 0.5) * this.width, y: (-v.y * 0.5 + 0.5) * this.height };
   }
