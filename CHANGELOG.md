@@ -16,6 +16,12 @@ Format (newest on top):
 
 Use only the sections you need: `Added`, `Changed`, `Fixed`, `Removed`. Bump the version in `package.json` to match the top entry.
 
+## 0.30.0 — 2026-12-08
+### Added
+- Champion pages: a link to the game that ends in `?champion=1` opens the card of Champion NFT #1, with its current owner and mint date read from the blockchain, and a link to BaseScan. Anyone can open it, no sign-in needed. It is where the QR code on a Champion Frame leads.
+### Fixed
+- Animal cards on short screens (a phone held sideways, a small window): the card now shrinks to fit, so it no longer covers the buttons under it.
+
 ## 0.29.0 — 2026-12-08
 ### Added
 - Animal cards: every animal you own has its own collectible Zoo Toss card. Tap the animal's picture in your Pen or Inventory (the small yellow card badge), or in Champions, to open it.

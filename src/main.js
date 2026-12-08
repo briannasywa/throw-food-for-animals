@@ -620,6 +620,10 @@ app.innerHTML = `
         </div>
         <div id="card-wait" class="zt-cardview__wait zt-title">Printing your card…</div>
       </div>
+      <div id="card-caption" class="zt-cardview__caption hidden">
+        <span id="card-caption-text"></span>
+        <a id="card-link" class="hidden" target="_blank" rel="noopener noreferrer">View on BaseScan</a>
+      </div>
       <div class="zt-cardview__actions">
         <button id="card-share" class="zt-btn zt-btn--primary hidden" type="button">${glyph('share')}Share</button>
         <button id="card-save" class="zt-btn zt-btn--good" type="button">${glyph('download')}Save card</button>
@@ -1245,8 +1249,13 @@ const cardThumb = (item) => `<button class="zt-cardthumb" type="button" data-car
 let cardView = null; // { url, blob, name, token } kartu yang sedang ditampilkan
 const cardEl = (id) => document.querySelector(`#card-${id}`);
 
-async function openCardView(animal) {
-  if (!animal) return;
+/**
+ * Buka kartu seekor hewan. Tanpa opsi = hewan milik pemain (angka dari save). Halaman Champion (?champion=N)
+ * memberi `info` dari blockchain, `caption` (teks di bawah kartu), `link` (BaseScan), dan `load` (janji yang harus
+ * selesai dulu: membaca chain) → { animal, info, caption, link } atau null kalau tidak ada.
+ */
+async function openCardView(animal, { info: givenInfo = null, caption = '', link = '', load = null, waitText = 'Printing your card…' } = {}) {
+  if (!animal && !load) return;
   sfx.playPop();
   closeCardView(true);
   const token = {};
@@ -1255,13 +1264,24 @@ async function openCardView(animal) {
   modal.classList.remove('hidden');
   cardEl('tilt').classList.add('is-loading');
   cardEl('img').removeAttribute('src');
+  cardEl('wait').textContent = waitText;
   cardEl('wait').classList.remove('hidden');
   cardEl('save').disabled = true;
   cardEl('share').disabled = true;
+  cardEl('caption').classList.add('hidden');
+  cardEl('link').classList.add('hidden');
+  modal.classList.remove('has-caption');
   syncModalState();
   try {
+    if (load) {
+      const got = await load();
+      if (cardView?.token !== token) return;
+      if (!got) { closeCardView(); return; }
+      ({ animal, info: givenInfo, caption = '', link = '' } = got);
+    }
     const card = await import('./animalCard.js');
-    const info = { wins: winsOf(animal.uid), nftToken: state.nftTokens[animal.uid] || null, owner: state.nickname || '' };
+    const info = givenInfo || { wins: winsOf(animal.uid), nftToken: state.nftTokens[animal.uid] || null, owner: state.nickname || '' };
+    if (!card.cardData(animal, info)) throw new Error(`unknown animal ${animal.id}`);
     const canvas = await card.drawAnimalCard(animal, info);
     const blob = await card.cardBlob(canvas);
     if (cardView?.token !== token) return; // sudah ditutup / kartu lain dibuka
@@ -1274,11 +1294,47 @@ async function openCardView(animal) {
     cardEl('save').disabled = false;
     cardEl('share').disabled = false;
     cardEl('share').classList.toggle('hidden', !canShareCard(blob, cardView.name));
+    cardEl('caption-text').textContent = caption;
+    cardEl('caption').classList.toggle('hidden', !caption);
+    modal.classList.toggle('has-caption', Boolean(caption));
+    if (link) cardEl('link').href = link;
+    cardEl('link').classList.toggle('hidden', !link);
   } catch (err) {
     console.warn('[card] could not draw the card', err);
     if (cardView?.token === token) { closeCardView(); showNotice('COULD NOT MAKE THE CARD · TRY AGAIN'); }
   }
 }
+
+/**
+ * Halaman Champion: alamat game dengan ?champion=<nomor token> (mis. dari kode QR di Champion Frame) membuka kartu
+ * NFT itu, dengan data & pemilik yang dibaca server dari blockchain (GET /api/champion). Siapa pun bisa melihatnya,
+ * tanpa login; hewan di kartu ini bukan milik pengunjung.
+ */
+function openChampionPage(id) {
+  const short = (a) => `${a.slice(0, 6)}…${a.slice(-4)}`;
+  openCardView(null, {
+    waitText: `Reading Champion #${id} from the chain…`,
+    load: async () => {
+      let res, body;
+      try {
+        res = await fetch(`/api/champion?id=${id}`);
+        body = await res.json();
+      } catch { res = null; }
+      if (res?.status === 404) { showNotice(`THERE IS NO CHAMPION NFT #${id}`); return null; }
+      const c = body?.champion;
+      if (!res?.ok || !c) { showNotice('COULD NOT READ THE CHAIN · TRY AGAIN LATER'); return null; }
+      const minted = new Date(c.mintedAt * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+      return {
+        animal: { id: c.animalId, mutation: c.mutation, uid: `nft-${id}` },
+        info: { wins: c.wins, nftToken: id, owner: short(c.owner) },
+        caption: `Champion NFT #${id} · owned by ${short(c.owner)} · minted ${minted}`,
+        link: `${EXPLORER}/nft/${NFT_CONTRACT_ADDRESS}/${id}`,
+      };
+    },
+  });
+}
+// ?champion=N hanya dibuka sekali; alamatnya dirapikan supaya muat ulang tidak membukanya lagi
+const championParam = new URLSearchParams(location.search).get('champion');
 
 function closeCardView(silent = false) {
   if (cardView?.url) URL.revokeObjectURL(cardView.url);
@@ -4669,3 +4725,11 @@ setInterval(() => {
 }, 1000);
 
 updateUI();
+
+// Halaman Champion: dibuka paling akhir, setelah semua bagian UI di atas siap (lihat openChampionPage)
+if (/^[1-9][0-9]{0,6}$/.test(championParam || '')) {
+  openChampionPage(Number(championParam));
+  const clean = new URL(location.href);
+  clean.searchParams.delete('champion');
+  history.replaceState(null, '', clean);
+}
