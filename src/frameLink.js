@@ -6,7 +6,8 @@
 //
 // Protokol: satu baris teks tiap arah, 115200 baud (firmware: proyek champion-frame, src/main.cpp). Baris yang
 // tidak diawali "ZT" adalah log firmware.
-//   ZT?                  → ZT INFO fw=2 ssid=<nama|-> wallet=<0x…|-> token=<n> cards=<n> wifi=<on|off>
+//   ZT?                  → ZT INFO fw=3 ssid=<nama|-> wallet=<0x…|-> token=<n> cards=<n> wifi=<on|off>
+//   (papan menyala)      → ZT BOOT fw=3     (firmware 3+: "saya bingkai, baru menyala"; langsung ditanya lagi)
 //   ZT SET <kunci>=<isi> → ZT OK <kunci> | ZT ERR …        (ssid, pass, wallet, token)
 //   ZT GO                → ZT CARD id|name|rarity|mutation|wins|owner (per Champion), lalu ZT DONE cards=<n>
 //                          atau ZT FAIL <wifi-not-seen|wifi-join|chain|no-wifi-set>
@@ -24,7 +25,18 @@ export const FRAME_FAIL_TEXT = {
   'no-wifi-set': 'The frame has no Wi-Fi yet. Fill in the Wi-Fi name and password.',
   refused: 'The frame refused that setting.',
   silent: 'The frame did not answer in time. Unplug it, plug it in again and retry.',
+  // papan yang dipilih bukan bingkai (lihat helloProblem)
+  'not-frame': 'That board is running another program, not the Champion Frame firmware. Install the frame firmware on it (send-to-frame in the champion-frame folder), then connect again.',
+  'no-data': 'The board sent nothing back. Use a USB cable that carries data and close other programs that use this port (Arduino IDE, a serial monitor). A new board needs the frame firmware installed first.',
 };
+
+/**
+ * Kenapa hello() tidak dijawab, dari apa yang sempat terdengar di port: papan yang mengirim teks tetapi tidak pernah
+ * menjawab "ZT" sedang menjalankan program lain; papan yang tidak mengirim apa pun = kabel / port / papan kosong.
+ * @param {{ bytes: number, lines: number } | null | undefined} heard
+ * @returns {'not-frame' | 'no-data'}
+ */
+export const helloProblem = (heard) => ((heard?.bytes || 0) > 0 || (heard?.lines || 0) > 0 ? 'not-frame' : 'no-data');
 
 /** "ZT INFO fw=2 ssid=uhuy …" → { fw, ssid, wallet, token, cards, wifi }; null kalau bukan baris INFO. */
 export function parseInfo(line) {
@@ -55,7 +67,8 @@ const oneLine = (v, max) => String(v ?? '').replace(/[\u0000-\u001f\u007f]/g, ''
 export function createFrameSession(transport, { wait = (ms) => new Promise((r) => setTimeout(r, ms)), now = () => Date.now() } = {}) {
   const lines = [];
   let wake = null;
-  transport.onLine((line) => { lines.push(line); wake?.(); });
+  const seen = { lines: 0, last: '' }; // semua yang pernah dikirim papan, untuk menjelaskan hello() yang gagal
+  transport.onLine((line) => { seen.lines++; seen.last = line; lines.push(line); wake?.(); });
 
   /** Baris berikutnya dari bingkai, atau null setelah `until`. */
   async function nextLine(until) {
@@ -83,17 +96,35 @@ export function createFrameSession(transport, { wait = (ms) => new Promise((r) =
 
   return {
     /**
-     * Sapa bingkai. Bingkai yang baru menyala (membuka port bisa me-reset papan) baru menjawab setelah selesai
-     * tersambung ke Wi-Fi & membaca chain, jadi ditanya berulang sampai `ms`.
+     * Sapa bingkai. Membuka port me-reset papan ESP32, jadi sapaan pertama biasanya hilang:
+     *   - firmware 3+ mengumumkan "ZT BOOT" saat menyala dan menunggu sapaan sebentar sebelum membaca chain, jadi
+     *     ditanya rapat (tiap detik) di awal dan langsung ditanya lagi begitu "ZT BOOT" terdengar;
+     *   - firmware 2 baru menjawab setelah selesai tersambung ke Wi-Fi & membaca chain (belasan detik), jadi terus
+     *     ditanya sampai `ms`.
      * @returns {Promise<ReturnType<typeof parseInfo>>} null = tidak ada firmware Champion Frame yang menjawab
      */
     async hello(ms = 45_000) {
-      const until = now() + ms;
+      const start = now();
+      const until = start + ms;
       while (now() < until) {
-        const info = parseInfo(await ask('ZT?', ['ZT INFO'], Math.min(3000, until - now())));
-        if (info) return info;
+        lines.length = 0;
+        await transport.write('ZT?\n');
+        const stepUntil = Math.min(until, now() + (now() - start < 8000 ? 1000 : 3000));
+        for (;;) {
+          const line = await nextLine(stepUntil);
+          if (line === null) break;
+          const info = parseInfo(line);
+          if (info) return info;
+          if (line.startsWith('ZT BOOT')) break; // baru menyala: tanya lagi sekarang juga
+        }
       }
       return null;
+    },
+
+    /** Apa yang sempat terdengar dari papan: { bytes, lines, last }. Dipakai saat hello() pulang null. */
+    heard() {
+      const t = transport.heard?.();
+      return { bytes: t?.bytes || 0, lines: seen.lines, last: seen.last };
     },
 
     /**
@@ -105,7 +136,8 @@ export function createFrameSession(transport, { wait = (ms) => new Promise((r) =
       const settings = [['wallet', oneLine(wallet, 42)], ['token', String(Math.max(0, Math.floor(Number(token) || 0)))]];
       if (wifi) settings.push(['ssid', oneLine(wifi.ssid, 32)], ['pass', oneLine(wifi.pass, 64)]);
       for (const [key, value] of settings) {
-        const answer = await ask(`ZT SET ${key}=${value}`, [`ZT OK ${key}`, 'ZT ERR'], 5000);
+        // bingkai yang sedang membaca chain (tiap dua menit) baru membaca perintah setelah selesai: beri waktu
+        const answer = await ask(`ZT SET ${key}=${value}`, [`ZT OK ${key}`, 'ZT ERR'], 30_000);
         if (answer === null) return { ok: false, reason: 'silent' };
         if (!answer.startsWith('ZT OK')) return { ok: false, reason: 'refused' };
       }
@@ -129,41 +161,67 @@ export function createFrameSession(transport, { wait = (ms) => new Promise((r) =
   };
 }
 
-/** Buka port Web Serial sebagai transport baris teks. */
+/**
+ * Buka port Web Serial sebagai transport baris teks.
+ *
+ * Garis kontrol (DTR / RTS) sengaja tidak disentuh. Browser membuka port dengan keduanya aktif; pada papan ESP32
+ * itu me-reset papan sekali (seperti Arduino) dan sesudahnya papan berjalan normal. Mematikan keduanya lewat
+ * setSignals (0.31.0) justru me-reset papan sekali lagi: driver menurunkan DTR lebih dulu, dan "RTS aktif + DTR
+ * mati" adalah persis sinyal reset rangkaian auto-reset ESP32.
+ */
 export async function openSerialTransport(port) {
   await port.open({ baudRate: 115200 });
-  // Jangan menahan papan di reset / mode unduh (rangkaian auto-reset ESP32 memakai DTR & RTS)
-  try { await port.setSignals({ dataTerminalReady: false, requestToSend: false }); } catch { /* tidak semua driver mendukung */ }
   const writer = port.writable.getWriter();
-  const reader = port.readable.getReader();
   const encoder = new TextEncoder();
   const decoder = new TextDecoder();
+  const heard = { bytes: 0 };
   let onLine = () => {};
   let buffer = '';
   let closed = false;
-  (async () => {
-    try {
-      for (;;) {
-        const { value, done } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-        let nl;
-        while ((nl = buffer.indexOf('\n')) >= 0) {
-          const line = buffer.slice(0, nl).replace(/\r$/, '').trim();
-          buffer = buffer.slice(nl + 1);
-          if (line) onLine(line);
+  let reader = null;
+  const take = (value) => {
+    heard.bytes += value.byteLength;
+    buffer += decoder.decode(value, { stream: true });
+    let nl;
+    while ((nl = buffer.indexOf('\n')) >= 0) {
+      const line = buffer.slice(0, nl).replace(/\r$/, '').trim();
+      buffer = buffer.slice(nl + 1);
+      if (line) onLine(line);
+    }
+    if (buffer.length > 4000) buffer = ''; // sampah tanpa ganti baris (mis. baud lain): buang
+  };
+  // Papan yang ter-reset saat port dibuka mengirim sinyal kacau sesaat. Browser melaporkannya sebagai galat baca
+  // yang TIDAK fatal (framing / break / overrun): pembaca yang sedang dipakai mati, tetapi port.readable memberi
+  // aliran baru. Jadi pembaca diambil ulang sampai port benar-benar hilang (port.readable null) atau ditutup.
+  const pump = (async () => {
+    let failures = 0;
+    while (!closed && port.readable && failures < 50) {
+      reader = port.readable.getReader();
+      try {
+        for (;;) {
+          const { value, done } = await reader.read();
+          if (done) return; // dibatalkan oleh close()
+          if (value?.byteLength) { failures = 0; take(value); }
         }
-        if (buffer.length > 4000) buffer = ''; // sampah tanpa ganti baris (mis. baud lain): buang
+      } catch (err) {
+        failures++;
+        buffer = '';
+        if (!closed) console.warn('[frame] serial read problem, reading on', err?.name || err);
+        await new Promise((r) => setTimeout(r, 20));
+      } finally {
+        try { reader.releaseLock(); } catch { /* abaikan */ }
       }
-    } catch { /* port dicabut / ditutup */ }
+    }
   })();
   return {
     write: (text) => writer.write(encoder.encode(text)),
     onLine: (fn) => { onLine = fn; },
+    heard: () => ({ ...heard }),
     async close() {
       if (closed) return;
       closed = true;
-      try { await reader.cancel(); } catch { /* sudah tertutup */ }
+      try { await reader?.cancel(); } catch { /* sudah tertutup */ }
+      try { await pump; } catch { /* abaikan */ }
       try { writer.releaseLock(); } catch { /* abaikan */ }
       try { await port.close(); } catch { /* abaikan */ }
     },
