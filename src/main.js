@@ -3968,6 +3968,7 @@ function restartRoomBattle(view) {
   bt.over = false;
   bt.busy = false;
   bt.resultShown = false;
+  bt.intro = false; // rematch langsung ke giliran pertama (tanpa intro); jangan sampai wheel tetap terkunci
   cine.reset();
   document.querySelector('#battle-hud').classList.remove('is-over');
   bhEl('result').classList.add('hidden');
@@ -4151,7 +4152,7 @@ function showRoomChat(c) {
 
 /** Balon chat di atas petarung sisi itu (satu balon per sisi; yang lama diganti). */
 function roomBubble(side, text, sticker) {
-  const p = world.battleScreenPos(side);
+  const p = world.battleScreenPos(side, { rest: true });
   if (!p) return;
   const layer = bhEl('float');
   layer.querySelectorAll(`.zt-bbubble[data-side="${side}"]`).forEach((el) => el.remove());
@@ -4206,7 +4207,7 @@ function placeBubble(el, layer, side, p, sticker) {
     }
     if (!beside) {
       cx = clampX(p.x);
-      const other = side === 0 ? world.battleScreenPos(1) : null;
+      const other = side === 0 ? world.battleScreenPos(1, { rest: true }) : null;
       if (other) cx = clampX(Math.min(cx, other.x - 34 - s.w / 2));
       const under = cards.filter((c) => isTop(c) && spans(cx, c));
       bottom = Math.max(card.b, ...under.map((c) => c.b)) + GAP + RISE + s.h;
@@ -4225,6 +4226,8 @@ function placeBubble(el, layer, side, p, sticker) {
       else if (!blockers(cx, nb).length) { bottom = nb; over = bottom > p.y - 8; }
     }
   }
+  // Apa pun hasilnya, balon utuh di dalam layar (bawah: di atas tepi layar; atas: tetap muat saat naik pelan)
+  bottom = Math.min(box.height - GAP, Math.max(s.h + GAP + RISE, bottom));
   el.style.left = `${cx}px`;
   el.style.top = `${bottom}px`;
   const reach = Math.max(0, s.w / 2 - 16);

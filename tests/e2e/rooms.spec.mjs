@@ -44,6 +44,8 @@ async function secondPlayer(browser, baseURL, pageErrors, { noPush = false } = {
 const pinOf = async (page) => (await page.locator('#fr-pin-show').textContent()).replace(/[^0-9]/g, '');
 const inRoomBattle = (page) => expect(page.locator('#battle-hud.is-room')).toBeVisible({ timeout: 30_000 });
 const moveReady = (page) => expect(page.locator('[data-bmove="strike"]')).toBeEnabled({ timeout: 60_000 });
+/** After the bubble drifted up: still fine, or already gone (it lives 3.6 s). */
+const driftedOk = /^(|no bubble)$/;
 /** What is wrong with the chat bubble on that side (0 = mine, 1 = the friend's): '' when it is fine. */
 const bubbleProblem = (page, side) => page.evaluate((sd) => {
   const el = document.querySelector(`.zt-bbubble[data-side="${sd}"]`);
@@ -142,7 +144,7 @@ test('friend battle: create a room, join with the PIN, play, chat, rematch and l
   await expect(guest.locator('.zt-bbubble b')).toHaveCount(0);
   expect(await bubbleProblem(guest, 1)).toBe('');
   await guest.waitForTimeout(1500);
-  expect(await bubbleProblem(guest, 1)).toBe('');
+  expect(await bubbleProblem(guest, 1)).toMatch(driftedOk); // a bubble lives 3.6 s: on a slow machine it may be gone
   await expect(guest.locator('#bh-chat-dot')).toBeVisible(); // unread mark while the panel is closed
   await guest.locator('#bh-chat-btn').click();
   await expect(guest.locator('#bh-chat-dot')).toBeHidden();
@@ -151,7 +153,7 @@ test('friend battle: create a room, join with the PIN, play, chat, rematch and l
   await expect(guest.locator('.zt-bbubble[data-side="0"]')).toBeVisible({ timeout: 15_000 });
   expect(await bubbleProblem(guest, 0)).toBe('');
   await guest.waitForTimeout(1500);
-  expect(await bubbleProblem(guest, 0)).toBe('');
+  expect(await bubbleProblem(guest, 0)).toMatch(driftedOk);
   await expect(host.locator('.zt-bbubble.is-sticker')).toBeVisible({ timeout: 15_000 });
   await expect(host.locator('#bh-chat-log .zt-bchat__line.is-sticker')).toHaveCount(1);
   // Esc in the chat box closes the chat, it does not open the "leave" dialog

@@ -16,6 +16,13 @@ Format (newest on top):
 
 Use only the sections you need: `Added`, `Changed`, `Fixed`, `Removed`. Bump the version in `package.json` to match the top entry.
 
+## 0.28.1 — 2026-12-08
+### Fixed
+- Friend battles: a chat bubble that arrived while the camera was close in on a move could land far from your friend's animal, or below the edge of a phone screen. Bubbles now always sit above the animal in the normal arena view and stay on screen.
+- Friend battles: if the match ended while the opening intro was still playing (for example your friend left at once), the result played on an empty arena with the line-up animals still standing, and after a Rematch your moves stayed locked for the whole match. The intro now tidies up and the moves unlock.
+- The arena's sand floor no longer has a pale hole between the two animals. It was cut out by the effect that hides stands in front of the battle camera.
+- The training countdown shows whole seconds, and the stadium stands sit a little further from the Pen, with trees cleared from the arena. Objects right in front of the battle camera are hidden so they no longer block the view.
+
 ## 0.28.0 — 2026-12-07
 ### Added
 - The Battle Arena is now a voxel stadium: tiered stands with a colosseum front, an orange roof over the back stand, a big scoreboard, floodlights and two gate towers (blue for your team, red for your opponent).
