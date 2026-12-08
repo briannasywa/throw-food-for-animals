@@ -16,6 +16,12 @@ Format (newest on top):
 
 Use only the sections you need: `Added`, `Changed`, `Fixed`, `Removed`. Bump the version in `package.json` to match the top entry.
 
+## 0.29.0 — 2026-12-08
+### Added
+- Animal cards: every animal you own has its own collectible Zoo Toss card. Tap the animal's picture in your Pen or Inventory (the small yellow card badge), or in Champions, to open it.
+- A card shows the animal in 3D with its mutation colours, a frame in its rarity colour, its element and role, HP, ATK and SPD, its two special moves, its wins, where it was caught, your name and its own card number. Champions get a CHAMPION stamp, and minted ones show their NFT number.
+- Tilt the card with your mouse or finger to see it shine. Save card downloads it as a picture; on phones, Share sends it straight to your gallery or a chat app.
+
 ## 0.28.1 — 2026-12-08
 ### Fixed
 - Friend battles: a chat bubble that arrived while the camera was close in on a move could land far from your friend's animal, or below the edge of a phone screen. Bubbles now always sit above the animal in the normal arena view and stay on screen.

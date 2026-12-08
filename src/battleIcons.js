@@ -39,6 +39,10 @@ export function glyph(kind, fill = '#fff') {
     help: `<text x="16" y="26" text-anchor="middle" font-family="Luckiest Guy, sans-serif" font-size="25" fill="${fill}" stroke="${INK}" stroke-width="2.4" paint-order="stroke">?</text>`,
     back: l('M25 16H8M13.5 10L7.5 16l6 6'),
     stats: f('M5 27V17h5v10zM13.5 27V9h5v18zM22 27V13h5v14z'),
+    card: f('M8.5 3.5h15a3 3 0 0 1 3 3v19a3 3 0 0 1-3 3h-15a3 3 0 0 1-3-3v-19a3 3 0 0 1 3-3z')
+      + f('M16 8.5l2 4.2 4.5.6-3.3 3.1.8 4.5-4-2.2-4 2.2.8-4.5-3.3-3.1 4.5-.6z'),
+    download: l('M16 4.5v15M10 14l6 6 6-6M6 26.5h20'),
+    share: l('M16 19V4.5M10.5 10L16 4.5l5.5 5.5M9 14.5H6.5v12h19v-12H23'),
   };
   return `<svg class="zt-ico" viewBox="0 0 32 32" aria-hidden="true">${G[kind] || ''}</svg>`;
 }
