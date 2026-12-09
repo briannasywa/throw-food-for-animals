@@ -970,7 +970,11 @@ export class GameState {
     ZONES.forEach(z => z.animals.forEach(a => { byId[a.id] = a; }));
     this.inventory.forEach(it => { const a = byId[it.id]; if (a) { it.name = a.name; it.baseCps = a.baseCps; } });
     if (d.luckiestCatch && byId[d.luckiestCatch.id]) d.luckiestCatch.name = byId[d.luckiestCatch.id].name;
-    this.indexProgress = d.indexProgress ?? {};
+    const rawIndex = d.indexProgress && typeof d.indexProgress === 'object' ? d.indexProgress : {};
+    this.indexProgress = {};
+    for (const [k, v] of Object.entries(rawIndex)) {
+      this.indexProgress[k] = Array.isArray(v) ? v : (v instanceof Set ? [...v] : []);
+    }
     this.totalCatches = d.totalCatches ?? 0;
     this.luckiestCatch = d.luckiestCatch ?? null;
     this.autoThrow = d.autoThrow ?? false;

@@ -16,6 +16,13 @@ Format (newest on top):
 
 Use only the sections you need: `Added`, `Changed`, `Fixed`, `Removed`. Bump the version in `package.json` to match the top entry.
 
+## 0.32.0 — 2026-12-10
+### Added
+- Dev Mode (`?mode=dev`) cheat panel and 5-act Demo Mode (`?mode=demo`) director for live demos and testing, responsive across phone, tablet, and desktop.
+- Solid Pen fence collision so the player cannot walk through the Animal Pen walls.
+### Fixed
+- Dev/Demo badges and panels automatically hide during battle arena, gacha unboxing, throw flight, and modal overlays, and Dev panel closes on outside tap.
+
 ## 0.31.1 — 2026-12-08
 ### Fixed
 - Connecting a Champion Frame is quicker and steadier. The game no longer restarts the board a second time, and it keeps listening while the board restarts after being connected.
