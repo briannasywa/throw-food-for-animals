@@ -16,6 +16,15 @@ Format (newest on top):
 
 Use only the sections you need: `Added`, `Changed`, `Fixed`, `Removed`. Bump the version in `package.json` to match the top entry.
 
+## 0.33.0 — 2026-12-10
+### Changed
+- The Champion Frame no longer needs Wi-Fi. When you press To Frame, the game reads your NFT from the blockchain and sends it to the frame over the USB cable. The frame keeps it and shows it, even after it is unplugged. You no longer type a Wi-Fi name or password.
+- The frame shows the NFT as it was when you sent it. Send again to update it.
+- The QR code on the frame now opens that NFT on BaseScan, not the game.
+- A frame needs the new firmware for this: run send-to-frame on it once more.
+### Fixed
+- The game no longer stops while connecting when it is run from the development server (an error added in 0.32.0; the live game was not affected).
+
 ## 0.32.0 — 2026-12-10
 ### Added
 - Dev Mode (`?mode=dev`) cheat panel and 5-act Demo Mode (`?mode=demo`) director for live demos and testing, responsive across phone, tablet, and desktop.

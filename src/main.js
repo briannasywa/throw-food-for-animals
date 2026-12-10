@@ -22,7 +22,8 @@ import { getAnimalThumb } from './animalThumbs.js';
 import { web3Manager } from './web3Manager.js';
 import { SHOP_ITEM_DEFAULT_PRICES, FAUCETS, BASE_SEPOLIA_CONFIG, NFT_CONTRACT_ADDRESS } from './web3Config.js';
 import { CHANGELOG, LATEST_VERSION } from './changelog.js';
-import { frameSupported, createFrameSession, openSerialTransport, helloProblem, FRAME_USB_FILTERS, FRAME_FAIL_TEXT } from './frameLink.js';
+import { frameSupported, createFrameSession, openSerialTransport, helloProblem, FRAME_USB_FILTERS, FRAME_FAIL_TEXT, FRAME_MIN_FIRMWARE, FRAME_MAX_CARDS } from './frameLink.js';
+import { readChampion } from './championChain.js';
 
 // Mode online (Supabase terkonfigurasi & mode Hard): semua progres dihitung server game (api/game.js, sejak 0.21.0).
 // Dideklarasikan paling atas: handler error di bawah bisa terpanggil sebelum sisa modul selesai dimuat.
@@ -634,7 +635,7 @@ app.innerHTML = `
     </div>
   </div>
 
-  <!-- Champion Frame (0.31.0): kirim NFT Champion ke bingkai ESP32 lewat kabel USB (Web Serial). src/frameLink.js -->
+  <!-- Champion Frame (0.31.0; tanpa Wi-Fi sejak 0.33.0): kirim NFT Champion ke bingkai ESP32 lewat kabel USB (Web Serial). src/frameLink.js -->
   <div id="modal-frame" class="zt-modal-shade hidden" style="z-index:66">
     <div class="zt-panel zt-modal zt-frame" role="dialog" aria-label="Champion Frame">
       <div class="zt-modal__head zt-title zt-outline">Champion Frame</div>
@@ -644,12 +645,7 @@ app.innerHTML = `
         <button type="button" class="zt-chip is-on" data-scope="one">This Champion</button>
         <button type="button" class="zt-chip" data-scope="all">All my Champions</button>
       </div>
-      <div id="frame-wifi" class="zt-frame__wifi hidden">
-        <label>Wi-Fi name<input id="frame-ssid" class="zt-lb__input" maxlength="32" autocomplete="off" spellcheck="false"></label>
-        <label>Wi-Fi password<input id="frame-pass" class="zt-lb__input" type="password" maxlength="64" autocomplete="off"></label>
-        <div class="zt-row__desc">2.4 GHz networks only. It goes to the frame over the cable, never to the game server.</div>
-      </div>
-      <button id="frame-wifi-change" class="zt-frame__link hidden" type="button">Change the frame's Wi-Fi</button>
+      <div id="frame-note" class="zt-row__desc zt-frame__note">The frame needs no Wi-Fi. It keeps what you send and shows the NFT as it is today; its QR code opens the NFT on BaseScan.</div>
       <div class="zt-confirm__actions">
         <button id="frame-close" class="zt-btn zt-btn--plain" type="button">Close</button>
         <button id="frame-go" class="zt-btn zt-btn--primary" type="button">Connect frame</button>
@@ -1926,6 +1922,11 @@ const overlayOpen = () => isShown('#gacha-overlay') || isShown('#modal-metamask-
 const anyModalOpen = () => MODALS.some(id => isShown(`#modal-${id}`))
   || isShown('#modal-confirm') || overlayOpen();
 
+// Battle yang sedang tampil: { live, busy, auto, over }. Dideklarasikan di sini, bukan di bagian battle di bawah,
+// karena syncModalState() membacanya dan sudah dipanggil saat modul baru mulai jalan (connectToServer → showNetModal).
+// Di bawah baris `if (ONLINE) connectToServer()` deklarasi `let` belum aktif: di dev server (modul tanpa bundel) itu
+// melempar ReferenceError dan game online tidak pernah tersambung. Build produksi tidak kena (bundler mengubahnya).
+let bt = null;
 function syncModalState() {
   const open = anyModalOpen();
   const ov = overlayOpen() || isShown('#modal-confirm');
@@ -3253,7 +3254,7 @@ function updateRankModal() {
 // lalu memutar kejadiannya di arena 3D (src/battleStage.js). Hasil giliran dipasang ke state setelah animasinya.
 let btTeam = null;      // uid tim yang sedang disusun di modal (null = ikut state.battle.team / tim otomatis)
 let btSaveTimer = null;
-let bt = null;          // battle yang sedang tampil: { live, busy, auto, over }
+// `bt` (battle yang sedang tampil) dideklarasikan di atas, dekat syncModalState: dipakai saat game mulai tersambung.
 const MINT_ERROR_TEXT = {
   rejected: 'MINT CANCELLED', network: 'SWITCH YOUR WALLET TO BASE SEPOLIA',
   gas: 'NOT ENOUGH TEST ETH FOR GAS · GET SOME FROM THE FAUCET IN THE SHOP', 'wrong-wallet': 'SWITCH METAMASK TO YOUR SIGNED-IN WALLET',
@@ -3417,9 +3418,16 @@ function renderChampions() {
 
 // ---------- Champion Frame (sejak 0.31.0): kirim NFT Champion ke bingkai ESP32 + OLED lewat kabel USB ----------
 // Tombol "To Frame" di daftar Champions (hanya untuk yang sudah di-mint, dan hanya di browser yang punya Web Serial).
-// Alurnya: colok bingkai → Connect frame (browser menanyakan port) → Send. Yang dikirim: nomor token, wallet akun,
-// dan Wi-Fi kalau bingkai belum punya. Bingkai lalu membaca blockchain sendiri. Lihat src/frameLink.js.
+// Alurnya: colok bingkai → Connect frame (browser menanyakan port) → Send to frame.
+// Sejak 0.33.0 bingkai tidak punya Wi-Fi: halaman ini membaca NFT dari blockchain (src/championChain.js) lalu
+// mengirim datanya lewat kabel; bingkai menyimpan & menampilkannya. Lihat src/frameLink.js.
 let frameUi = null; // { animal, token, scope: 'one' | 'all', step: 'connect' | 'ready' | 'busy' | 'done', session, info }
+
+/** Nomor token semua Champion yang sudah di-mint di save ini (tanpa token pratinjau "DEMO-…"), urut naik. */
+function mintedTokens() {
+  const ids = Object.values(state.nftTokens || {}).map(Number).filter((n) => Number.isInteger(n) && n > 0);
+  return [...new Set(ids)].sort((a, b) => a - b);
+}
 const frameEl = (id) => document.querySelector(`#frame-${id}`);
 
 function frameStatus(text, kind = '') {
@@ -3428,15 +3436,13 @@ function frameStatus(text, kind = '') {
   el.dataset.kind = kind; // '', 'good', 'bad'
 }
 
-/** Tampilkan / sembunyikan kolom Wi-Fi & tombol sesuai langkah. */
+/** Tampilkan / sembunyikan pilihan & tombol sesuai langkah. */
 function renderFrameDialog() {
   const u = frameUi;
   if (!u) return;
   const connected = Boolean(u.session && u.info);
-  const needWifi = connected && (!u.info.ssid || u.askWifi);
-  frameEl('wifi').classList.toggle('hidden', !needWifi);
-  frameEl('wifi-change').classList.toggle('hidden', !connected || needWifi || u.step === 'busy');
-  frameEl('scope').classList.toggle('hidden', !connected);
+  // "All my Champions" hanya berarti kalau ada lebih dari satu yang sudah di-mint
+  frameEl('scope').classList.toggle('hidden', !connected || mintedTokens().length < 2);
   frameEl('scope').querySelectorAll('[data-scope]').forEach((b) => b.classList.toggle('is-on', b.dataset.scope === u.scope));
   const go = frameEl('go');
   go.classList.toggle('hidden', !frameSupported());
@@ -3447,10 +3453,8 @@ function renderFrameDialog() {
 function openFrameDialog(animal, token) {
   if (!animal || !token) return;
   sfx.playPop();
-  frameUi = { animal, token, scope: 'one', step: 'connect', session: null, info: null, askWifi: false };
+  frameUi = { animal, token, scope: 'one', step: 'connect', session: null, info: null };
   frameEl('what').textContent = `NFT #${token} · ${animal.name}`;
-  frameEl('ssid').value = '';
-  frameEl('pass').value = '';
   frameStatus(frameSupported()
     ? 'Plug your Champion Frame into this computer with a USB cable, then press Connect frame.'
     : 'Sending to a frame works in Chrome or Edge on a computer.');
@@ -3463,7 +3467,6 @@ function closeFrameDialog() {
   const u = frameUi;
   frameUi = null;
   u?.session?.close().catch(() => {});
-  frameEl('pass').value = '';
   document.querySelector('#modal-frame').classList.add('hidden');
   syncModalState();
 }
@@ -3500,32 +3503,48 @@ async function connectFrame(u) {
     renderFrameDialog();
     return;
   }
+  if (info.fw < FRAME_MIN_FIRMWARE) { // bingkai lama (yang masih memakai Wi-Fi) tidak mengerti kiriman data NFT
+    session.close().catch(() => {});
+    u.step = 'connect';
+    frameStatus(FRAME_FAIL_TEXT['old-firmware'], 'bad');
+    renderFrameDialog();
+    return;
+  }
   Object.assign(u, { session, info, step: 'ready' });
-  frameStatus(info.ssid ? `Frame connected. Its Wi-Fi: ${info.ssid}.` : 'Frame connected. It has no Wi-Fi yet: fill it in below.', 'good');
+  frameStatus(info.cards ? `Frame connected. It shows ${info.cards} Champion${info.cards === 1 ? '' : 's'} now; sending replaces ${info.cards === 1 ? 'it' : 'them'}.` : 'Frame connected. It is empty.', 'good');
   renderFrameDialog();
 }
 
 async function sendToFrame(u) {
-  const needWifi = !u.info.ssid || u.askWifi;
-  const ssid = frameEl('ssid').value.trim(), pass = frameEl('pass').value;
-  if (needWifi && !ssid) { frameStatus('Fill in the Wi-Fi name first.', 'bad'); return; }
+  const tokens = (u.scope === 'all' ? mintedTokens() : [Number(u.token)]).slice(0, FRAME_MAX_CARDS);
   u.step = 'busy';
-  frameStatus('Sending… The frame is joining Wi-Fi and reading the blockchain.');
+  frameStatus(`Reading ${tokens.length === 1 ? `NFT #${tokens[0]}` : `${tokens.length} NFTs`} from the blockchain…`);
   renderFrameDialog();
-  const wallet = cloud.user?.wallet || '';
-  const out = await u.session.send({ wallet, token: u.scope === 'all' && wallet ? 0 : u.token, wifi: needWifi ? { ssid, pass } : null });
+  // Data yang dikirim = isi NFT di chain saat ini (bukan dari save game), dibaca oleh browser.
+  let cards;
+  try {
+    cards = [];
+    for (const id of tokens) cards.push(await readChampion(id));
+  } catch (err) {
+    if (frameUi !== u) return;
+    console.warn('[frame] could not read the NFT', err);
+    u.step = 'ready';
+    frameStatus(FRAME_FAIL_TEXT[err?.message] || FRAME_FAIL_TEXT.chain, 'bad');
+    renderFrameDialog();
+    return;
+  }
   if (frameUi !== u) return;
-  frameEl('pass').value = '';
+  frameStatus('Sending to the frame…');
+  const out = await u.session.show(cards, { sentAt: Math.floor(Date.now() / 1000) });
+  if (frameUi !== u) return;
   if (out.ok) {
-    if (needWifi) { u.info.ssid = ssid; u.askWifi = false; }
     u.step = 'done';
+    u.info.cards = out.count;
     sfx.playLevelUp();
-    frameStatus(out.cards.length
-      ? `On the frame now: ${out.cards.map((c) => `#${c.id} ${c.name}`).join(', ')}.`
-      : 'The frame is set up, but it found no Champion to show yet.', out.cards.length ? 'good' : '');
+    frameStatus(`On the frame now: ${cards.map((c) => `#${c.id} ${c.name}`).join(', ')}. You can unplug it and power it from any USB charger.`, 'good');
   } else {
     u.step = 'ready';
-    if (out.reason === 'wifi-join' || out.reason === 'wifi-not-seen' || out.reason === 'no-wifi-set') u.askWifi = true;
+    console.warn('[frame] send failed', out);
     frameStatus(FRAME_FAIL_TEXT[out.reason] || 'The frame reported a problem. Try again.', 'bad');
   }
   renderFrameDialog();
@@ -3538,7 +3557,6 @@ frameEl('go').onclick = () => {
   if (u.session && u.info) sendToFrame(u); else connectFrame(u);
 };
 frameEl('close').onclick = () => { sfx.playPop(); closeFrameDialog(); };
-frameEl('wifi-change').onclick = () => { if (frameUi) { frameUi.askWifi = true; frameEl('ssid').value = frameUi.info?.ssid || ''; renderFrameDialog(); frameEl('pass').focus(); } };
 frameEl('scope').addEventListener('click', (e) => {
   const b = e.target.closest('[data-scope]');
   if (!b || !frameUi || frameUi.step === 'busy') return;
