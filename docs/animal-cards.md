@@ -40,7 +40,7 @@ The design is Zoo Toss's own (Chunky Voxel: navy outlines, cream panel, rarity f
 
 ## NFT pictures (0.35.0)
 
-The picture of a Champion NFT, the one MetaMask and BaseScan show, is the animal's card. The NFT contract (v2, see [battle.md](battle.md#the-nfts-picture)) does not hold pictures; it holds an address and builds a token's picture address from the token's animal and mutation:
+The picture of a Champion NFT, the one MetaMask and Blockscout show, is the animal's card (BaseScan shows no NFT pictures, see [battle.md](battle.md#the-nfts-picture)). The NFT contract (v2, see [battle.md](battle.md#the-nfts-picture)) does not hold pictures; it holds an address and builds a token's picture address from the token's animal and mutation:
 
 ```
 https://web-game-drab.vercel.app/nft/<animalId>-<Mutation>.webp      e.g. /nft/giant_moon_griffin-Emerald.webp

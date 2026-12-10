@@ -47,6 +47,13 @@ export const PREVIOUS_SHOP_ADDRESSES = ['0xC534030255AD3EB0b57f4c3A8894721248b7d
 // Kosong = tombol Mint NFT disembunyikan & server menolak voucher. Ganti signer: owner memanggil setSigner(alamat baru),
 // lalu perbarui NFT_SIGNER_KEY.
 export const NFT_CONTRACT_ADDRESS = '0x1Ca6e5556A0288Caf739297C74FC567015d9D540';
+/**
+ * Halaman NFT Champion untuk pemain (link "View on Blockscout" di Champions, sejak 0.36.1). Blockscout menampilkan
+ * gambar NFT (kartunya). BaseScan menampilkan placeholder untuk NFT ini dan untuk 24 NFT lain yang diperiksa (Base
+ * Sepolia & mainnet; PNG, WebP, SVG; 2026-12-10), jadi link NFT tidak ke sana; link transaksi tetap ke BaseScan.
+ */
+export const nftPageUrl = (tokenId, contract = NFT_CONTRACT_ADDRESS) =>
+  `https://base-sepolia.blockscout.com/token/${contract}/instance/${tokenId}`;
 export const NFT_ABI = [
   'function mint((address to, bytes32 animalKey, string animalId, string name, string rarity, string mutation, uint32 wins, uint64 deadline) c, bytes signature) external returns (uint256)',
   'function tokenOfAnimal(bytes32) external view returns (uint256)',

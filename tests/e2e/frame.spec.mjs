@@ -208,8 +208,9 @@ test('champions: "Add to MetaMask" asks the wallet to show the NFT of the contra
   expect(await watchCalls(page)).toEqual([
     { method: 'wallet_watchAsset', params: { type: 'ERC721', options: { address: NFT_CONTRACT_ADDRESS, tokenId: '1' } } },
   ]);
-  // the BaseScan link opens the NFT's own page (the one with its picture), in the same contract
-  await expect(page.locator('#bt-champions .zt-chrow__link')).toHaveAttribute('href', `https://sepolia.basescan.org/nft/${NFT_CONTRACT_ADDRESS}/1`);
+  // the explorer link opens the NFT's own page on Blockscout (it shows the card; BaseScan shows no NFT pictures)
+  await expect(page.locator('#bt-champions .zt-chrow__link')).toHaveText('View on Blockscout ↗');
+  await expect(page.locator('#bt-champions .zt-chrow__link')).toHaveAttribute('href', `https://base-sepolia.blockscout.com/token/${NFT_CONTRACT_ADDRESS}/instance/1`);
 });
 
 test('champions: "Add to MetaMask" says why when the NFT is in another wallet, and how to add it by hand when the wallet cannot', async ({ page }) => {
