@@ -3333,7 +3333,26 @@ function scheduleTeamSave() {
 
 /** Angka ringkas hewan (ATK / HP) untuk slot Line Up. */
 /** Line up: HP, ATK, SPD sebagai ikon + angka (sejak revisi Battle UI). */
-const fighterStats = (f) => `<span class="zt-slot__stats"><span title="HP">${glyph('heart', '#FF5A5A')}${formatNum(f.maxHp)}</span><span title="Attack">${glyph('hammer', '#FF9F1A')}${formatNum(f.atk)}</span><span title="Speed">${glyph('bolt', '#4FB3FF')}${f.spd}</span></span>`;
+/** Kalau stats satu kartu saja terlipat ke baris berikutnya, semua kartu di daftar itu dibuat 3 baris (HP / ATK / SPD)
+ *  supaya tingginya sama dan tidak ada ruang kosong. */
+function stackStats(sel) {
+  const box = document.querySelector(sel);
+  if (!box) return;
+  requestAnimationFrame(() => {
+    box.classList.remove('is-stack');
+    const wrapped = [...box.querySelectorAll('.zt-slot__stats')].some((s) => {
+      const k = [...s.children];
+      return k.length > 1 && k.some((c) => c.offsetTop !== k[0].offsetTop);
+    });
+    box.classList.toggle('is-stack', wrapped);
+  });
+}
+// Ukur ulang saat daftar berubah ukuran, termasuk saat baru tampil (tab Pen dibuka) dan saat layar diputar
+if (typeof ResizeObserver === 'function') {
+  const ro = new ResizeObserver((es) => es.forEach((e) => stackStats('#' + e.target.id)));
+  ['#bt-team', '#bt-pen'].forEach((sel) => { const el = document.querySelector(sel); if (el) ro.observe(el); });
+}
+const fighterStats = (f) => `<span class="zt-slot__stats"><span title="HP">${glyph('heart', '#FF5A5A')}${formatNum(f.maxHp)}</span><span title="Attack">${glyph('sword', '#FF9F1A')}${formatNum(f.atk)}</span><span title="Speed">${glyph('bolt', '#4FB3FF')}${f.spd}</span></span>`;
 /** Ikon piala per battle hari ini: penuh = masih ada, kosong = sudah dipakai. */
 /** hh:mm:ss untuk hitung mundur isi ulang energi battle. */
 const hms = (ms) => {
@@ -3402,6 +3421,7 @@ function renderBattle() {
       : `<button class="zt-slot is-empty" type="button" data-btsub="pen">${pos}<span class="zt-slot__plus">+</span>Add</button>`);
   }
   document.querySelector('#bt-team').innerHTML = slots.join('');
+  stackStats('#bt-team');
 
   const fight = document.querySelector('#bt-fight');
   const resume = Boolean(state.battleLive && !state.battleLive.over); // battle yang belum selesai (mis. setelah reload)
@@ -3417,6 +3437,7 @@ function renderBattle() {
         <img src="${getAnimalThumb(f.id)}" alt=""><span class="zt-slot__name">${elementIcon(f.element)}${mutName(f.name, f.mutation)}</span>${fighterStats(f)}</button>`;
     }).join('')
     : '<div class="zt-empty">YOUR PEN IS EMPTY · CATCH ANIMALS TO BUILD A TEAM</div>';
+  stackStats('#bt-pen');
 
   document.querySelectorAll('#bt-pen [data-team]').forEach(el => {
     el.onclick = () => {
