@@ -168,20 +168,26 @@ Before 0.27.0 each browser asked the server for the room once a second, so a fri
 
 What a wallet (MetaMask) or a block explorer (BaseScan) shows for a token is the `image` of its metadata.
 
-- **v1 (the contract that is live):** the image is an SVG trophy that the contract builds itself. A deployed contract cannot be changed, so this picture cannot be changed either.
-- **v2 (in the contracts repo, not deployed yet):** the image is the animal's card from the game, a file of the game's site:
+- **v1 (2026-12-05, no longer used by the game):** the image is an SVG trophy that the contract builds itself. A deployed contract cannot be changed, so this picture cannot be changed either.
+- **v2 (live since 2026-12-10, used by the game since 0.36.0):** the image is the animal's card from the game, a file of the game's site:
   `imageBaseURI + animalId + "-" + mutation + imageSuffix` = `https://web-game-drab.vercel.app/nft/cosmic_dragon-Rainbow.webp`.
   - The files are in [`public/nft/`](../public/nft/), one per animal and mutation (see [animal-cards.md](animal-cards.md#nft-pictures-0350)). They are in the game since 0.35.0, before v2 is deployed, so that the first time a wallet asks for a picture it is there.
   - v2 copies the tokens of v1: the same numbers, owners and data. Players do nothing; the tokens in v1 stay where they are, with the old picture.
   - The owner of the contract can move the pictures (`setImage`), or bring the on-chain trophy back with an empty address.
 
 **Moving to v2** (once, in this order):
-1. Merge the update with the card files (0.35.0) and check that `https://web-game-drab.vercel.app/nft/giant_moon_griffin-Emerald.webp` opens.
-2. Deploy v2 with `previous` = the v1 address and the image address above (contracts repo, README "Deploy").
-3. Put the v2 address in `NFT_CONTRACT_ADDRESS` in [`src/web3Config.js`](../src/web3Config.js) and deploy the game. The signer key stays the same.
+1. Merge the update with the card files (0.35.0) and check that `https://web-game-drab.vercel.app/nft/giant_moon_griffin-Emerald.webp` opens. Done 2026-12-10.
+2. Deploy v2 with `previous` = the v1 address and the image address above (contracts repo, README "Deploy"). Done 2026-12-10: it copied the 4 tokens of v1.
+3. Put the v2 address in `NFT_CONTRACT_ADDRESS` in [`src/web3Config.js`](../src/web3Config.js) and deploy the game (0.36.0). The signer key stays the same.
 4. Put the v2 address in the Champion Frame firmware (its QR code) and install it again.
 
 Between 2 and 3 the game still mints in v1. v2 copies such a token too: its first mint first copies what is missing (`importPrevious`).
+
+**Seeing the card in a wallet.** A wallet lists NFTs per contract, so the tokens of v2 have to be added to it once:
+- In the game: Battle → Champions → open the Champion → **Add to MetaMask** (`wallet_watchAsset`, type `ERC721`; [`web3Manager.watchChampion`](../src/web3Manager.js)). The wallet accepts only a token that its selected account owns.
+- By hand: MetaMask → NFTs → Import NFT, with the contract address below and the token number.
+- MetaMask loads a picture from a web address only when **Display NFT media** is on (Settings → Security & privacy).
+- The v1 tokens stay in the wallet with the trophy picture until the player hides them there.
 
 ### Minting
 1. The player presses **Mint NFT** on a Champion (Battle → Champions). They must be signed in with their wallet, the same rule as the USDC shop.
@@ -211,12 +217,27 @@ The server's signature is checked byte for byte against the Solidity test vector
 
 If the signer key leaks, the owner calls `setSigner(newAddress)` on the contract and replaces `NFT_SIGNER_KEY`. Vouchers signed with the old key stop working at once.
 
-### Live deployment (Base Sepolia, 2026-12-05)
+### Live deployment (Base Sepolia)
+**v2, 2026-12-10** (the contract the game uses since 0.36.0):
+
+| | |
+|---|---|
+| Contract | [`0x1Ca6e5556A0288Caf739297C74FC567015d9D540`](https://sepolia.basescan.org/address/0x1Ca6e5556A0288Caf739297C74FC567015d9D540) |
+| Owner | `0x73739f36aEcd31399e13e462ABfF43CeC24D33B3` (as in v1) |
+| Signer | `0x2aD2708f03634563ED55344e8584020dbC75f713` (as in v1; key in Vercel `NFT_SIGNER_KEY`) |
+| Copies | v1 below (`previous`): tokens #1 to #4, same owners and data |
+| Pictures | `https://web-game-drab.vercel.app/nft/` + `<animalId>-<Mutation>` + `.webp` |
+| Deployed by | `0x55F03ee5E83b9EF49B49570e1172295750410b2D`, tx `0xda05f25df8319bb30cec1eaa674252ea0a2c1320af9cfff04f85d613077749ea` (one transaction, 4,856,955 gas) |
+
+The EIP-712 domain is by name, version, chain and contract address, so a voucher signed for v1 does not work in v2 and the other way round.
+
+**v1, 2026-12-05** (trophy picture; no longer used by the game):
+
 | | |
 |---|---|
 | Contract | [`0x28B722c0E68Dd3bE03f7199C4d3434B404aE0356`](https://sepolia.basescan.org/address/0x28B722c0E68Dd3bE03f7199C4d3434B404aE0356) |
 | Owner | `0x73739f36aEcd31399e13e462ABfF43CeC24D33B3` |
-| Signer | `0x2aD2708f03634563ED55344e8584020dbC75f713` (key in Vercel `NFT_SIGNER_KEY`) |
+| Signer | `0x2aD2708f03634563ED55344e8584020dbC75f713` |
 | Deployed by | `0x55F03ee5E83b9EF49B49570e1172295750410b2D`, tx `0xe8edea71bfa1697dad5c7fa06031be89e5dbd8757a73ff954475c630ee745f0e` |
 
-The game server's EIP-712 digest was checked against this contract's `hashChampion()`; they match.
+The game server's EIP-712 digest was checked against the `hashChampion()` of v1 and of v2; they match.

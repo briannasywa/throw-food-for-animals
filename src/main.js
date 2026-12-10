@@ -3494,7 +3494,8 @@ function renderChampions() {
     let mint;
     if (token) {
       mint = `<button class="zt-btn zt-btn--plain zt-btn--sm" type="button" data-copy="${esc(String(token))}" title="Copy NFT #${esc(String(token))}">NFT #${esc(midTrunc(token))} · Copy</button>`
-        + (realToken ? `<a class="zt-chrow__link" href="${EXPLORER}/token/${NFT_CONTRACT_ADDRESS}?a=${token}" target="_blank" rel="noopener noreferrer">View on BaseScan ↗</a>` : '')
+        + (realToken && web3Manager.isMetaMaskAvailable() ? `<button class="zt-btn zt-btn--plain zt-btn--sm" type="button" data-watch="${esc(String(token))}">Add to MetaMask</button>` : '')
+        + (realToken ? `<a class="zt-chrow__link" href="${EXPLORER}/nft/${NFT_CONTRACT_ADDRESS}/${token}" target="_blank" rel="noopener noreferrer">View on BaseScan ↗</a>` : '')
         + (realToken && frameSupported() ? `<button class="zt-btn zt-btn--primary zt-btn--sm" type="button" data-frame="${a.uid}">To Frame</button>` : '');
     } else if (!champ) mint = `<button class="zt-btn zt-btn--accent zt-btn--sm" type="button" disabled>Win ${CHAMPION_WINS} battles to mint</button>`;
     else if (mintable) mint = `<button class="zt-btn zt-btn--accent zt-btn--sm" type="button" data-mint="${a.uid}">Mint NFT</button>`;
@@ -3529,9 +3530,45 @@ function renderChampions() {
     b.onclick = () => copyText(b.dataset.copy)
       .then(() => showNotice(`COPIED NFT #${b.dataset.copy}`), () => showNotice('COULD NOT COPY'));
   });
+  box.querySelectorAll('[data-watch]').forEach(b => {
+    b.onclick = () => addNftToWallet(b.dataset.watch, b);
+  });
   box.querySelectorAll('[data-frame]').forEach(b => {
     b.onclick = () => { const a = byUid(b.dataset.frame); if (a) openFrameDialog(a, state.nftTokens[a.uid]); };
   });
+}
+
+const WATCH_ERROR_TEXT = {
+  rejected: 'NOT ADDED', network: 'SWITCH YOUR WALLET TO BASE SEPOLIA',
+  'not-owner': 'THIS NFT IS IN ANOTHER WALLET · SWITCH METAMASK TO THE WALLET THAT HOLDS IT',
+};
+/**
+ * "Add to MetaMask" (sejak 0.36.0): NFT Champion masuk ke daftar NFT wallet, dengan gambar kartunya. Wallet tidak
+ * menemukan NFT testnet sendiri. Wallet yang tidak bisa (mis. MetaMask di HP): dialog berisi alamat kontrak & nomor
+ * token untuk ditambahkan dengan tangan (notice biasa hilang terlalu cepat untuk dibaca).
+ */
+async function addNftToWallet(token, btn) {
+  sfx.playPop();
+  btn.disabled = true;
+  try {
+    const added = await web3Manager.watchChampion(token); // null = tidak ada wallet (sudah diberi tahu)
+    if (added) showNotice(`NFT #${token} ADDED TO YOUR WALLET`);
+    else if (added === false) showNotice(WATCH_ERROR_TEXT.rejected);
+  } catch (err) {
+    console.warn('[web3] add NFT to wallet failed', err);
+    if (WATCH_ERROR_TEXT[err.reason]) showNotice(WATCH_ERROR_TEXT[err.reason]);
+    else {
+      const copy = await confirmDialog({
+        title: 'Add it in your wallet',
+        html: 'This wallet cannot add an NFT from the game.<br><br>In MetaMask open <b>NFTs → Import NFT</b> (network: Base Sepolia) and enter:'
+          + `<br><br>Address: <b style="word-break:break-all">${NFT_CONTRACT_ADDRESS}</b><br>Token ID: <b>${esc(String(token))}</b>`,
+        okLabel: 'Copy address', okClass: 'zt-btn--primary', cancelLabel: 'Close',
+      });
+      if (copy) copyText(NFT_CONTRACT_ADDRESS).then(() => showNotice('CONTRACT ADDRESS COPIED'), () => showNotice('COULD NOT COPY'));
+    }
+  } finally {
+    if (btn.isConnected) btn.disabled = false;
+  }
 }
 
 // ---------- Champion Frame (sejak 0.31.0): kirim NFT Champion ke bingkai ESP32 + OLED lewat kabel USB ----------

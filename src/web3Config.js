@@ -39,10 +39,14 @@ export const LEGACY_SHOP_ADDRESSES = [
 export const PREVIOUS_SHOP_ADDRESSES = ['0xC534030255AD3EB0b57f4c3A8894721248b7dd89'];
 
 // NFT Champion (sejak 0.22.0): kontrak ZooTossChampions di Base Sepolia (repo contracts, script/DeployChampions.s.sol).
-// Live sejak 2026-12-05: owner 0x73739f36aEcd31399e13e462ABfF43CeC24D33B3, signer 0x2aD2708f03634563ED55344e8584020dbC75f713
-// (kuncinya = env Vercel NFT_SIGNER_KEY; bukan wallet owner/deployer). Kosong = tombol Mint NFT disembunyikan & server
-// menolak voucher. Ganti signer: owner memanggil setSigner(alamat baru), lalu perbarui NFT_SIGNER_KEY.
-export const NFT_CONTRACT_ADDRESS = '0x28B722c0E68Dd3bE03f7199C4d3434B404aE0356';
+// v2, live sejak 2026-12-10 (dipakai game sejak 0.36.0): gambar NFT = kartu hewan (public/nft/, lihat docs/battle.md).
+// Owner 0x73739f36aEcd31399e13e462ABfF43CeC24D33B3, signer 0x2aD2708f03634563ED55344e8584020dbC75f713 (kuncinya = env
+// Vercel NFT_SIGNER_KEY; bukan wallet owner/deployer): sama dengan v1, jadi kunci di Vercel tidak berubah.
+// v2 menyalin token v1 (nomor, pemilik, data sama). v1 = 0x28B722c0E68Dd3bE03f7199C4d3434B404aE0356 (2026-12-05,
+// gambar trofi on-chain); tokennya tetap ada di sana tetapi tidak dipakai game lagi.
+// Kosong = tombol Mint NFT disembunyikan & server menolak voucher. Ganti signer: owner memanggil setSigner(alamat baru),
+// lalu perbarui NFT_SIGNER_KEY.
+export const NFT_CONTRACT_ADDRESS = '0x1Ca6e5556A0288Caf739297C74FC567015d9D540';
 export const NFT_ABI = [
   'function mint((address to, bytes32 animalKey, string animalId, string name, string rarity, string mutation, uint32 wins, uint64 deadline) c, bytes signature) external returns (uint256)',
   'function tokenOfAnimal(bytes32) external view returns (uint256)',

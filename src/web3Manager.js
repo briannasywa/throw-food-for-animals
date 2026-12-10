@@ -7,7 +7,8 @@ import {
   PREVIOUS_SHOP_ADDRESSES,
   ERC20_ABI,
   SHOP_ABI,
-  NFT_ABI
+  NFT_ABI,
+  NFT_CONTRACT_ADDRESS
 } from './web3Config.js';
 import { USDC_SKINS } from './gameData.js';
 
@@ -410,6 +411,36 @@ class Web3Manager {
     } catch (err) {
       const reason = isUserRejection(err) ? 'rejected' : isOutOfGasFunds(err) ? 'gas' : 'failed';
       throw web3Error(reason, err?.message || 'Mint failed', err);
+    }
+  }
+
+  /**
+   * Tambahkan NFT Champion ke daftar NFT di wallet (sejak 0.36.0): wallet_watchAsset tipe ERC721. MetaMask tidak
+   * menemukan NFT testnet sendiri, jadi tanpa ini pemain harus mengetik alamat kontrak & nomor token dengan tangan.
+   * Wallet hanya menerima token milik akun yang sedang dipilih, di jaringan yang sedang dibuka.
+   * Error: reason 'rejected' | 'network' | 'not-owner' | 'unsupported' (wallet tanpa watchAsset untuk NFT).
+   * @returns {Promise<boolean | null>} true = ditambahkan, false = wallet menolak, null = wallet tidak tersambung
+   */
+  async watchChampion(tokenId, contract = NFT_CONTRACT_ADDRESS) {
+    if (!this.account) {
+      const connected = await this.connectWallet();
+      if (!connected) return null;
+    }
+    try {
+      await this.switchToBaseSepolia();
+    } catch (err) {
+      throw web3Error(isUserRejection(err) ? 'rejected' : 'network', 'Switch the wallet to Base Sepolia', err);
+    }
+    try {
+      const added = await this.ethereum.request({
+        method: 'wallet_watchAsset',
+        params: { type: 'ERC721', options: { address: contract, tokenId: String(tokenId) } },
+      });
+      return added !== false;
+    } catch (err) {
+      // MetaMask: "Suggested NFT is not owned by the selected account"
+      const reason = isUserRejection(err) ? 'rejected' : /not owned/i.test(err?.message || '') ? 'not-owner' : 'unsupported';
+      throw web3Error(reason, err?.message || 'Could not add the NFT', err);
     }
   }
 

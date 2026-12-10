@@ -4,6 +4,7 @@
 // answered locally with the real answers of the contract for Champion #1 and #2.
 import { readFileSync } from 'node:fs';
 import { test, expect, openGame, throwUntilCatch, teleportTo, ARENA } from './fixtures.mjs';
+import { NFT_CONTRACT_ADDRESS } from '../../src/web3Config.js';
 
 const OWNER = '0x40a97dfada59f8a4099c5be00fdfd831a3809df2';
 const CHAMPION = {
@@ -174,4 +175,68 @@ test('champion frame: no "To Frame" button where the browser has no Web Serial',
   await openChampions(page);
   await expect(page.locator('#bt-champions [data-copy]', { hasText: 'NFT #1' })).toBeVisible();
   await expect(page.locator('#bt-champions [data-frame]')).toHaveCount(0);
+});
+
+// ---------- "Add to MetaMask" (0.36.0): the minted Champion goes into the wallet's NFT list ----------
+/** A stand-in for MetaMask: it records what the page asks. `refuse` = the message wallet_watchAsset fails with. */
+function installFakeWallet({ refuse = '' } = {}) {
+  window.__wallet = { calls: [] };
+  window.ethereum = {
+    isMetaMask: true,
+    on() {},
+    request: async ({ method, params }) => {
+      window.__wallet.calls.push({ method, params });
+      if (method === 'eth_accounts') return []; // not connected before: the game must not connect by itself
+      if (method === 'eth_requestAccounts') return ['0x40a97dfada59f8a4099c5be00fdfd831a3809df2'];
+      if (method === 'eth_chainId') return '0x14a34'; // Base Sepolia
+      if (method === 'wallet_switchEthereumChain') return null;
+      if (method === 'wallet_watchAsset') {
+        if (refuse) throw Object.assign(new Error(refuse), { code: -32603 });
+        return true;
+      }
+      throw Object.assign(new Error(`the stand-in wallet has no ${method}`), { code: 4200 });
+    },
+  };
+}
+const watchCalls = (page) => page.evaluate(() => window.__wallet.calls.filter((c) => c.method === 'wallet_watchAsset'));
+
+test('champions: "Add to MetaMask" asks the wallet to show the NFT of the contract the game uses', async ({ page }) => {
+  await page.addInitScript(installFakeWallet, {});
+  await openChampions(page);
+  await page.locator('#bt-champions [data-watch]').click();
+  await expect(page.locator('#zt-notice')).toHaveText('NFT #1 ADDED TO YOUR WALLET');
+  expect(await watchCalls(page)).toEqual([
+    { method: 'wallet_watchAsset', params: { type: 'ERC721', options: { address: NFT_CONTRACT_ADDRESS, tokenId: '1' } } },
+  ]);
+  // the BaseScan link opens the NFT's own page (the one with its picture), in the same contract
+  await expect(page.locator('#bt-champions .zt-chrow__link')).toHaveAttribute('href', `https://sepolia.basescan.org/nft/${NFT_CONTRACT_ADDRESS}/1`);
+});
+
+test('champions: "Add to MetaMask" says why when the NFT is in another wallet, and how to add it by hand when the wallet cannot', async ({ page }) => {
+  await page.addInitScript(installFakeWallet, { refuse: 'Suggested NFT is not owned by the selected account' });
+  await openChampions(page);
+  await page.locator('#bt-champions [data-watch]').click();
+  await expect(page.locator('#zt-notice')).toContainText('THIS NFT IS IN ANOTHER WALLET');
+  await expect(page.locator('#modal-confirm')).toBeHidden();
+
+  // a wallet that cannot add NFTs this way: the contract address and the token id are shown, to add it by hand
+  await page.evaluate(() => {
+    const request = window.ethereum.request;
+    window.ethereum.request = (a) => (a.method === 'wallet_watchAsset'
+      ? Promise.reject(Object.assign(new Error('Asset of type ERC721 not supported'), { code: -32602 }))
+      : request(a));
+  });
+  await page.locator('#bt-champions [data-watch]').click();
+  await expect(page.locator('#modal-confirm')).toBeVisible();
+  await expect(page.locator('#confirm-body')).toContainText(NFT_CONTRACT_ADDRESS);
+  await expect(page.locator('#confirm-body')).toContainText('Token ID: 1');
+  await page.locator('#confirm-cancel').click();
+  await expect(page.locator('#modal-confirm')).toBeHidden();
+  await expect(page.locator('#modal-battle')).toBeVisible();
+});
+
+test('champions: no "Add to MetaMask" button in a browser without a wallet', async ({ page }) => {
+  await openChampions(page);
+  await expect(page.locator('#bt-champions [data-copy]', { hasText: 'NFT #1' })).toBeVisible();
+  await expect(page.locator('#bt-champions [data-watch]')).toHaveCount(0);
 });
