@@ -16,6 +16,13 @@ Format (newest on top):
 
 Use only the sections you need: `Added`, `Changed`, `Fixed`, `Removed`. Bump the version in `package.json` to match the top entry.
 
+## 0.36.0 — 2026-12-10
+### Added
+- **Add to MetaMask** on a minted Champion (Battle → Champions): puts the NFT in your wallet's NFT list, with its card picture. If your wallet cannot do that from the game, you get the address and token number to add it by hand.
+### Changed
+- Champion NFTs now live in a new contract, and their picture in wallets and on BaseScan is the animal's card from the game. Your NFTs were copied over with the same numbers and owners; you do not have to do anything. To see the card in MetaMask, add the NFT again with the new button (and turn on "Display NFT media" in MetaMask's settings). The old NFTs keep the trophy drawing and are no longer used by the game.
+- **View on BaseScan** opens the NFT's own page, the one with its picture.
+
 ## 0.35.0 — 2026-12-10
 ### Added
 - Card pictures for Champion NFTs: the animal's card, as in the game, for every animal and mutation. Wallets and BaseScan will show them in place of the trophy drawing once the NFT collection is moved to its new contract (the next update). Nothing changes in your wallet yet.
