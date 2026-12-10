@@ -16,14 +16,52 @@ Format (newest on top):
 
 Use only the sections you need: `Added`, `Changed`, `Fixed`, `Removed`. Bump the version in `package.json` to match the top entry.
 
-## 0.32.2 — 2026-12-10
-### Added
-- Pre-rendered 512×512 PNG artwork for all 68 animals in `public/nft-animals/<animalId>.png` (with generator script `npm run gen:nft-images`) so Champion NFTs can display matching animal images in MetaMask once pointed to by `ZooTossChampions.sol`.
-
-## 0.32.1 — 2026-12-10
+## 0.36.2 — 2026-12-10
 ### Fixed
 - Added solid collision for the Shop booth so the player and companion pets can no longer walk through the Shop walls or counter (companion pets also respect Pen fences).
 
+## 0.36.1 — 2026-12-10
+### Changed
+- The link on a minted Champion is now **View on Blockscout**: that page shows the NFT with its card picture. BaseScan lists the NFT too, but shows a placeholder where its picture should be.
+
+## 0.36.0 — 2026-12-10
+### Added
+- **Add to MetaMask** on a minted Champion (Battle → Champions): puts the NFT in your wallet's NFT list, with its card picture. If your wallet cannot do that from the game, you get the address and token number to add it by hand.
+### Changed
+- Champion NFTs now live in a new contract, and their picture in wallets and on BaseScan is the animal's card from the game. Your NFTs were copied over with the same numbers and owners; you do not have to do anything. To see the card in MetaMask, add the NFT again with the new button (and turn on "Display NFT media" in MetaMask's settings). The old NFTs keep the trophy drawing and are no longer used by the game.
+- **View on BaseScan** opens the NFT's own page, the one with its picture.
+
+## 0.35.0 — 2026-12-10
+### Added
+- Card pictures for Champion NFTs: the animal's card, as in the game, for every animal and mutation. Wallets and BaseScan will show them in place of the trophy drawing once the NFT collection is moved to its new contract (the next update). Nothing changes in your wallet yet.
+
+## 0.34.1 — 2026-12-10
+### Changed
+- Attack now uses a sword icon in Line up and Pick from Pen.
+- When one animal's stats need more than one line, every card in the list shows them on three lines (HP, ATK, SPD), so cards stay the same height with no empty gap.
+
+## 0.34.0 — 2026-12-10
+### Added
+- Minted NFT cards can be saved as a card or as a 1:1 profile picture (a close-up of the animal's face on a contrasting background).
+- New card back with a liquid-marble pattern and a hologram shine that moves as you tilt the card. Tap a card to flip it.
+- Legendary and Mythic cards get a soft hologram foil behind the animal.
+### Changed
+- Battle energy now sits in the Quickmatch card, with a "Refill in hh:mm:ss" countdown while it is not full.
+- Champions lists every animal in your Pen. Rows open to show View card and Mint; Mint says why it is not available yet, and the NFT number can be copied.
+- Animal card front is cleaner: smaller element badge, a backdrop that contrasts with the animal, skills side by side with their uses (×N).
+- Line up and Pick from Pen show HP, ATK and SPD as an icon row.
+- Preview cards (not yet minted) can be viewed but not saved or shared.
+### Fixed
+- Modal close buttons line up correctly.
+
+## 0.33.0 — 2026-12-10
+### Changed
+- The Champion Frame no longer needs Wi-Fi. When you press To Frame, the game reads your NFT from the blockchain and sends it to the frame over the USB cable. The frame keeps it and shows it, even after it is unplugged. You no longer type a Wi-Fi name or password.
+- The frame shows the NFT as it was when you sent it. Send again to update it.
+- The QR code on the frame now opens that NFT on BaseScan, not the game.
+- A frame needs the new firmware for this: run send-to-frame on it once more.
+### Fixed
+- The game no longer stops while connecting when it is run from the development server (an error added in 0.32.0; the live game was not affected).
 ## 0.32.0 — 2026-12-10
 ### Added
 - Dev Mode (`?mode=dev`) cheat panel and 5-act Demo Mode (`?mode=demo`) director for live demos and testing, responsive across phone, tablet, and desktop.
