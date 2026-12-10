@@ -161,8 +161,27 @@ Before 0.27.0 each browser asked the server for the room once a second, so a fri
 ### Contract
 `ZooTossChampions` (ERC-721 "Zoo Toss Champions", ZTC) lives in the contracts repo: `src/ZooTossChampions.sol`, with its tests and `script/DeployChampions.s.sol`.
 - One token per `animalKey` = `keccak256("zootoss:<userId>:<animal uid>")`.
-- Metadata and the trophy card image are fully on-chain (`tokenURI`).
+- Metadata (name, description, attributes) is on-chain (`tokenURI`).
 - Tokens are transferable; the animal stays in the game.
+
+### The NFT's picture
+
+What a wallet (MetaMask) or a block explorer (BaseScan) shows for a token is the `image` of its metadata.
+
+- **v1 (the contract that is live):** the image is an SVG trophy that the contract builds itself. A deployed contract cannot be changed, so this picture cannot be changed either.
+- **v2 (in the contracts repo, not deployed yet):** the image is the animal's card from the game, a file of the game's site:
+  `imageBaseURI + animalId + "-" + mutation + imageSuffix` = `https://web-game-drab.vercel.app/nft/cosmic_dragon-Rainbow.webp`.
+  - The files are in [`public/nft/`](../public/nft/), one per animal and mutation (see [animal-cards.md](animal-cards.md#nft-pictures-0350)). They are in the game since 0.35.0, before v2 is deployed, so that the first time a wallet asks for a picture it is there.
+  - v2 copies the tokens of v1: the same numbers, owners and data. Players do nothing; the tokens in v1 stay where they are, with the old picture.
+  - The owner of the contract can move the pictures (`setImage`), or bring the on-chain trophy back with an empty address.
+
+**Moving to v2** (once, in this order):
+1. Merge the update with the card files (0.35.0) and check that `https://web-game-drab.vercel.app/nft/giant_moon_griffin-Emerald.webp` opens.
+2. Deploy v2 with `previous` = the v1 address and the image address above (contracts repo, README "Deploy").
+3. Put the v2 address in `NFT_CONTRACT_ADDRESS` in [`src/web3Config.js`](../src/web3Config.js) and deploy the game. The signer key stays the same.
+4. Put the v2 address in the Champion Frame firmware (its QR code) and install it again.
+
+Between 2 and 3 the game still mints in v1. v2 copies such a token too: its first mint first copies what is missing (`importPrevious`).
 
 ### Minting
 1. The player presses **Mint NFT** on a Champion (Battle → Champions). They must be signed in with their wallet, the same rule as the USDC shop.

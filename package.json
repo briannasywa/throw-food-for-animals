@@ -1,6 +1,6 @@
 {
   "name": "web-game",
-  "version": "0.34.1",
+  "version": "0.35.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -8,6 +8,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "check:changelog": "node scripts/check-changelog.mjs",
+    "nft:cards": "node scripts/make-nft-cards.mjs",
     "test": "node --test \"tests/unit/**/*.test.mjs\"",
     "test:e2e": "playwright test"
   },

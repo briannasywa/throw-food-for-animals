@@ -417,13 +417,13 @@ export async function drawAnimalCard(animal, info = {}) {
   // --- kaki kartu: pemilik, nomor seri, NFT
   const fy = 966;
   ctx.textAlign = 'right';
-  const ownerTxt = `Owner: ${d.owner}`;
+  const ownerTxt = d.footer[0];
   fitFont(ctx, ownerTxt, UI, 24, 300, 14, 600);
   ctx.fillStyle = INK;
   ctx.fillText(ownerTxt, CARD_W - 60, fy - 4);
   ctx.font = `600 20px ${UI}`;
   ctx.fillStyle = MUTED;
-  ctx.fillText(d.nftToken ? `NFT #${d.nftToken} · Base Sepolia · ${d.serial}` : `Preview · not an NFT · No. ${d.serial}`, CARD_W - 60, fy + 26);
+  ctx.fillText(d.footer[1], CARD_W - 60, fy + 26);
 
   // logo kecil di bingkai bawah
   ctx.textAlign = 'center';

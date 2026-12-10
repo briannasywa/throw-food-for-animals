@@ -16,6 +16,10 @@ Format (newest on top):
 
 Use only the sections you need: `Added`, `Changed`, `Fixed`, `Removed`. Bump the version in `package.json` to match the top entry.
 
+## 0.35.0 — 2026-12-10
+### Added
+- Card pictures for Champion NFTs: the animal's card, as in the game, for every animal and mutation. Wallets and BaseScan will show them in place of the trophy drawing once the NFT collection is moved to its new contract (the next update). Nothing changes in your wallet yet.
+
 ## 0.34.1 — 2026-12-10
 ### Changed
 - Attack now uses a sword icon in Line up and Pick from Pen.
