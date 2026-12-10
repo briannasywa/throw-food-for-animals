@@ -38,6 +38,38 @@ The design is Zoo Toss's own (Chunky Voxel: navy outlines, cream panel, rarity f
   - **Share** appears only on touch devices that can share files (`navigator.canShare`), and falls back to saving.
 - **Test:** `tests/e2e/cards.spec.mjs` opens a card from the Pen, checks the image is 750 × 1050, saves it and checks the file is a PNG.
 
+## NFT pictures (0.35.0)
+
+The picture of a Champion NFT, the one MetaMask and BaseScan show, is the animal's card. The NFT contract (v2, see [battle.md](battle.md#the-nfts-picture)) does not hold pictures; it holds an address and builds a token's picture address from the token's animal and mutation:
+
+```
+https://web-game-drab.vercel.app/nft/<animalId>-<Mutation>.webp      e.g. /nft/giant_moon_griffin-Emerald.webp
+```
+
+So the cards are files of the game's site: [`public/nft/`](../public/nft/), 68 animals × 5 mutations = 340 files, 750 × 1050 WebP, 17 MB together.
+
+- **They are the game's cards.** [`scripts/make-nft-cards.mjs`](../scripts/make-nft-cards.mjs) opens a headless browser on the game's own code and calls `drawAnimalCard` with `collection: true`. Nothing is drawn on a server.
+- **One picture per animal and mutation,** shared by every token of that kind. So the foot of the card says "Zoo Toss Champion" and "Champion NFT · Base Sepolia", where the card in the game has the owner's name, the token number and the serial. The token number and the wins are in the NFT's name and attributes.
+- **The numbers are those of hard mode,** the players' mode.
+- **File names are part of the contract's rule** (`nftImageName` in [`src/cardData.js`](../src/cardData.js)). Changing the pattern or the format needs `setImage` on the contract.
+
+### When to make them again
+
+```
+npm run nft:cards            # only cards whose printed data changed, or whose file is missing
+npm run nft:cards -- --all   # every card
+```
+
+It needs the internet (the fonts come from Google Fonts) and takes about two minutes for all cards. Commit `public/nft/` and `scripts/nft-cards.json` with the change.
+
+| What changed | What tells you | Command |
+|---|---|---|
+| A number, name, move or rarity on a card (battle balance, a renamed animal) | `tests/unit/nft-cards.test.mjs` fails: it compares what each card prints now with what was printed (`scripts/nft-cards.json`) | `npm run nft:cards` |
+| A new animal or mutation | The same test: a file is missing | `npm run nft:cards` |
+| How cards are drawn, or an animal's 3D model | `tests/e2e/cards.spec.mjs` compares one file's picture window with the card drawn now. It catches a redesign, not a small change, so run the command yourself after such a change | `npm run nft:cards -- --all` |
+
+Wallets and explorers keep a picture for a while, so a new file may take time to show there.
+
 ## Champion Frame: sending a Champion to an ESP32 frame (0.31.0, without Wi-Fi since 0.33.0)
 
 A Champion Frame is a small desk frame (ESP32 DevKit + SH1106 OLED) that shows Champion NFTs. Its firmware is a separate, local project (`champion-frame/`, next to this repo). The game puts the NFTs on it over the USB cable.

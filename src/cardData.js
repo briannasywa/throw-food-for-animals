@@ -21,11 +21,26 @@ export function cardSerial(uid) {
   return `ZT-${s.slice(0, 3)}-${s.slice(3)}`;
 }
 
-/** Data yang dicetak di kartu (juga dipakai tes). */
-export function cardData(animal, { wins = 0, nftToken = null, owner = '' } = {}) {
+/**
+ * Nama berkas gambar NFT seekor Champion (public/nft/): `<animalId>-<mutasi>.webp`.
+ * Kontrak ZooTossChampions menyusun alamat yang sama dari data token: imageBaseURI + animalId + "-" + mutation +
+ * imageSuffix. Jadi pola ini tidak boleh diubah tanpa mengubah imageSuffix / imageBaseURI di kontrak.
+ */
+export const NFT_IMAGE_EXT = '.webp';
+export const nftImageName = (animalId, mutation) => `${animalId}-${mutation}${NFT_IMAGE_EXT}`;
+
+/**
+ * Data yang dicetak di kartu (juga dipakai tes).
+ * `collection: true` = kartu sebagai gambar NFT (yang ditampilkan wallet & block explorer). Satu gambar untuk semua
+ * token dengan hewan & mutasi yang sama, jadi tanpa pemilik, nomor token, dan nomor seri; selalu Champion.
+ */
+export function cardData(animal, { wins = 0, nftToken = null, owner = '', collection = false } = {}) {
   const f = fighterOf(animal);
   if (!f) return null;
   const skill = SKILLS[f.role];
+  if (collection) { wins = CHAMPION_WINS; nftToken = null; owner = ''; }
+  const ownerName = String(owner || '').trim() || 'Zookeeper';
+  const serial = collection ? cardSerial(`nft:${f.id}:${f.mutation}`) : cardSerial(animal.uid ?? f.id);
   return {
     id: f.id,
     name: f.name,
@@ -44,8 +59,13 @@ export function cardData(animal, { wins = 0, nftToken = null, owner = '' } = {})
     wins: Math.max(0, Math.floor(wins || 0)),
     champion: (wins || 0) >= CHAMPION_WINS,
     nftToken: nftToken || null,
-    owner: String(owner || '').trim() || 'Zookeeper',
-    serial: cardSerial(animal.uid ?? f.id),
+    owner: ownerName,
+    serial,
+    collection: Boolean(collection),
+    // dua baris di kaki kartu
+    footer: collection
+      ? ['Zoo Toss Champion', 'Champion NFT · Base Sepolia']
+      : [`Owner: ${ownerName}`, nftToken ? `NFT #${nftToken} · Base Sepolia · ${serial}` : `Preview · not an NFT · No. ${serial}`],
   };
 }
 
