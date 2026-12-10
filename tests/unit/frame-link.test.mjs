@@ -1,20 +1,27 @@
 // Kirim NFT ke Champion Frame (src/frameLink.js): protokol baris "ZT …" diuji dengan bingkai tiruan yang menjawab
-// seperti firmware (champion-frame/src/main.cpp). Tanpa browser dan tanpa papan.
+// seperti firmware 6 (champion-frame/src/main.cpp: tanpa Wi-Fi, data NFT dikirim lewat kabel). Tanpa browser dan
+// tanpa papan.
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { createFrameSession, openSerialTransport, helloProblem, parseInfo, FRAME_FAIL_TEXT } from '../../src/frameLink.js';
+import { createFrameSession, openSerialTransport, helloProblem, parseInfo, cardLine, FRAME_FAIL_TEXT, FRAME_MIN_FIRMWARE, FRAME_MAX_CARDS } from '../../src/frameLink.js';
 
 const WALLET = '0x40a97dfada59f8a4099c5be00fdfd831a3809df2';
+// Champion #1 and #2 as they are on chain (read 2026-12-10 with src/championChain.js)
+const GRIFFIN = { id: 1, animalId: 'giant_moon_griffin', name: 'Giant Moon Griffin', rarity: 'Mythic', mutation: 'Emerald', wins: 10, mintedAt: 1796562178, owner: WALLET };
+const DRAGON = { id: 2, animalId: 'cosmic_dragon', name: 'Cosmic Dragon', rarity: 'Mythic', mutation: 'Rainbow', wins: 11, mintedAt: 1796719545, owner: WALLET };
+const SENT_AT = 1796860800;
 
-/** Bingkai tiruan. `boot` = berapa "ZT?" yang diabaikan dulu (papan yang baru menyala belum menjawab). */
-function fakeFrame({ ssid = 'uhuy', boot = 0, goodPass = 'secret12', visible = ['uhuy'], chain = true, minted = { 1: WALLET } } = {}) {
-  const cfg = { ssid, pass: ssid ? goodPass : '', wallet: '', token: 0 };
+/** Bingkai tiruan (firmware 6). `boot` = berapa "ZT?" yang diabaikan dulu (papan yang baru menyala belum menjawab). */
+function fakeFrame({ fw = 6, boot = 0, saved = [], storage = true } = {}) {
   const sent = [];
+  let shown = [...saved]; // yang tampil & tersimpan
+  let incoming = [];
   let listener = () => {};
   let closed = false;
   const say = (line) => queueMicrotask(() => listener(line));
   return {
-    cfg, sent,
+    sent,
+    get shown() { return shown; },
     get closed() { return closed; },
     transport: {
       onLine: (fn) => { listener = fn; },
@@ -24,31 +31,26 @@ function fakeFrame({ ssid = 'uhuy', boot = 0, goodPass = 'secret12', visible = [
         sent.push(line);
         if (line === 'ZT?') {
           if (boot-- > 0) return;
-          say(`ZT INFO fw=2 ssid=${cfg.ssid || '-'} wallet=${cfg.wallet || '-'} token=${cfg.token} cards=0 wifi=off`);
-        } else if (line.startsWith('ZT SET ')) {
-          const eq = line.indexOf('=');
-          const key = line.slice(7, eq), value = line.slice(eq + 1);
-          if (key === 'wallet' && value && !/^0x[0-9a-fA-F]{40}$/.test(value)) return say('ZT ERR bad wallet');
-          if (key === 'token' && !/^[0-9]{0,9}$/.test(value)) return say('ZT ERR bad token');
-          if (!(key in cfg)) return say(`ZT ERR bad ${key}`);
-          cfg[key] = key === 'token' ? Number(value) : value;
-          say(`ZT OK ${key}`);
-        } else if (line === 'ZT GO') {
-          say('[frame] Joining Wi-Fi...');
-          if (!cfg.ssid) return say('ZT FAIL no-wifi-set');
-          if (!visible.includes(cfg.ssid)) return say('ZT FAIL wifi-not-seen');
-          if (cfg.pass !== goodPass) return say('ZT FAIL wifi-join');
-          say('[frame] Reading Base Sepolia...');
-          if (!chain) return say('ZT FAIL chain');
-          const ids = cfg.token ? [cfg.token] : Object.keys(minted).map(Number);
-          let n = 0;
-          for (const id of ids) {
-            if (!minted[id]) continue;
-            if (!cfg.token && cfg.wallet && minted[id].toLowerCase() !== cfg.wallet.toLowerCase()) continue;
-            say(`ZT CARD ${id}|Giant Moon Griffin|Mythic|Emerald|10|${minted[id]}`);
-            n++;
-          }
-          say(`ZT DONE cards=${n}`);
+          say(`ZT INFO fw=${fw} cards=${shown.length} max=20`);
+        } else if (line === 'ZT NEW') {
+          incoming = [];
+          say('ZT OK new');
+        } else if (line.startsWith('ZT ADD ')) {
+          if (incoming.length >= 20) return say('ZT ERR full');
+          const f = line.slice(7).split('|');
+          if (f.length < 8 || f.length > 9) return say('ZT ERR fields');
+          if (!/^[0-9]{1,9}$/.test(f[0]) || Number(f[0]) === 0) return say('ZT ERR id');
+          if (!f[2].trim()) return say('ZT ERR name');
+          if (f[7] && !/^0x[0-9a-fA-F]{40}$/.test(f[7])) return say('ZT ERR owner');
+          incoming.push(line.slice(7));
+          say(`ZT OK add ${incoming.length}`);
+        } else if (line === 'ZT SHOW') {
+          shown = incoming;
+          incoming = [];
+          for (const c of shown) say(`[frame] #${c.split('|')[0]} ${c.split('|')[2]}`);
+          say(storage ? `ZT DONE cards=${shown.length}` : 'ZT FAIL storage');
+        } else if (line.startsWith('ZT')) {
+          say('ZT ERR unknown command');
         }
       },
     },
@@ -63,37 +65,74 @@ function fakeClock() {
 
 describe('the frame info line', () => {
   test('parses what the firmware prints', () => {
-    assert.deepEqual(parseInfo(`ZT INFO fw=2 ssid=uhuy wallet=${WALLET} token=0 cards=1 wifi=on`), { fw: 2, ssid: 'uhuy', wallet: WALLET, token: 0, cards: 1, wifi: true });
-    assert.deepEqual(parseInfo('ZT INFO fw=2 ssid=- wallet=- token=3 cards=0 wifi=off'), { fw: 2, ssid: '', wallet: '', token: 3, cards: 0, wifi: false });
+    assert.deepEqual(parseInfo('ZT INFO fw=6 cards=2 max=20'), { fw: 6, cards: 2, max: 20 });
+    assert.deepEqual(parseInfo('ZT INFO fw=6 cards=0 max=20'), { fw: 6, cards: 0, max: 20 });
   });
-  test('a Wi-Fi name with spaces stays whole', () => {
-    assert.equal(parseInfo('ZT INFO fw=2 ssid=My Home Wi-Fi 2.4 wallet=- token=0 cards=0 wifi=off').ssid, 'My Home Wi-Fi 2.4');
+  test('an older frame (the Wi-Fi firmware) is still recognised, so the game can say it needs an update', () => {
+    const old = parseInfo(`ZT INFO fw=5 ssid=My Home Wi-Fi wallet=${WALLET} token=0 cards=1 wifi=on`);
+    assert.equal(old.fw, 5);
+    assert.ok(old.fw < FRAME_MIN_FIRMWARE);
+    assert.ok(FRAME_FAIL_TEXT['old-firmware']);
   });
   test('other lines are not info', () => {
-    for (const l of ['[frame] Starting...', 'ZT OK ssid', 'ZT INFO', '', null, undefined]) assert.equal(parseInfo(l), null);
+    for (const l of ['[frame] Starting...', 'ZT OK new', 'ZT INFO', 'ZT BOOT fw=6', '', null, undefined]) assert.equal(parseInfo(l), null);
   });
 });
 
-describe('sending a Champion to the frame', () => {
-  test('hello, then token and wallet are set and the frame reports what it shows', async () => {
+describe('a Champion as a card line', () => {
+  test('is exactly what the firmware reads', () => {
+    // the same line is the fixture of the firmware tests (champion-frame/test/test_card)
+    assert.equal(cardLine(GRIFFIN, SENT_AT), `1|giant_moon_griffin|Giant Moon Griffin|Mythic|Emerald|10|1796562178|${WALLET}|1796860800`);
+  });
+  test('what is not known stays empty or zero', () => {
+    assert.equal(cardLine({ id: 12, animalId: 'rabbit', name: 'Rabbit', rarity: 'Common', mutation: 'Normal', wins: 14 }), '12|rabbit|Rabbit|Common|Normal|14|0||0');
+    assert.equal(cardLine({ ...GRIFFIN, owner: 'not-an-address' }, 5).split('|')[7], '');
+  });
+  test('text cannot break the line: separators, line breaks and letters the screen lacks are removed, long text is cut', () => {
+    const line = cardLine({ ...GRIFFIN, name: 'Grif|fin\nZT CLEAR\r Café ünïcode 🦄', rarity: 'x'.repeat(50), animalId: 'a|b' }, SENT_AT);
+    assert.ok(!/[\r\n]/.test(line));
+    const f = line.split('|');
+    assert.equal(f.length, 9);
+    assert.equal(f[1], 'ab');
+    assert.equal(f[2], 'GriffinZT CLEAR Cafe unicode');
+    assert.equal(f[3].length, 16);
+    assert.ok(/^[\x20-\x7e]*$/.test(line));
+    assert.ok(cardLine({ ...GRIFFIN, name: 'N'.repeat(500) }, SENT_AT).length < 240, 'under the firmware line limit');
+  });
+});
+
+describe('sending Champions to the frame', () => {
+  test('hello, then the NFT data is sent and the frame keeps it', async () => {
     const f = fakeFrame();
     const s = createFrameSession(f.transport, fakeClock());
     const info = await s.hello();
-    assert.equal(info.ssid, 'uhuy');
+    assert.deepEqual(info, { fw: 6, cards: 0, max: 20 });
     const logs = [];
-    const out = await s.send({ wallet: WALLET, token: 1 }, (l) => logs.push(l));
-    assert.deepEqual(out, { ok: true, cards: [{ id: 1, name: 'Giant Moon Griffin', rarity: 'Mythic', mutation: 'Emerald', wins: 10, owner: WALLET }] });
-    assert.deepEqual(f.sent.filter((l) => l !== 'ZT?'), [`ZT SET wallet=${WALLET}`, 'ZT SET token=1', 'ZT GO']);
-    assert.ok(logs.some((l) => l.includes('Reading Base Sepolia')));
-    assert.ok(!f.sent.some((l) => l.includes('pass=')), 'Wi-Fi is not touched unless asked');
+    assert.deepEqual(await s.show([GRIFFIN], { sentAt: SENT_AT, onLog: (l) => logs.push(l) }), { ok: true, count: 1 });
+    assert.deepEqual(f.sent.filter((l) => l !== 'ZT?'), ['ZT NEW', `ZT ADD ${cardLine(GRIFFIN, SENT_AT)}`, 'ZT SHOW']);
+    assert.deepEqual(f.shown, [cardLine(GRIFFIN, SENT_AT)]);
+    assert.ok(logs.some((l) => l.includes('Giant Moon Griffin')));
+    assert.ok(!f.sent.some((l) => /ssid|pass|wifi/i.test(l)), 'no Wi-Fi goes to the frame any more');
     await s.close();
     assert.equal(f.closed, true);
+  });
+
+  test('several Champions go in one list, and a new send replaces what the frame had', async () => {
+    const f = fakeFrame({ saved: ['9|rabbit|Rabbit|Common|Normal|14|0||0'] });
+    const s = createFrameSession(f.transport, fakeClock());
+    assert.equal((await s.hello()).cards, 1);
+    assert.deepEqual(await s.show([GRIFFIN, DRAGON], { sentAt: SENT_AT }), { ok: true, count: 2 });
+    assert.deepEqual(f.shown.map((c) => c.split('|')[2]), ['Giant Moon Griffin', 'Cosmic Dragon']);
+    assert.deepEqual(await s.show([DRAGON], { sentAt: SENT_AT }), { ok: true, count: 1 });
+    assert.deepEqual(f.shown.map((c) => c.split('|')[0]), ['2']);
+    assert.deepEqual(await s.show([]), { ok: true, count: 0 }); // an empty list empties the frame
+    assert.deepEqual(f.shown, []);
   });
 
   test('a frame that is still starting answers late; hello keeps asking', async () => {
     const f = fakeFrame({ boot: 4 });
     const s = createFrameSession(f.transport, fakeClock());
-    assert.equal((await s.hello()).fw, 2);
+    assert.equal((await s.hello()).fw, 6);
     assert.equal(f.sent.filter((l) => l === 'ZT?').length, 5);
   });
 
@@ -118,7 +157,7 @@ describe('sending a Champion to the frame', () => {
   });
 
   test('a frame that restarts when the port opens says ZT BOOT and is asked again at once', async () => {
-    // firmware 3: the first "ZT?" is lost in the restart; the frame announces itself, then answers the next one
+    // the first "ZT?" is lost in the restart; the frame announces itself, then answers the next one
     let listener = () => {};
     const sent = [];
     const say = (line) => queueMicrotask(() => listener(line));
@@ -127,60 +166,56 @@ describe('sending a Champion to the frame', () => {
       async close() {},
       async write(text) {
         sent.push(text.trim());
-        if (sent.length === 1) { say('ets Jul 29 2019 12:21:46'); say('ZT BOOT fw=3'); }
-        else say('ZT INFO fw=3 ssid=uhuy wallet=- token=0 cards=0 wifi=off');
+        if (sent.length === 1) { say('ets Jul 29 2019 12:21:46'); say('ZT BOOT fw=6'); }
+        else say('ZT INFO fw=6 cards=0 max=20');
       },
     };
     const clock = fakeClock();
     const info = await createFrameSession(frame, clock).hello();
-    assert.equal(info.fw, 3);
+    assert.equal(info.fw, 6);
     assert.deepEqual(sent, ['ZT?', 'ZT?']);
     assert.ok(clock.now() < 1000, `no waiting for the next round (${clock.now()} ms)`);
   });
 
-  test('Wi-Fi is sent when given, and its problems come back as reasons with a text', async () => {
-    const fresh = fakeFrame({ ssid: '' });
-    let s = createFrameSession(fresh.transport, fakeClock());
-    assert.equal((await s.hello()).ssid, '');
-    assert.deepEqual(await s.send({ wallet: WALLET, token: 1 }), { ok: false, reason: 'no-wifi-set' });
-    assert.equal((await s.send({ wallet: WALLET, token: 1, wifi: { ssid: 'uhuy', pass: 'secret12' } })).ok, true);
-    assert.equal(fresh.cfg.pass, 'secret12');
-
-    s = createFrameSession(fakeFrame().transport, fakeClock());
-    assert.deepEqual(await s.send({ token: 1, wifi: { ssid: 'uhuy', pass: 'wrong' } }), { ok: false, reason: 'wifi-join' });
-    assert.deepEqual(await s.send({ token: 1, wifi: { ssid: 'other-5ghz', pass: 'x' } }), { ok: false, reason: 'wifi-not-seen' });
-    s = createFrameSession(fakeFrame({ chain: false }).transport, fakeClock());
-    assert.deepEqual(await s.send({ token: 1 }), { ok: false, reason: 'chain' });
-    for (const r of ['wifi-join', 'wifi-not-seen', 'chain', 'no-wifi-set', 'refused', 'silent']) assert.ok(FRAME_FAIL_TEXT[r], r);
+  test('a Champion the frame refuses stops the send before SHOW, so the screen keeps what it had', async () => {
+    const f = fakeFrame({ saved: ['9|rabbit|Rabbit|Common|Normal|14|0||0'] });
+    const s = createFrameSession(f.transport, fakeClock());
+    assert.deepEqual(await s.show([GRIFFIN, { ...DRAGON, id: 0 }], { sentAt: SENT_AT }), { ok: false, reason: 'refused', why: 'id' });
+    assert.ok(!f.sent.includes('ZT SHOW'));
+    assert.equal(f.shown.length, 1);
+    assert.equal(f.shown[0].split('|')[2], 'Rabbit');
   });
 
-  test('a token that is not minted: done, with nothing to show', async () => {
-    const s = createFrameSession(fakeFrame().transport, fakeClock());
-    assert.deepEqual(await s.send({ wallet: WALLET, token: 9 }), { ok: true, cards: [] });
-  });
-
-  test('a setting the frame refuses stops the send before GO', async () => {
+  test('more Champions than the frame keeps are not sent at all', async () => {
     const f = fakeFrame();
-    const s = createFrameSession(f.transport, fakeClock());
-    assert.deepEqual(await s.send({ wallet: 'not-a-wallet', token: 1 }), { ok: false, reason: 'refused' });
-    assert.ok(!f.sent.includes('ZT GO'));
+    const many = Array.from({ length: FRAME_MAX_CARDS + 1 }, (_, i) => ({ ...GRIFFIN, id: i + 1 }));
+    assert.deepEqual(await createFrameSession(f.transport, fakeClock()).show(many), { ok: false, reason: 'full' });
+    assert.deepEqual(f.sent, []);
+    assert.equal((await createFrameSession(fakeFrame().transport, fakeClock()).show(many.slice(0, FRAME_MAX_CARDS))).count, FRAME_MAX_CARDS);
   });
 
-  test('values cannot smuggle a second command: line breaks are removed and lengths capped', async () => {
-    const f = fakeFrame({ ssid: '' });
-    const s = createFrameSession(f.transport, fakeClock());
-    await s.send({ wallet: WALLET, token: 1, wifi: { ssid: 'uhuy\nZT CLEAR', pass: `p\r\n${'x'.repeat(100)}` } });
-    assert.ok(f.sent.every((l) => !l.includes('\n') && !l.includes('\r')));
-    assert.ok(!f.sent.includes('ZT CLEAR'));
-    assert.equal(f.sent.find((l) => l.startsWith('ZT SET ssid=')), 'ZT SET ssid=uhuyZT CLEAR');
-    assert.equal(f.sent.find((l) => l.startsWith('ZT SET pass=')).length, 'ZT SET pass='.length + 64);
-  });
-
-  test('a frame that goes silent after GO is reported, not waited for forever', async () => {
+  test('an older frame does not know the new commands: the send is refused, not half done', async () => {
     const f = fakeFrame();
     const write = f.transport.write;
-    f.transport.write = async (text) => { if (text !== 'ZT GO\n') return write(text); };
-    assert.deepEqual(await createFrameSession(f.transport, fakeClock()).send({ token: 1 }), { ok: false, reason: 'silent' });
+    let listener = () => {};
+    const onLine = f.transport.onLine;
+    f.transport.onLine = (fn) => { listener = fn; onLine(fn); };
+    f.transport.write = async (text) => { if (text.startsWith('ZT NEW')) { queueMicrotask(() => listener('ZT ERR unknown command')); return; } return write(text); };
+    assert.deepEqual(await createFrameSession(f.transport, fakeClock()).show([GRIFFIN]), { ok: false, reason: 'old-firmware' });
+    assert.ok(!f.sent.some((l) => l.startsWith('ZT ADD') || l === 'ZT SHOW'));
+  });
+
+  test('a frame that cannot save says so', async () => {
+    const out = await createFrameSession(fakeFrame({ storage: false }).transport, fakeClock()).show([GRIFFIN]);
+    assert.deepEqual(out, { ok: false, reason: 'storage' });
+    for (const r of ['refused', 'full', 'storage', 'silent', 'chain', 'no-token', 'old-firmware']) assert.ok(FRAME_FAIL_TEXT[r], r);
+  });
+
+  test('a frame that goes silent after SHOW is reported, not waited for forever', async () => {
+    const f = fakeFrame();
+    const write = f.transport.write;
+    f.transport.write = async (text) => { if (text !== 'ZT SHOW\n') return write(text); };
+    assert.deepEqual(await createFrameSession(f.transport, fakeClock()).show([GRIFFIN]), { ok: false, reason: 'silent' });
   });
 });
 
@@ -212,14 +247,14 @@ describe('the Web Serial transport', () => {
     const got = [];
     t.onLine((l) => got.push(l));
     assert.deepEqual(port.opened, { baudRate: 115200 });
-    port.say('ZT INFO fw=3 ss');
-    port.say('id=uhuy wallet=- token=0 cards=0 wifi=off\r\n[frame] hi\r\n');
+    port.say('ZT INFO fw=6 ca');
+    port.say('rds=0 max=20\r\n[frame] hi\r\n');
     await settle();
-    assert.deepEqual(got, ['ZT INFO fw=3 ssid=uhuy wallet=- token=0 cards=0 wifi=off', '[frame] hi']);
+    assert.deepEqual(got, ['ZT INFO fw=6 cards=0 max=20', '[frame] hi']);
     await t.write('ZT?\n');
     assert.equal(port.written, 'ZT?\n');
     assert.equal(port.signals, 0, 'setSignals restarted the real board a second time');
-    assert.ok(t.heard().bytes > 50);
+    assert.ok(t.heard().bytes > 30);
     await t.close();
     assert.equal(port.closed, true);
   });
@@ -233,13 +268,13 @@ describe('the Web Serial transport', () => {
     await settle();
     port.glitch(); // framing error / break: this reader dies, the port lives
     await settle();
-    port.say('ZT BOOT fw=3\r\n');
+    port.say('ZT BOOT fw=6\r\n');
     await settle();
     port.glitch();
     await settle();
-    port.say('ZT INFO fw=3 ssid=- wallet=- token=0 cards=0 wifi=off\r\n');
+    port.say('ZT INFO fw=6 cards=0 max=20\r\n');
     await settle();
-    assert.deepEqual(got, ['ZT BOOT fw=3', 'ZT INFO fw=3 ssid=- wallet=- token=0 cards=0 wifi=off']);
+    assert.deepEqual(got, ['ZT BOOT fw=6', 'ZT INFO fw=6 cards=0 max=20']);
     await t.close();
     assert.equal(port.closed, true);
   });
