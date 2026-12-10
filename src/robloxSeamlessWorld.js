@@ -826,7 +826,17 @@ export class RobloxSeamlessWorld {
 
   /** Onboarding: tampilkan / sembunyikan panah di atas pad lempar. */
   setPadMarker(visible) {
-    if (this.padMarker) this.padMarker.visible = visible;
+    if (!this.padMarker) return;
+    if (visible) this.padMarker.position.set(0, this.padMarker.position.y, LAYOUT.throwZone.spotZ);
+    this.padMarker.visible = visible;
+  }
+
+  /** Demo Mode: panah yang sama di atas tujuan berikutnya (x, z dunia), atau null untuk menyembunyikan. */
+  setGuideMarker(x, z) {
+    if (!this.padMarker) return;
+    if (x == null) { this.padMarker.visible = false; return; }
+    this.padMarker.position.set(x, this.padMarker.position.y, z);
+    this.padMarker.visible = true;
   }
 
   releaseKeys() {

@@ -6,7 +6,7 @@ import { GameState, formatNum, foodCost, saveKeyOf, ACHIEVEMENT_BONUS, ACHIEVEME
 import { D, MODE, PRESETS } from './difficulty.js';
 import { cloud, SERVER_GAME } from './cloudSave.js';
 import { createGameClient, HEARTBEAT_MS } from './gameClient.js';
-import { PAYOUT_SECONDS, NICK_RE, battleEnergy, autoTeam } from './gameActions.js';
+import { PAYOUT_SECONDS, NICK_RE, battleEnergy, autoTeam, setDemoRig } from './gameActions.js';
 import { ELEMENTS, SKILLS, TEAM_SIZE, ENERGY_PER_DAY, CHAMPION_WINS, fighterOf, fighterScore, movesOf, elementMultiplier } from './battleRules.js';
 import { glyph, elementIcon, mutName, SKILL_ICON } from './battleIcons.js';
 import { createBattleCine } from './battleCine.js';
@@ -5068,7 +5068,8 @@ function teleportStation(id, { keepTraining = false } = {}) {
   if (fn) fn();
 }
 function syncModeWorld() {
-  world.updateBasePlotAnimals(state.inventory, state.maxBaseSlots);
+  world.setPenSize(state.maxBaseSlots);
+  world.updatePlotAnimals(state.inventory);
   world.updateEquippedPets(state.inventory, state.equippedPets);
   world.setSkin(state.equippedSkin);
 }
@@ -5131,18 +5132,32 @@ if (IS_DEMO_MODE) {
     state,
     sfx,
     isTouch: isTouchUI,
+    // tujuan tiap langkah (x, z dunia): panah di atasnya; "sudah sampai" = di dalam radius stasiunnya
+    places: { throw: [0, LAYOUT.throwZone.spotZ], gym: LAYOUT.gym, battle: [ARENA.x, ARENA.z] },
     refreshAll: refreshModeUI,
     syncWorld: syncModeWorld,
     isInBattle: () => Boolean(world.inBattle),
-    showNotice,
-    teleportStation,
-    enterThrow: () => enterThrowMode(),
-    startTraining: () => { if (!state.isTraining) togglePullUp(); },
+    isThrowing: () => Boolean(world.isThrowing || throwPending),
+    isCardOpen: () => isShown('#modal-card'),
+    atPlace: (id) => {
+      const st = world.worldStations.find((x) => x.id === id);
+      return Boolean(st && world.avatar.position.distanceTo(st.pos) <= st.radius);
+    },
+    setMarker: (x, z) => world.setGuideMarker(x, z),
+    teleportStart: () => world.teleport(LAYOUT.start[0], LAYOUT.start[1], 0),
+    exitThrow: () => { if (cineMode === 'throw') exitThrowMode(); },
     stopTraining: () => { if (state.isTraining) togglePullUp(); },
-    openPenModal: () => openModal('plot'),
-    openBattleModal: () => { openBattle(); openModal('battle'); },
-    openChampionsModal: () => { openBattle(); openModal('battle'); openBattleSub('champs'); },
-    closeAllModals: () => { MODALS.forEach((id) => closeModal(id, true)); syncModalState(); },
+    // Latihan demo dipersingkat: Power langsung naik ke target, dengan angka melayang seperti gaji latihan biasa
+    trainBoost: (target) => {
+      const gain = Math.max(0, target - state.power);
+      state.power = Math.max(state.power, target);
+      state.save();
+      payoutFly('#hud-power', `+${formatNum(gain)}`);
+      sfx.playLevelUp();
+      refreshModeUI();
+    },
+    closeAllModals: () => { MODALS.forEach((id) => closeModal(id, true)); if (isShown('#modal-card')) closeCardView(true); syncModalState(); },
     switchMode,
+    setRig: setDemoRig,
   });
 }

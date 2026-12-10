@@ -32,6 +32,19 @@ export class ActionError extends Error {
   }
 }
 
+/**
+ * Demo Mode (?mode=demo, hanya di browser): tutorial pitching bisa menentukan hasil lemparan & lawan battle berikutnya.
+ * Server tidak pernah memanggil setDemoRig, jadi mode online tidak terpengaruh.
+ * rig.throw: { zoneId, animalId, mutation } untuk satu lemparan; rig.opponent: { id, name, team } untuk satu battle.
+ */
+let demoRig = null;
+export function setDemoRig(rig) { demoRig = rig ? { ...demoRig, ...rig } : null; }
+function takeRig(key) {
+  const v = demoRig?.[key];
+  if (v && demoRig) delete demoRig[key];
+  return v || null;
+}
+
 const int = (v) => (Number.isFinite(Number(v)) ? Math.trunc(Number(v)) : NaN);
 const isUid = (v) => typeof v === 'number' && Number.isFinite(v);
 
@@ -167,10 +180,21 @@ const ACTIONS = {
     const food = foodForIndex(foodIndex);
 
     const wind = rollWind(ctx.rng);
-    const { distance, zone, isMax } = throwOutcome({ throwPower: s.getThrowPower(), distPerPower: D.distPerPower, meter, wind });
+    let { distance, zone, isMax } = throwOutcome({ throwPower: s.getThrowPower(), distPerPower: D.distPerPower, meter, wind });
     // Magic Food hanya terpakai kalau bisa berpengaruh (bukan bait, mendarat di zona makanannya sendiri)
-    const magicUsed = s.magicFoodBuff > 0 && !food.isLegendaryBait && food.zone === zone.id;
-    const caught = determineCatch(zone, magicUsed ? { ...food, magicFoodMultiplier: 3.5 } : food, ctx.rng);
+    let magicUsed = s.magicFoodBuff > 0 && !food.isLegendaryBait && food.zone === zone.id;
+    let caught = determineCatch(zone, magicUsed ? { ...food, magicFoodMultiplier: 3.5 } : food, ctx.rng);
+    const rig = takeRig('throw');
+    if (rig) {
+      const rz = ZONES.find(z => z.id === rig.zoneId);
+      const ra = rz && (animalById(rig.animalId) || rz.animals[0]);
+      if (rz && ra) {
+        zone = rz;
+        distance = Math.round(rz.minDist + (rz.maxDist - rz.minDist) * 0.55);
+        magicUsed = false;
+        caught = catchOf(ra, rz, isMutation(rig.mutation) ? rig.mutation : 'Normal');
+      }
+    }
 
     s.lastThrowAt = ctx.now;
     if (food.isLegendaryBait) {
@@ -378,7 +402,7 @@ const ACTIONS = {
     const uids = pickTeam(s, p.uids);
     if (!uids.length) throw new ActionError('no_team');
     const mine = uids.map(uid => s.inventory.find(a => a.uid === uid));
-    let opp = ctx.opponent;
+    let opp = ctx.opponent || takeRig('opponent');
     let theirs = (opp?.team || []).filter(a => fighterOf(a)).slice(0, TEAM_SIZE);
     if (!theirs.length) {
       opp = wildOpponent(s.getFarthestZone(), s.battle.trophies, ctx.rng);

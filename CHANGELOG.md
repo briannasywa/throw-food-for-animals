@@ -16,6 +16,13 @@ Format (newest on top):
 
 Use only the sections you need: `Added`, `Changed`, `Fixed`, `Removed`. Bump the version in `package.json` to match the top entry.
 
+## 0.37.0 — 2026-12-10
+### Added
+- **Guided Demo Mode** (`?mode=demo`) for pitching, in the style of the new-player tutorial: throw near → train 3 seconds → throw far → 1v1 battle → view the Champion card. Each step says where to go (an arrow marks the place) and what to press (the game dims and the button is highlighted), and only moves on once you have done it. Back and Restart are in the panel.
+### Fixed
+- Victory cards keep the same size when your team has only 1 or 2 animals, and your photo fills its frame.
+- Dev and Demo modes no longer fail to set up the Pen when they start.
+
 ## 0.36.2 — 2026-12-10
 ### Fixed
 - Added solid collision for the Shop booth so the player and companion pets can no longer walk through the Shop walls or counter (companion pets also respect Pen fences).

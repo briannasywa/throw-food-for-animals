@@ -1,311 +1,333 @@
-// Zoo Toss — Demo Mode (?mode=demo) untuk presentasi & pitching cepat.
-// Alur naratif 5 babak: 1. Throw → 2. Train → 3. Collect → 4. Battle → 5. NFT.
-// Berjalan 100% lokal (save terpisah `zootoss_save_demo`), tanpa menyentuh akun produksi.
-import { ZONES, FOOD_TIERS, MUTATION_DATA } from './gameData.js';
+// Zoo Toss — Demo Mode (?mode=demo): tutorial terpandu untuk pitching, bergaya tutorial pemain baru.
+// 5 langkah: lempar dekat → latihan 3 detik → lempar jauh → battle 1 lawan 1 → kartu Champion.
+// Tiap langkah punya 2 panel: "ke mana" (jalan sendiri ke tempatnya, panah memantul di atas tujuan) lalu "harus apa"
+// (game digelapkan, tombolnya disorot + panah). Got it menutup panel; tombol tujuan berkedip sampai aksinya benar-benar
+// dilakukan (divalidasi), lalu panel berikutnya muncul dengan konfirmasi hasilnya. Back / Restart ada di panel.
+// Hasil lemparan & lawan battle diatur lewat setDemoRig (src/gameActions.js), supaya demo selalu sama.
+// Berjalan 100% lokal (save terpisah `zootoss_save_demo`), tanpa wallet dan tanpa menyentuh akun produksi.
+import { ZONES, FOOD_TIERS } from './gameData.js';
 import { CHAMPION_WINS, ENERGY_PER_DAY } from './battleRules.js';
+import { animalById, catchOf, zoneOfAnimal } from './gameRules.js';
 
-const STEPS = [
-  {
-    id: 'throw',
-    kicker: 'ACT 1 / 5 · THROW',
-    title: 'Precision 3D Voxel Throwing',
-    body: 'Instant browser 3D—no download, no wallet wall. Time the meter to launch food across 9 biomes and catch original voxel animals.',
-    cta: 'Aim & Throw',
-  },
-  {
-    id: 'train',
-    kicker: 'ACT 2 / 5 · TRAIN',
-    title: 'AFK Pull-Up Power Progression',
-    body: 'Train at the Gym to grow Throw Power automatically every minute, unlocking farther biomes up to the 5,000 m Galaxy Rift.',
-    cta: 'Start Pull-Up',
-  },
-  {
-    id: 'collect',
-    kicker: 'ACT 3 / 5 · COLLECT',
-    title: 'Live 3D Pen & Rare Mutations',
-    body: 'Caught animals roam live in your Pen earning passive Cash/min, boosted up to 12× by Rainbow mutations and equipped companions.',
-    cta: 'Inspect Pen',
-  },
-  {
-    id: 'battle',
-    kicker: 'ACT 4 / 5 · BATTLE',
-    title: '3D Voxel Stadium Combat',
-    body: 'Bring your top 3 animals into the cheering Voxel Stadium for elemental turn-based battles to earn trophies and Champion wins.',
-    cta: 'Open Stadium',
-  },
-  {
-    id: 'nft',
-    kicker: 'ACT 5 / 5 · NFT & USDC',
-    title: 'Earn Champions → Own On-Chain',
-    body: 'Win battles to crown a Champion animal, mint it as a verifiable NFT on Base, or boost progress directly with Circle USDC.',
-    cta: 'View Champion NFT',
-  },
-];
+const NEAR = { zoneId: 'lobby', animalId: 'puppy', mutation: 'Normal' };
+const FAR = { zoneId: 'galaxy', animalId: 'cosmic_dragon', mutation: 'Rainbow' };
+const FOE = { id: 'wild:demo', name: 'Wild Rabbit', trophies: 100, team: [{ id: 'rabbit', mutation: 'Normal' }], bot: true };
+const POWER_START = 15; // lemparan maksimal tetap di Lobby (≤30 m)
+const POWER_TRAINED = 5000;
+const TRAIN_SECONDS = 3;
+const NEXT_MS = 1400;   // jeda setelah langkah selesai (toast tangkapan / hasil sempat terlihat)
 
-let demoUidSeq = 0;
-function makeUid() {
-  return Date.now() + (++demoUidSeq) * 0.001 + Math.random() * 0.0001;
-}
-
-function healStringUids(state) {
-  const map = new Map();
-  let changed = false;
-  const fix = (u) => {
-    if (typeof u === 'number' && Number.isFinite(u)) return u;
-    if (!map.has(u)) map.set(u, makeUid());
-    changed = true;
-    return map.get(u);
-  };
-  state.inventory?.forEach((a) => { a.uid = fix(a.uid); });
-  state.storage?.forEach((a) => { a.uid = fix(a.uid); });
-  if (Array.isArray(state.equippedPets)) state.equippedPets = state.equippedPets.map(fix);
-  if (state.battle?.team) state.battle.team = state.battle.team.map(fix);
-  if (state.battle && typeof state.battle.wins !== 'number') {
-    state.battle.wins = 0;
-    changed = true;
-  }
-  if (state.animalWins && map.size) {
-    const nextWins = {};
-    for (const [k, v] of Object.entries(state.animalWins)) nextWins[map.get(k) ?? k] = v;
-    state.animalWins = nextWins;
-  }
-  if (state.nftTokens && map.size) {
-    const nextTokens = {};
-    for (const [k, v] of Object.entries(state.nftTokens)) nextTokens[map.get(k) ?? k] = v;
-    state.nftTokens = nextTokens;
-  }
-  if (state.indexProgress && typeof state.indexProgress === 'object') {
-    for (const [k, v] of Object.entries(state.indexProgress)) {
-      if (!Array.isArray(v)) {
-        state.indexProgress[k] = v instanceof Set ? [...v] : [];
-        changed = true;
-      }
-    }
-  }
-  if (changed) state.save();
-}
+const visible = (el) => {
+  if (!el) return false;
+  const r = el.getBoundingClientRect();
+  return r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < innerHeight && getComputedStyle(el).visibility !== 'hidden';
+};
 
 /**
- * Buat Demo Mode Director untuk pitching 5 babak.
+ * @param {object} deps  kait ke game (lihat pemanggilan di src/main.js)
+ * @param {Record<string, [number, number]>} deps.places  posisi tujuan (x, z dunia) per stasiun: throw, gym, battle
  */
 export function createDemoMode({
   state,
   sfx,
   isTouch = false,
+  places,
   refreshAll,
   syncWorld,
   isInBattle = () => false,
-  showNotice = () => {},
-  teleportStation,
-  enterThrow,
-  startTraining,
+  isThrowing = () => false,
+  isCardOpen = () => false,
+  atPlace = () => false,
+  setMarker = () => {},
+  teleportStart = () => {},
+  exitThrow = () => {},
   stopTraining,
-  openPenModal,
-  openBattleModal,
-  openChampionsModal,
+  trainBoost,
   closeAllModals,
   switchMode,
+  setRig,
 }) {
-  let current = 0;
+  const walk = isTouch ? 'Use the <b>joystick</b> to walk.' : 'Walk with <b>WASD</b>.';
+  const STEPS = [
+    {
+      id: 'throw1', where: 'throw',
+      goTitle: 'Go to the Throwing Zone', goText: `Walk to the pink <b>Throwing Zone</b>. ${walk} Follow the arrow.`,
+      title: 'Throw food', text: 'Tap <b>Throw</b>.',
+      targets: ['#btn-throw', '#btn-context-trigger'], done: "Caught! It's in your Pen now.",
+    },
+    {
+      id: 'train', where: 'gym',
+      goTitle: 'Go to the Gym', goText: `Walk to the <b>pull-up bars</b>. ${walk} Follow the arrow.`,
+      title: 'Train', text: `Tap <b>Go</b>. ${TRAIN_SECONDS} seconds of pull-ups.`,
+      targets: ['#btn-context-trigger'], done: 'Power up! You throw farther now.',
+    },
+    {
+      id: 'throw2', where: 'throw',
+      goTitle: 'Back to the Throwing Zone', goText: `Walk to the pink <b>Throwing Zone</b>. ${walk} Follow the arrow.`,
+      title: 'Throw again', text: 'More power, farther zone. Tap <b>Throw</b>.',
+      targets: ['#btn-throw', '#btn-context-trigger'], done: 'Mythic! Farther zones, rarer animals.',
+    },
+    {
+      id: 'battle', where: 'battle',
+      goTitle: 'Go to the Battle Arena', goText: `Walk to the <b>Battle Arena</b>, behind the Pen. ${walk} Follow the arrow.`,
+      title: 'Battle', text: 'Tap <b>Go</b>, then <b>Fight!</b> Pick a move each turn.',
+      targets: ['#bt-fight', '#btn-context-trigger'], done: "You won! It's a Champion now.",
+    },
+    {
+      id: 'card', where: 'battle',
+      goTitle: 'Go to the Battle Arena', goText: `Walk to the <b>Battle Arena</b>. ${walk} Follow the arrow.`,
+      title: 'Your card', text: 'Tap <b>Go</b>, open <b>Champions</b> (the crown), then <b>View card</b>.',
+      // urutan = prioritas: sorotan pindah ke tombol berikutnya begitu tombol itu tampil
+      targets: () => [`#bt-champions [data-cardview="${champUid()}"]`, `#bt-champions [data-champ="${champUid()}"]`,
+        '#modal-battle [data-btsub="champs"]', '#btn-context-trigger'],
+      done: 'Every Champion gets a card.',
+    },
+  ];
 
-  // Siapkan state showcase yang kaya tapi tetap natural untuk pitching
-  function seedDemoState(fresh = false) {
-    healStringUids(state);
-    if (fresh) {
-      state.inventory = [];
-      state.storage = [];
-      state.equippedPets = [];
-      state.animalWins = {};
-      state.nftTokens = {};
-      state.battle.team = [];
-      state.battleLive = null;
-      state.throwPower = null;
-    }
-    state.money = Math.max(state.money, 250000);
-    state.totalEarned = Math.max(state.totalEarned, 250000);
-    state.power = Math.max(state.power, 420); // cukup untuk lemparan dramatis melewati beberapa bioma
-    state.maxBaseSlots = Math.max(state.maxBaseSlots, 10);
-    state.legendaryBaits = Math.max(state.legendaryBaits, 3);
-    state.maxReachedZoneIndex = Math.max(state.maxReachedZoneIndex, 4);
-    for (let i = 0; i < Math.min(12, FOOD_TIERS.length); i++) {
-      if (!state.unlockedFoods.includes(i)) state.unlockedFoods.push(i);
-    }
-    if (!state.animalWins) state.animalWins = {};
-    if (!state.nftTokens) state.nftTokens = {};
-    // Pastikan ada 4 hewan keren di Pen (termasuk Rainbow & Champion) kalau belum cukup
-    if (state.inventory.length < 3) {
-      const showcase = [
-        [8, 'cosmic_dragon', 'Rainbow', true],
-        [4, 'volcano_brachio', 'Gold', true],
-        [2, 'jungle_tiger', 'Diamond', false],
-        [1, 'giant_pastel_pig', 'Emerald', false],
-      ];
-      const team = [];
-      for (const [zi, id, mutName, isChamp] of showcase) {
-        const z = ZONES[zi];
-        const spec = z.animals.find((a) => a.id === id) || z.animals[0];
-        const mut = MUTATION_DATA[mutName] || MUTATION_DATA.Normal;
-        const uid = makeUid();
-        state.inventory.push({
-          uid,
-          id: spec.id,
-          name: spec.name,
-          rarity: spec.rarity,
-          zone: z.id,
-          baseCps: spec.baseCps,
-          mutation: mut.name,
-          multiplier: mut.multiplier,
-          color: spec.color,
-        });
-        if (!Array.isArray(state.indexProgress[spec.id])) state.indexProgress[spec.id] = [];
-        if (!state.indexProgress[spec.id].includes(mut.name)) state.indexProgress[spec.id].push(mut.name);
-        if (isChamp) {
-          state.animalWins[uid] = CHAMPION_WINS;
-        }
-        if (team.length < 3) team.push(uid);
-      }
-      state.battle.team = team;
-      state.equippedPets = team.slice(0, 2);
-    } else {
-      // Pastikan minimal 2 hewan pertama punya status Champion agar Act 5 (NFT) selalu siap dipresentasikan
-      const hasChamp = state.inventory.some((a) => (state.animalWins[a.uid] || 0) >= CHAMPION_WINS);
-      if (!hasChamp) {
-        state.inventory.slice(0, 2).forEach((a) => {
-          state.animalWins[a.uid] = CHAMPION_WINS;
-        });
-      }
-    }
+  let current = 0;
+  // 'go' (panel ke mana) | 'walking' | 'wait' (menunggu tombol tampil) | 'coach' (panel harus apa) | 'doing' | 'done' | 'end'
+  let phase = 'go';
+  let okText = '';          // konfirmasi langkah sebelumnya, tampil di panel berikutnya
+  let mark = 0;             // jumlah tangkapan saat langkah lempar dimulai
+  let trainEnd = 0;         // waktu selesai latihan (ms), 0 = belum mulai
+  let fought = false;       // langkah battle: battle sudah dimulai
+  let cardSeen = false;     // langkah kartu: kartu sudah dibuka
+  let nextTimer = 0;
+
+  const foodFor = (zoneId) => FOOD_TIERS.findIndex((f) => f.zone === zoneId);
+  const champUid = () => state.inventory.find((a) => a.id === FAR.animalId)?.uid;
+  const targetOf = (s) => (typeof s.targets === 'function' ? s.targets() : s.targets).map((sel) => document.querySelector(sel)).find(visible) || null;
+
+  function giveAnimal(rig) {
+    const z = ZONES.find((x) => x.id === rig.zoneId);
+    const a = animalById(rig.animalId);
+    if (!z || !a) return;
+    state.addAnimal(catchOf(a, zoneOfAnimal(a.id) || z, rig.mutation));
+  }
+
+  /** Demo selalu mulai dari awal: Pen kosong, Power kecil, energi battle penuh. */
+  function seedFresh() {
+    Object.assign(state, {
+      inventory: [], storage: [], equippedPets: [], animalWins: {}, nftTokens: {}, battleLive: null, throwPower: null,
+    });
+    state.battle.team = [];
     state.battle.energy = ENERGY_PER_DAY;
-    state.battle.trophies = Math.max(state.battle.trophies || 0, 120);
+    state.power = POWER_START;
+    state.maxBaseSlots = Math.max(state.maxBaseSlots, 4);
+    state.selectedFoodIndex = 0;
+    if (!state.unlockedFoods.includes(0)) state.unlockedFoods.push(0);
     state.save();
     syncWorld();
     refreshAll();
   }
 
-  // UI Director Bar (kompak, tidak menutupi tengah layar)
-  const bar = document.createElement('aside');
-  bar.id = 'demo-director';
-  bar.className = 'zt-demo';
-  bar.innerHTML = `
-    <div class="zt-demo__top">
-      <div class="zt-demo__steps">
-        ${STEPS.map((s, i) => `<button type="button" class="zt-demo__pill" data-step="${i}">${i + 1}. ${s.id.toUpperCase()}</button>`).join('')}
-      </div>
-      <div class="zt-demo__sys">
-        <button type="button" class="zt-demo__mini" data-act="restart" title="Restart Demo" aria-label="Restart Demo">↺</button>
-        <button type="button" class="zt-demo__mini" id="demo-collapse" data-act="collapse" title="Hide / Show" aria-label="Hide or show card">▴</button>
-        <button type="button" class="zt-demo__mini" data-act="exit" title="Exit to Live Mode">Exit</button>
-      </div>
-    </div>
-    <div class="zt-demo__card">
-      <div class="zt-demo__kicker" id="demo-kicker"></div>
-      <div class="zt-demo__title" id="demo-title"></div>
-      <p class="zt-demo__body" id="demo-body"></p>
-      <div class="zt-demo__foot">
-        <button type="button" class="zt-demo__nav" data-act="prev">← Prev</button>
-        <button type="button" class="zt-demo__cta" id="demo-cta" data-act="run"></button>
-        <button type="button" class="zt-demo__nav zt-demo__nav--next" data-act="next">Next →</button>
-      </div>
-    </div>
-  `;
-  document.body.appendChild(bar);
-
-  const kickerEl = bar.querySelector('#demo-kicker');
-  const titleEl = bar.querySelector('#demo-title');
-  const bodyEl = bar.querySelector('#demo-body');
-  const ctaEl = bar.querySelector('#demo-cta');
-  const collapseEl = bar.querySelector('#demo-collapse');
-  const pills = [...bar.querySelectorAll('.zt-demo__pill')];
-
-  function setMinimized(min) {
-    bar.classList.toggle('is-min', min);
-    if (collapseEl) collapseEl.textContent = min ? '▾' : '▴';
+  /** State tepat sebelum langkah i (dipakai Back & saat langkah dimulai): hasil langkah sebelumnya ada, sesudahnya tidak. */
+  function stateFor(i) {
+    const drop = (id) => { state.inventory = state.inventory.filter((a) => a.id !== id); };
+    if (i <= 0) drop(NEAR.animalId);
+    else if (!state.inventory.some((a) => a.id === NEAR.animalId)) giveAnimal(NEAR);
+    state.power = i <= 1 ? POWER_START : Math.max(state.power, POWER_TRAINED);
+    if (i <= 2) drop(FAR.animalId);
+    else if (!champUid()) giveAnimal(FAR);
+    const uid = champUid();
+    if (uid !== undefined) {
+      state.animalWins[uid] = i <= 3 ? CHAMPION_WINS - 1 : Math.max(state.animalWins[uid] || 0, CHAMPION_WINS); // battle = menang ke-10
+      state.battle.team = [uid];
+    }
+    state.battle.energy = Math.max(1, state.battle.energy || 0);
+    state.save();
+    syncWorld();
+    refreshAll();
   }
 
-  function renderStep() {
+  // ---------------------------------------------------------------- lapisan gelap + sorotan + panel (gaya tutorial)
+  const layer = document.createElement('div');
+  layer.id = 'demo-coach';
+  layer.className = 'zt-dcoach hidden';
+  layer.innerHTML = `
+    <div class="zt-dcoach__spot is-none"></div>
+    <div class="zt-panel zt-onboard zt-dcoach__panel" role="dialog" aria-live="polite">
+      <i class="zt-dcoach__arrow" hidden></i>
+      <div class="zt-onboard__steps" id="demo-dots"></div>
+      <div class="zt-dcoach__ok" id="demo-ok"></div>
+      <div class="zt-title zt-onboard__title" id="demo-title"></div>
+      <div class="zt-onboard__text" id="demo-text"></div>
+      <div class="zt-onboard__actions" id="demo-actions"></div>
+    </div>`;
+  document.body.appendChild(layer);
+  const spot = layer.querySelector('.zt-dcoach__spot');
+  const panel = layer.querySelector('.zt-dcoach__panel');
+  const arrow = layer.querySelector('.zt-dcoach__arrow');
+  const btn = (act, label, cls = 'zt-btn--plain') => `<button type="button" class="zt-btn ${cls} zt-btn--sm" data-act="${act}">${label}</button>`;
+
+  /** Panel: kind 'go' (ke mana) | 'do' (harus apa, dengan sorotan) | 'end' (penutup). */
+  function openCoach(kind) {
     const s = STEPS[current];
-    kickerEl.textContent = s.kicker;
-    titleEl.textContent = s.title;
-    bodyEl.textContent = s.body;
-    ctaEl.textContent = s.cta;
-    pills.forEach((p, i) => p.classList.toggle('is-on', i === current));
+    const end = kind === 'end';
+    layer.querySelector('#demo-dots').innerHTML = STEPS.map((_, j) => `<i class="${end || j <= current ? 'is-on' : ''}"></i>`).join('');
+    layer.querySelector('#demo-ok').textContent = okText ? `✓ ${okText}` : '';
+    layer.querySelector('#demo-title').textContent = end ? "That's Zoo Toss" : kind === 'go' ? s.goTitle : s.title;
+    layer.querySelector('#demo-text').innerHTML = end ? 'Throw. Train. Catch. Battle.' : kind === 'go' ? s.goText : s.text;
+    layer.querySelector('#demo-actions').innerHTML = end
+      ? btn('restart', 'Play again', 'zt-btn--primary') + btn('exit', 'Exit demo')
+      : (current > 0 ? btn('back', 'Back') : '') + btn('restart', 'Restart') + btn('gotit', 'Got it', 'zt-btn--primary');
+    layer.dataset.kind = kind;
+    layer.classList.remove('hidden');
+    panel.style.animation = 'none'; void panel.offsetWidth; panel.style.animation = '';
+    place();
   }
+  const closeCoach = () => layer.classList.add('hidden');
+  const coachOpen = () => !layer.classList.contains('hidden');
 
-  function runAct(index, triggerAction = true) {
-    if (isInBattle()) {
-      showNotice('DEMO · Finish or exit battle first');
+  /** Panel 'do': lubang sorotan di atas tombol tujuan, panel di atas/bawahnya, panah menunjuk tombol. Lainnya di tengah. */
+  function place() {
+    if (!coachOpen()) return;
+    const el = layer.dataset.kind === 'do' ? targetOf(STEPS[current]) : null;
+    const pw = panel.offsetWidth, ph = panel.offsetHeight;
+    if (!el) {
+      spot.classList.add('is-none');
+      arrow.hidden = true;
+      Object.assign(panel.style, { left: `${(innerWidth - pw) / 2}px`, top: `${(innerHeight - ph) / 2}px` });
       return;
     }
-    current = (index + STEPS.length) % STEPS.length;
-    renderStep();
-    const s = STEPS[current];
-    closeAllModals();
-    if (s.id !== 'train') stopTraining();
+    const r = el.getBoundingClientRect(), pad = 8;
+    spot.classList.remove('is-none');
+    Object.assign(spot.style, { left: `${r.left - pad}px`, top: `${r.top - pad}px`, width: `${r.width + pad * 2}px`, height: `${r.height + pad * 2}px` });
+    const below = r.top + r.height / 2 < innerHeight / 2;
+    const cx = r.left + r.width / 2;
+    const left = Math.max(10, Math.min(innerWidth - pw - 10, cx - pw / 2));
+    const top = below ? r.bottom + pad + 16 : r.top - pad - 16 - ph;
+    Object.assign(panel.style, { left: `${left}px`, top: `${Math.max(8, Math.min(innerHeight - ph - 8, top))}px` });
+    arrow.hidden = false;
+    arrow.classList.toggle('is-up', below);
+    arrow.style.left = `${Math.max(18, Math.min(pw - 18, cx - left))}px`;
+  }
+  addEventListener('resize', place);
 
-    if (s.id === 'throw') {
-      teleportStation('throw');
-      if (triggerAction) {
-        enterThrow();
-        if (isTouch) setMinimized(true); // beri ruang penuh untuk meter lempar di HP/tablet
+  // Selama panel terbuka, keyboard game (Space = lempar, Esc, dll.) tidak jalan; Enter = Got it
+  addEventListener('keydown', (e) => {
+    if (!coachOpen()) return;
+    e.stopImmediatePropagation();
+    e.preventDefault();
+    if (e.key === 'Enter') onAct(layer.dataset.kind === 'end' ? 'restart' : 'gotit');
+  }, true);
+
+  function clearGlow() { document.querySelectorAll('.zt-demo-glow').forEach((el) => el.classList.remove('zt-demo-glow')); }
+
+  /** Mulai langkah i: state langkah itu + rig; panel "ke mana" kalau pemain belum di tempatnya. */
+  function start(i, { fresh = false } = {}) {
+    clearTimeout(nextTimer);
+    clearGlow();
+    closeCoach();
+    setMarker(null);
+    current = Math.max(0, Math.min(STEPS.length - 1, i));
+    const s = STEPS[current];
+    trainEnd = 0;
+    fought = false;
+    cardSeen = false;
+    setRig(null);
+    if (fresh) { closeAllModals(); stopTraining(); exitThrow(); teleportStart(); }
+    stateFor(current);
+    if (s.where !== 'gym') stopTraining();
+    if (s.where !== 'throw') exitThrow();
+    if (s.id === 'throw1' || s.id === 'throw2') {
+      const rig = s.id === 'throw1' ? NEAR : FAR;
+      const fi = foodFor(rig.zoneId);
+      if (fi >= 0) {
+        if (!state.unlockedFoods.includes(fi)) state.unlockedFoods.push(fi);
+        state.selectedFoodIndex = fi; // makanan yang cocok dengan zona tujuan, supaya Food Bag masuk akal
       }
+      state.save();
+      refreshAll();
+      setRig({ throw: rig });
+      mark = state.totalCatches;
+    } else if (s.id === 'battle') {
+      setRig({ opponent: FOE });
+    }
+    phase = atPlace(s.where) ? 'wait' : 'go';
+    if (phase === 'go') openCoach('go');
+  }
+
+  function gotIt() {
+    sfx?.playPop?.();
+    const kind = layer.dataset.kind;
+    closeCoach();
+    if (kind === 'go') { phase = 'walking'; const p = places[STEPS[current].where]; if (p) setMarker(p[0], p[1]); }
+    else if (kind === 'do') { phase = 'doing'; targetOf(STEPS[current])?.classList.add('zt-demo-glow'); }
+  }
+
+  function finish() {
+    if (phase !== 'doing') return;
+    phase = 'done';
+    okText = STEPS[current].done;
+    clearGlow();
+    sfx?.playLevelUp?.();
+    if (STEPS[current].id === 'card') return; // penutup muncul setelah kartu ditutup
+    nextTimer = setTimeout(() => (current < STEPS.length - 1 ? start(current + 1) : end()), NEXT_MS);
+  }
+
+  function end() {
+    clearTimeout(nextTimer);
+    clearGlow();
+    setRig(null);
+    setMarker(null);
+    closeAllModals();
+    phase = 'end';
+    openCoach('end');
+  }
+
+  // Pemantau: tiba di tujuan, munculkan panel saat tombolnya tampil, validasi aksi, sorotan ikut tombol yang tampil
+  setInterval(() => {
+    if (coachOpen()) { place(); return; }
+    if (phase === 'end') return;
+    const s = STEPS[current];
+    if (phase === 'go') { openCoach('go'); return; }
+    if (phase === 'walking') {
+      if (atPlace(s.where)) { setMarker(null); phase = 'wait'; }
+      return;
+    }
+    if (phase === 'wait') {
+      if (targetOf(s) && !isThrowing() && !isInBattle()) { phase = 'coach'; openCoach('do'); }
+      return;
+    }
+    if (phase === 'doing') {
+      const t = targetOf(s);
+      if (t && !t.classList.contains('zt-demo-glow')) { clearGlow(); t.classList.add('zt-demo-glow'); }
+    }
+    if (s.id === 'throw1' || s.id === 'throw2') {
+      if (phase === 'doing' && state.totalCatches > mark && !isThrowing()) finish();
     } else if (s.id === 'train') {
-      teleportStation('gym', { keepTraining: true });
-      if (triggerAction) {
-        startTraining();
-        if (isTouch) setMinimized(true);
-      }
-    } else if (s.id === 'collect') {
-      teleportStation('pen');
-      if (triggerAction) {
-        openPenModal();
-        setMinimized(true); // biar grid Pen & header modal 100% lega tanpa tertutup kartu demo
+      if (phase !== 'doing') return;
+      if (state.isTraining && !trainEnd) trainEnd = Date.now() + TRAIN_SECONDS * 1000;
+      else if (trainEnd && Date.now() >= trainEnd) {
+        trainEnd = 0;
+        stopTraining();
+        trainBoost(POWER_TRAINED);
+        finish();
       }
     } else if (s.id === 'battle') {
-      teleportStation('battle');
-      if (triggerAction) {
-        openBattleModal();
-        setMinimized(true);
+      if (isInBattle()) { fought = true; clearGlow(); }
+      else if (fought && phase === 'doing') {
+        fought = false;
+        if ((state.animalWins[champUid()] || 0) >= CHAMPION_WINS) finish();
+        else { stateFor(3); setRig({ opponent: FOE }); } // kalah: Fight! lagi
       }
-    } else if (s.id === 'nft') {
-      teleportStation('battle');
-      if (triggerAction) {
-        openChampionsModal();
-        setMinimized(true);
-      }
+    } else if (s.id === 'card') {
+      if (isCardOpen()) { cardSeen = true; finish(); }
+      else if (cardSeen && phase === 'done') end();
     }
-  }
+  }, 200);
 
-  bar.addEventListener('click', (e) => {
-    const pill = e.target.closest('[data-step]');
-    if (pill) {
-      sfx?.playPop?.();
-      runAct(Number(pill.dataset.step), true);
-      return;
-    }
-    const actBtn = e.target.closest('[data-act]');
-    if (!actBtn) return;
+  function onAct(act) {
+    if (act === 'gotit') { gotIt(); return; }
     sfx?.playPop?.();
-    const act = actBtn.dataset.act;
-    if (act === 'prev') { setMinimized(false); runAct(current - 1, true); }
-    else if (act === 'next') { setMinimized(false); runAct(current + 1, true); }
-    else if (act === 'run') runAct(current, true);
-    else if (act === 'collapse') setMinimized(!bar.classList.contains('is-min'));
-    else if (act === 'restart') {
-      if (isInBattle()) {
-        showNotice('DEMO · Finish or exit battle first');
-        return;
-      }
-      seedDemoState(true);
-      runAct(0, false);
-    } else if (act === 'exit') {
-      switchMode('hard');
-    }
-  });
+    if (act === 'back') { okText = ''; start(current - 1, { fresh: true }); }
+    else if (act === 'restart') { okText = ''; seedFresh(); start(0, { fresh: true }); }
+    else if (act === 'exit') { setRig(null); setMarker(null); closeCoach(); switchMode('hard'); }
+  }
+  layer.addEventListener('click', (e) => { const b = e.target.closest('[data-act]'); if (b) onAct(b.dataset.act); });
 
-  // Inisialisasi demo showcase
-  seedDemoState();
-  renderStep();
-  teleportStation('throw');
-
-  return { runAct, setMinimized, el: bar };
+  seedFresh();
+  start(0, { fresh: true });
+  return { start, el: layer };
 }
