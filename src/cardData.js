@@ -37,8 +37,8 @@ export function cardData(animal, { wins = 0, nftToken = null, owner = '' } = {})
     roleKey: f.role,
     hp: f.maxHp, atk: f.atk, spd: f.spd,
     moves: [
-      { icon: f.element, color: ELEMENTS[f.element]?.color || '#64748B', name: ELEMENT_MOVES[f.element] || 'Element Hit', desc: `${ELEMENTS[f.element]?.name || ''} attack ×1.2 · ${ELEMENT_USES} uses` },
-      { icon: SKILL_ICON[f.role] || 'paw', color: '#FF3D7F', name: skill.name, desc: `${skill.desc} · ${skill.uses} uses` },
+      { icon: f.element, color: ELEMENTS[f.element]?.color || '#64748B', name: ELEMENT_MOVES[f.element] || 'Element Hit', desc: `${ELEMENTS[f.element]?.name || ''} attack ×1.2`, uses: ELEMENT_USES },
+      { icon: SKILL_ICON[f.role] || 'paw', color: '#FF3D7F', name: skill.name, desc: skill.desc, uses: skill.uses },
     ],
     zone: zoneOfAnimal(f.id)?.name || '',
     wins: Math.max(0, Math.floor(wins || 0)),

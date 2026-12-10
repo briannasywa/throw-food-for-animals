@@ -66,6 +66,7 @@ test('champion frame: connect over USB, set Wi-Fi, send a minted Champion from t
   await page.keyboard.press('KeyV');
   await expect(page.locator('#modal-battle')).toBeVisible();
   await page.locator('[data-btsub="champs"]').first().click();
+  await page.locator('#bt-champions [data-champ]').first().click(); // open the row to show its actions
   await expect(page.locator('#bt-champions [data-frame]')).toBeVisible();
 
   await page.locator('#bt-champions [data-frame]').click();
@@ -124,6 +125,7 @@ test('champion frame: no "To Frame" button where the browser has no Web Serial',
   await teleportTo(page, ARENA, 'battle');
   await page.keyboard.press('KeyV');
   await page.locator('[data-btsub="champs"]').first().click();
-  await expect(page.locator('#bt-champions a', { hasText: 'NFT #1' })).toBeVisible();
+  await page.locator('#bt-champions [data-champ]').first().click();
+  await expect(page.locator('#bt-champions [data-copy]', { hasText: 'NFT #1' })).toBeVisible();
   await expect(page.locator('#bt-champions [data-frame]')).toHaveCount(0);
 });

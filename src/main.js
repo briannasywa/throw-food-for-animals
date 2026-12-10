@@ -501,7 +501,6 @@ app.innerHTML = `
     <div class="zt-ba">
       <div class="zt-ba__bar">
         <button class="zt-pill" type="button" data-btsub="stats" aria-label="Trophies"><span class="zt-pill__i">${glyph('trophy', '#FFC21A')}</span><b id="bt-trophies">0</b></button>
-        <button class="zt-pill" type="button" data-btsub="stats" aria-label="Battles today"><span class="zt-pill__i">${glyph('bolt', '#FFC21A')}</span><b id="bt-energy">10/10</b></button>
         <button class="zt-pill zt-pill--sq" type="button" data-btsub="champs" aria-label="Champions" title="Champions"><span class="zt-pill__i">${glyph('crown', '#FFC21A')}</span></button>
         <button class="zt-pill zt-pill--sq" type="button" data-btsub="help" aria-label="How to play" title="How to play"><span class="zt-pill__i">${glyph('help', '#FF3D7F')}</span></button>
       </div>
@@ -516,7 +515,11 @@ app.innerHTML = `
           <div class="zt-play__card zt-play__card--quick">
             <div class="zt-play__title"><span class="zt-play__i">${glyph('flag', '#FF4B4B')}</span>Quickmatch</div>
             <div class="zt-play__sub">Fight a player near your trophies</div>
-            <div id="bt-energy-bar" class="zt-play__energy" aria-hidden="true"></div>
+            <!-- Energi battle hanya di sini (hanya Quickmatch yang memakai energi): sisa + hitung mundur isi ulang -->
+            <div class="zt-play__energy" title="Quickmatch battles left today">
+              <span class="zt-play__bolt">${glyph('bolt', '#FFC21A')}</span><b id="bt-energy">10/10</b><span class="zt-play__elabel">battles</span>
+              <span id="bt-refill" class="zt-play__refill"></span>
+            </div>
             <button id="bt-fight" class="zt-btn zt-btn--danger zt-btn--lg zt-play__go">Fight!</button>
           </div>
           <div class="zt-play__card zt-play__card--room">
@@ -537,14 +540,9 @@ app.innerHTML = `
                 <div class="zt-stat2"><span>Won</span><b id="bt-stat-won">0</b></div>
                 <div class="zt-stat2"><span>Lost</span><b id="bt-stat-lost">0</b></div>
               </div>
-              <div class="zt-row"><div class="zt-row__main">
-                <div class="zt-title zt-row__title">Battles today · <span id="bt-stat-energy">10/10</span></div>
-                <div id="bt-stat-energy-bar" class="zt-play__energy"></div>
-                <div id="bt-refill" class="zt-row__desc"></div>
-              </div></div>
             </div>
             <div data-btpanel="champs" class="zt-bsub__panel">
-              <div class="zt-row__desc">Win ${CHAMPION_WINS} battles with an animal to make it a Champion, then mint it as an NFT on Base Sepolia.</div>
+              <div class="zt-row__desc">Your Pen animals (<b id="bt-champ-count">0/0</b>). Win ${CHAMPION_WINS} battles with one to make it a Champion, then mint it as an NFT on Base Sepolia.</div>
               <div id="bt-champions" class="flex flex-col gap-2"></div>
             </div>
             <div data-btpanel="help" class="zt-bsub__panel">
@@ -621,11 +619,18 @@ app.innerHTML = `
     <div class="zt-cardview" role="dialog" aria-label="Animal card">
       <div class="zt-cardview__stage">
         <div id="card-tilt" class="zt-cardview__card">
-          <img id="card-img" alt="">
+          <img id="card-img" class="zt-cardview__face" alt="">
           <i class="zt-cardview__holo"></i>
+          <img id="card-back" class="zt-cardview__back" alt="Card back">
+          <i class="zt-cardview__holo zt-cardview__holo--back"></i>
         </div>
         <div id="card-wait" class="zt-cardview__wait zt-title">Printing your card…</div>
       </div>
+      <div id="card-mode" class="zt-cardview__mode hidden" role="group" aria-label="Format">
+        <button type="button" data-cardmode="card" class="is-on">Card</button>
+        <button type="button" data-cardmode="pfp">Profile pic</button>
+      </div>
+      <div id="card-note" class="zt-cardview__note hidden">Preview only · mint it as an NFT to save the card</div>
       <div class="zt-cardview__actions">
         <button id="card-share" class="zt-btn zt-btn--primary hidden" type="button">${glyph('share')}Share</button>
         <button id="card-save" class="zt-btn zt-btn--good" type="button">${glyph('download')}Save card</button>
@@ -1285,41 +1290,79 @@ async function openCardView(animal) {
   sfx.playPop();
   closeCardView(true);
   const token = {};
-  cardView = { token };
-  const modal = document.querySelector('#modal-card');
-  modal.classList.remove('hidden');
-  cardEl('tilt').classList.add('is-loading');
-  cardEl('img').removeAttribute('src');
-  cardEl('wait').classList.remove('hidden');
-  cardEl('save').disabled = true;
-  cardEl('share').disabled = true;
+  const info = { wins: winsOf(animal.uid), nftToken: state.nftTokens[animal.uid] || null, owner: state.nickname || '' };
+  const minted = Boolean(info.nftToken); // hanya kartu NFT yang bisa disimpan / dibagikan; sisanya preview
+  cardView = { token, animal, info, minted, mode: 'card', imgs: {} };
+  document.querySelector('#modal-card').classList.remove('hidden');
+  cardEl('mode').classList.toggle('hidden', !minted);
+  cardEl('note').classList.toggle('hidden', minted);
+  cardEl('save').classList.toggle('hidden', !minted);
+  cardEl('share').classList.add('hidden');
   syncModalState();
-  try {
-    const card = await import('./animalCard.js');
-    const info = { wins: winsOf(animal.uid), nftToken: state.nftTokens[animal.uid] || null, owner: state.nickname || '' };
-    const canvas = await card.drawAnimalCard(animal, info);
-    const blob = await card.cardBlob(canvas);
-    if (cardView?.token !== token) return; // sudah ditutup / kartu lain dibuka
-    const d = card.cardData(animal, info);
-    cardView = { token, blob, url: URL.createObjectURL(blob), name: card.cardFileName(d) };
-    cardEl('img').src = cardView.url;
-    cardEl('img').alt = `${d.name} card`;
-    cardEl('tilt').classList.remove('is-loading');
-    cardEl('wait').classList.add('hidden');
-    cardEl('save').disabled = false;
-    cardEl('share').disabled = false;
-    cardEl('share').classList.toggle('hidden', !canShareCard(blob, cardView.name));
-  } catch (err) {
-    console.warn('[card] could not draw the card', err);
-    if (cardView?.token === token) { closeCardView(); showNotice('COULD NOT MAKE THE CARD · TRY AGAIN'); }
+  await showCardMode('card');
+}
+
+/** Ganti tampilan: 'card' (kartu 750×1050) atau 'pfp' (foto profil 1080×1080, close-up wajah). Gambar dibuat sekali lalu disimpan. */
+async function showCardMode(mode) {
+  const view = cardView;
+  if (!view) return;
+  view.mode = mode;
+  document.querySelectorAll('[data-cardmode]').forEach(b => b.classList.toggle('is-on', b.dataset.cardmode === mode));
+  cardEl('tilt').classList.toggle('is-square', mode === 'pfp');
+  cardEl('tilt').classList.remove('is-flipped');
+  cardEl('save').innerHTML = `${glyph('download')}${mode === 'pfp' ? 'Save image' : 'Save card'}`;
+  const ready = view.imgs[mode];
+  if (!ready) {
+    cardEl('tilt').classList.add('is-loading');
+    cardEl('img').removeAttribute('src');
+    cardEl('wait').textContent = mode === 'pfp' ? 'Framing the close-up…' : 'Printing your card…';
+    cardEl('wait').classList.remove('hidden');
+    cardEl('save').disabled = true;
+    cardEl('share').disabled = true;
+    try {
+      const card = await import('./animalCard.js');
+      const canvas = mode === 'pfp' ? await card.drawAnimalPortrait(view.animal, view.info) : await card.drawAnimalCard(view.animal, view.info);
+      const blob = await card.cardBlob(canvas);
+      if (cardView !== view) return; // sudah ditutup / kartu lain dibuka
+      const d = card.cardData(view.animal, view.info);
+      const name = mode === 'pfp' ? card.cardFileName(d).replace(/\.png$/i, '-pfp.png') : card.cardFileName(d);
+      view.imgs[mode] = { blob, url: URL.createObjectURL(blob), name, alt: `${d.name} ${mode === 'pfp' ? 'profile picture' : 'card'}` };
+    } catch (err) {
+      console.warn('[card] could not draw', mode, err);
+      if (cardView === view) { closeCardView(); showNotice('COULD NOT MAKE THE CARD · TRY AGAIN'); }
+      return;
+    }
   }
+  if (cardView !== view || view.mode !== mode) return;
+  const img = view.imgs[mode];
+  // pertama kali kartu tampil: mulai dari belakang lalu berbalik ke depan
+  if (mode === 'card' && !view.flippedIn) {
+    view.flippedIn = true;
+    try {
+      const back = cardEl('back');
+      if (!back.getAttribute('src')) { back.src = (await import('./animalCard.js')).CARD_BACK_URL; await back.decode().catch(() => {}); }
+      if (cardView !== view) return;
+      const tilt = cardEl('tilt');
+      tilt.classList.add('is-flipped', 'no-anim');
+      requestAnimationFrame(() => requestAnimationFrame(() => { tilt.classList.remove('no-anim'); setTimeout(() => tilt.classList.remove('is-flipped'), 250); }));
+    } catch (err) { console.warn('[card] no card back', err); }
+  }
+  Object.assign(view, { blob: img.blob, url: img.url, name: img.name });
+  cardEl('img').src = img.url;
+  cardEl('img').alt = img.alt;
+  cardEl('tilt').classList.remove('is-loading');
+  cardEl('wait').classList.add('hidden');
+  cardEl('save').disabled = false;
+  cardEl('share').disabled = false;
+  cardEl('share').classList.toggle('hidden', !view.minted || !canShareCard(img.blob, img.name));
 }
 
 function closeCardView(silent = false) {
-  if (cardView?.url) URL.revokeObjectURL(cardView.url);
+  Object.values(cardView?.imgs || {}).forEach(i => URL.revokeObjectURL(i.url));
   cardView = null;
   document.querySelector('#modal-card').classList.add('hidden');
   resetCardTilt();
+  cardEl('tilt').classList.remove('is-flipped');
   if (!silent) syncModalState();
 }
 
@@ -1330,7 +1373,7 @@ function canShareCard(blob, name) {
 }
 
 function saveCard() {
-  if (!cardView?.url) return;
+  if (!cardView?.url || !cardView.minted) return;
   sfx.playPop();
   const a = document.createElement('a');
   a.href = cardView.url;
@@ -1338,11 +1381,11 @@ function saveCard() {
   document.body.appendChild(a);
   a.click();
   a.remove();
-  showNotice('CARD SAVED');
+  showNotice(cardView.mode === 'pfp' ? 'IMAGE SAVED' : 'CARD SAVED');
 }
 
 async function shareCard() {
-  if (!cardView?.blob) return;
+  if (!cardView?.blob || !cardView.minted) return;
   sfx.playPop();
   const file = new File([cardView.blob], cardView.name, { type: 'image/png' });
   try {
@@ -1373,6 +1416,15 @@ cardEl('tilt').addEventListener('pointermove', tiltCard);
 cardEl('tilt').addEventListener('pointerleave', resetCardTilt);
 cardEl('tilt').addEventListener('pointercancel', resetCardTilt);
 cardEl('save').onclick = saveCard;
+// ketuk kartu untuk membaliknya (hanya format kartu, bukan foto profil)
+cardEl('tilt').addEventListener('click', () => {
+  if (!cardView || cardView.mode !== 'card' || cardEl('tilt').classList.contains('is-loading')) return;
+  sfx.playPop();
+  cardEl('tilt').classList.toggle('is-flipped');
+});
+document.querySelectorAll('[data-cardmode]').forEach(b => {
+  b.onclick = () => { if (cardView && cardView.mode !== b.dataset.cardmode) { sfx.playPop(); resetCardTilt(); showCardMode(b.dataset.cardmode); } };
+});
 cardEl('share').onclick = shareCard;
 cardEl('close').onclick = () => { sfx.playPop(); closeCardView(); };
 document.querySelector('#modal-card').addEventListener('click', (e) => { if (e.target.id === 'modal-card') closeCardView(); });
@@ -1926,6 +1978,7 @@ const overlayOpen = () => isShown('#gacha-overlay') || isShown('#modal-metamask-
 const anyModalOpen = () => MODALS.some(id => isShown(`#modal-${id}`))
   || isShown('#modal-confirm') || overlayOpen();
 
+let bt = null;          // battle yang sedang tampil: { live, busy, auto, over }
 function syncModalState() {
   const open = anyModalOpen();
   const ov = overlayOpen() || isShown('#modal-confirm');
@@ -3253,7 +3306,7 @@ function updateRankModal() {
 // lalu memutar kejadiannya di arena 3D (src/battleStage.js). Hasil giliran dipasang ke state setelah animasinya.
 let btTeam = null;      // uid tim yang sedang disusun di modal (null = ikut state.battle.team / tim otomatis)
 let btSaveTimer = null;
-let bt = null;          // battle yang sedang tampil: { live, busy, auto, over }
+// (bt dideklarasikan di atas syncModalState: connectToServer() memanggil modal sebelum bagian Battle dijalankan)
 const MINT_ERROR_TEXT = {
   rejected: 'MINT CANCELLED', network: 'SWITCH YOUR WALLET TO BASE SEPOLIA',
   gas: 'NOT ENOUGH TEST ETH FOR GAS · GET SOME FROM THE FAUCET IN THE SHOP', 'wrong-wallet': 'SWITCH METAMASK TO YOUR SIGNED-IN WALLET',
@@ -3279,10 +3332,24 @@ function scheduleTeamSave() {
 }
 
 /** Angka ringkas hewan (ATK / HP) untuk slot Line Up. */
-const fighterNums = (f) => `<span class="zt-slot__pow"><s>ATK</s>${formatNum(f.atk)} <s>HP</s>${formatNum(f.maxHp)}</span>`;
+/** Line up: HP, ATK, SPD sebagai ikon + angka (sejak revisi Battle UI). */
+const fighterStats = (f) => `<span class="zt-slot__stats"><span title="HP">${glyph('heart', '#FF5A5A')}${formatNum(f.maxHp)}</span><span title="Attack">${glyph('hammer', '#FF9F1A')}${formatNum(f.atk)}</span><span title="Speed">${glyph('bolt', '#4FB3FF')}${f.spd}</span></span>`;
 /** Ikon piala per battle hari ini: penuh = masih ada, kosong = sudah dipakai. */
-const energyTrophies = (left) => Array.from({ length: ENERGY_PER_DAY }, (_, i) =>
-  `<i class="${i < left ? '' : 'is-used'}">${glyph('trophy', i < left ? '#FFC21A' : '#E3D9C2')}</i>`).join('');
+/** hh:mm:ss untuk hitung mundur isi ulang energi battle. */
+const hms = (ms) => {
+  const t = Math.max(0, Math.floor(ms / 1000));
+  return [Math.floor(t / 3600), Math.floor((t % 3600) / 60), t % 60].map(n => String(n).padStart(2, '0')).join(':');
+};
+/** Energi battle di kartu Quickmatch: sisa hari ini + hitung mundur sampai diisi ulang tengah malam. */
+function renderBattleEnergy() {
+  const energy = battleEnergy(state);
+  const full = energy >= ENERGY_PER_DAY;
+  document.querySelector('#bt-energy').textContent = `${energy}/${ENERGY_PER_DAY}`;
+  const refill = document.querySelector('#bt-refill');
+  refill.textContent = full ? '' : `Refill in ${hms(state.msToDailyReset())}`;
+}
+// Hitung mundur berjalan tiap detik selama menu Battle terbuka
+setInterval(() => { if (isShown('#modal-battle')) renderBattleEnergy(); }, 1000);
 
 /** Buka sub-modal di dalam menu Battle (stats, champs, help, pen) atau tutup (''). */
 function openBattleSub(kind) {
@@ -3317,15 +3384,10 @@ function renderBattle() {
   const b = state.battle;
   const energy = battleEnergy(state);
   document.querySelector('#bt-trophies').textContent = formatNum(b.trophies);
-  document.querySelector('#bt-energy').textContent = `${energy}/${ENERGY_PER_DAY}`;
+  renderBattleEnergy();
   document.querySelector('#bt-stat-trophies').textContent = formatNum(b.trophies);
   document.querySelector('#bt-stat-won').textContent = formatNum(b.wins);
   document.querySelector('#bt-stat-lost').textContent = formatNum(b.losses);
-  document.querySelector('#bt-stat-energy').textContent = `${energy}/${ENERGY_PER_DAY}`;
-  const ms = state.msToDailyReset();
-  document.querySelector('#bt-refill').textContent = energy < ENERGY_PER_DAY ? `Refills in ${Math.floor(ms / 3600000)}h ${Math.floor((ms % 3600000) / 60000)}m` : 'Full · refills every midnight';
-  setHtml(document.querySelector('#bt-energy-bar'), energyTrophies(energy));
-  setHtml(document.querySelector('#bt-stat-energy-bar'), energyTrophies(energy));
 
   const team = currentTeam();
   const slots = [];
@@ -3336,7 +3398,7 @@ function renderBattle() {
     slots.push(f
       ? `<button class="zt-slot zt-slot--${cls(f.rarity)}" type="button" data-btsub="pen" title="Edit line up">${pos}
           ${winsOf(a.uid) >= CHAMPION_WINS ? `<span class="zt-slot__crown" title="Champion">${glyph('crown', '#FFC21A')}</span>` : ''}
-          <img src="${getAnimalThumb(f.id)}" alt=""><span class="zt-slot__name">${elementIcon(f.element)}${mutName(f.name, f.mutation)}</span>${fighterNums(f)}</button>`
+          <img src="${getAnimalThumb(f.id)}" alt=""><span class="zt-slot__name">${elementIcon(f.element)}${mutName(f.name, f.mutation)}</span>${fighterStats(f)}</button>`
       : `<button class="zt-slot is-empty" type="button" data-btsub="pen">${pos}<span class="zt-slot__plus">+</span>Add</button>`);
   }
   document.querySelector('#bt-team').innerHTML = slots.join('');
@@ -3352,7 +3414,7 @@ function renderBattle() {
     ? pen.map(({ a, f }) => {
       const n = team.indexOf(a.uid);
       return `<button class="zt-pen zt-slot--${cls(f.rarity)} ${n >= 0 ? 'is-on' : ''}" type="button" data-team="${a.uid}">${n >= 0 ? `<span class="zt-pen__n">${n + 1}</span>` : ''}
-        <img src="${getAnimalThumb(f.id)}" alt=""><span class="zt-slot__name">${elementIcon(f.element)}${mutName(f.name, f.mutation)}</span>${fighterNums(f)}</button>`;
+        <img src="${getAnimalThumb(f.id)}" alt=""><span class="zt-slot__name">${elementIcon(f.element)}${mutName(f.name, f.mutation)}</span>${fighterStats(f)}</button>`;
     }).join('')
     : '<div class="zt-empty">YOUR PEN IS EMPTY · CATCH ANIMALS TO BUILD A TEAM</div>';
 
@@ -3372,46 +3434,82 @@ function renderBattle() {
   renderFriend();
 }
 
-/** Hewan dengan kemenangan: progres ke Champion, lalu Mint NFT. */
+/** NFT #id panjang dipotong di tengah (mis. DEMO-83…8322) supaya muat di tombol. */
+const midTrunc = (t, max = 12) => { const s = String(t); return s.length <= max ? s : `${s.slice(0, 6)}…${s.slice(-4)}`; };
+let champOpen = null; // uid baris Champions yang sedang dibuka (satu per satu)
+/** Salin teks ke clipboard; cadangan execCommand kalau Clipboard API ditolak (mis. tanpa izin / bukan HTTPS). */
+function copyText(text) {
+  const legacy = () => {
+    const t = document.createElement('textarea');
+    t.value = text; t.setAttribute('readonly', ''); t.style.cssText = 'position:fixed;opacity:0;pointer-events:none';
+    document.body.appendChild(t); t.select();
+    const ok = document.execCommand('copy');
+    t.remove();
+    return ok ? Promise.resolve() : Promise.reject(new Error('copy failed'));
+  };
+  return navigator.clipboard?.writeText ? navigator.clipboard.writeText(text).catch(legacy) : legacy();
+}
+
+/** Champions: semua hewan di Pen (bisa bertarung & bisa jadi NFT), maks = kapasitas Pen. Tiap baris bisa dibuka
+ *  untuk aksinya: View card, Mint NFT (nonaktif + alasannya kalau belum bisa), NFT #id (salin), To Frame. */
 function renderChampions() {
   const box = document.querySelector('#bt-champions');
-  const list = [...state.inventory, ...state.storage].filter(a => winsOf(a.uid) > 0)
-    .sort((x, y) => winsOf(y.uid) - winsOf(x.uid)).slice(0, 8);
+  const list = state.inventory.slice(0, state.maxBaseSlots)
+    .map((a, i) => ({ a, i, w: winsOf(a.uid) }))
+    .sort((x, y) => (y.w - x.w) || (x.i - y.i)).map(x => x.a);
+  document.querySelector('#bt-champ-count').textContent = `${list.length}/${state.maxBaseSlots}`;
   if (!list.length) {
-    box.innerHTML = '<div class="zt-empty">NO WINS YET · WIN A BATTLE TO START</div>';
+    box.innerHTML = '<div class="zt-empty">NO ANIMALS IN YOUR PEN YET · THROW FOOD TO CATCH ONE</div>';
     return;
   }
+  const mintable = NFT_CONTRACT_ADDRESS && ONLINE;
+  const preview = !mintable && (IS_DEMO_MODE || IS_DEV_MODE);
   box.innerHTML = list.map(a => {
     const w = winsOf(a.uid);
+    const champ = w >= CHAMPION_WINS;
     const token = state.nftTokens[a.uid];
-    const isPreviewToken = token && String(token).startsWith('DEMO-');
-    const btn = token
-      ? (isPreviewToken
-        ? `<span class="zt-btn zt-btn--plain zt-btn--sm">NFT #${token}</span>`
-        : `<span class="zt-champ__nft"><a class="zt-btn zt-btn--plain zt-btn--sm" href="${EXPLORER}/token/${NFT_CONTRACT_ADDRESS}?a=${token}" target="_blank" rel="noopener noreferrer">NFT #${token}</a>${
-          frameSupported() ? `<button class="zt-btn zt-btn--primary zt-btn--sm" type="button" data-frame="${a.uid}" title="Show this Champion on your Champion Frame">To Frame</button>` : ''}</span>`)
-      : w < CHAMPION_WINS ? `<span class="zt-row__desc">${w}/${CHAMPION_WINS} wins</span>`
-      : NFT_CONTRACT_ADDRESS && ONLINE ? `<button class="zt-btn zt-btn--accent zt-btn--sm" data-mint="${a.uid}">Mint NFT</button>`
-      : (IS_DEMO_MODE || IS_DEV_MODE) ? `<button class="zt-btn zt-btn--accent zt-btn--sm" data-mint="${a.uid}">Mint NFT (Preview)</button>`
-      : '<span class="zt-row__desc">NFT minting opens soon</span>';
-    return `<div class="zt-row zt-champ">
-      <button class="zt-cardthumb zt-cardthumb--row" type="button" data-cardview="${a.uid}" title="View ${esc(a.name)}'s card" aria-label="View ${esc(a.name)}'s card">
-        <img class="zt-foodrow__thumb" src="${getAnimalThumb(a.id)}" alt=""><span class="zt-cardthumb__ico">${glyph('card')}</span></button>
-      <div class="zt-row__main">
-        <div class="zt-row__title">${mutName(a.name, a.mutation)} ${w >= CHAMPION_WINS ? '<span class="zt-champ__tag">CHAMPION</span>' : ''}</div>
-        <div class="zt-bar"><i style="width:${Math.min(100, (w / CHAMPION_WINS) * 100)}%;background:var(--zt-legendary)"></i></div>
-      </div>
-      ${btn}
+    const open = String(champOpen) === String(a.uid);
+    const realToken = token && !String(token).startsWith('DEMO-');
+    let mint;
+    if (token) {
+      mint = `<button class="zt-btn zt-btn--plain zt-btn--sm" type="button" data-copy="${esc(String(token))}" title="Copy NFT #${esc(String(token))}">NFT #${esc(midTrunc(token))} · Copy</button>`
+        + (realToken ? `<a class="zt-chrow__link" href="${EXPLORER}/token/${NFT_CONTRACT_ADDRESS}?a=${token}" target="_blank" rel="noopener noreferrer">View on BaseScan ↗</a>` : '')
+        + (realToken && frameSupported() ? `<button class="zt-btn zt-btn--primary zt-btn--sm" type="button" data-frame="${a.uid}">To Frame</button>` : '');
+    } else if (!champ) mint = `<button class="zt-btn zt-btn--accent zt-btn--sm" type="button" disabled>Win ${CHAMPION_WINS} battles to mint</button>`;
+    else if (mintable) mint = `<button class="zt-btn zt-btn--accent zt-btn--sm" type="button" data-mint="${a.uid}">Mint NFT</button>`;
+    else if (preview) mint = `<button class="zt-btn zt-btn--accent zt-btn--sm" type="button" data-mint="${a.uid}">Mint NFT (Preview)</button>`;
+    else mint = '<button class="zt-btn zt-btn--accent zt-btn--sm" type="button" disabled>NFT minting opens soon</button>';
+    return `<div class="zt-chrow${open ? ' is-open' : ''}">
+      <button class="zt-chrow__head" type="button" data-champ="${a.uid}" aria-expanded="${open}">
+        <span class="zt-chrow__pic"><img class="zt-chrow__img" src="${getAnimalThumb(a.id)}" alt="">${champ ? `<span class="zt-chrow__crown" title="Champion">${glyph('crown', '#FFC21A')}</span>` : ''}</span>
+        <span class="zt-chrow__main">
+          <span class="zt-row__title">${mutName(a.name, a.mutation)}${token ? ' <span class="zt-champ__tag zt-champ__tag--nft">NFT</span>' : ''}</span>
+          <span class="zt-chrow__prog"><span class="zt-bar"><i style="width:${Math.min(100, (w / CHAMPION_WINS) * 100)}%;background:var(--zt-legendary)"></i></span><b>${Math.min(w, CHAMPION_WINS)}/${CHAMPION_WINS}</b></span>
+        </span>
+        <span class="zt-chrow__chev" aria-hidden="true"></span>
+      </button>
+      ${open ? `<div class="zt-chrow__acts">
+        <button class="zt-btn zt-btn--plain zt-btn--sm" type="button" data-cardview="${a.uid}">${glyph('card')}View card</button>
+        ${mint}
+      </div>` : ''}
     </div>`;
   }).join('');
+  const byUid = (v) => list.find(x => String(x.uid) === v);
+  box.querySelectorAll('[data-champ]').forEach(b => {
+    b.onclick = () => { sfx.playPop(); champOpen = String(champOpen) === b.dataset.champ ? null : b.dataset.champ; renderChampions(); };
+  });
   box.querySelectorAll('[data-cardview]').forEach(b => {
-    b.onclick = () => { const a = list.find(x => String(x.uid) === b.dataset.cardview); if (a) openCardView(a); };
+    b.onclick = () => { const a = byUid(b.dataset.cardview); if (a) openCardView(a); };
   });
   box.querySelectorAll('[data-mint]').forEach(b => {
-    b.onclick = () => mintChampionNft(list.find(a => String(a.uid) === b.dataset.mint)?.uid, b);
+    b.onclick = () => mintChampionNft(byUid(b.dataset.mint)?.uid, b);
+  });
+  box.querySelectorAll('[data-copy]').forEach(b => {
+    b.onclick = () => copyText(b.dataset.copy)
+      .then(() => showNotice(`COPIED NFT #${b.dataset.copy}`), () => showNotice('COULD NOT COPY'));
   });
   box.querySelectorAll('[data-frame]').forEach(b => {
-    b.onclick = () => { const a = list.find(x => String(x.uid) === b.dataset.frame); if (a) openFrameDialog(a, state.nftTokens[a.uid]); };
+    b.onclick = () => { const a = byUid(b.dataset.frame); if (a) openFrameDialog(a, state.nftTokens[a.uid]); };
   });
 }
 
