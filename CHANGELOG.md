@@ -16,6 +16,10 @@ Format (newest on top):
 
 Use only the sections you need: `Added`, `Changed`, `Fixed`, `Removed`. Bump the version in `package.json` to match the top entry.
 
+## 0.36.2 — 2026-12-10
+### Fixed
+- Added solid collision for the Shop booth so the player and companion pets can no longer walk through the Shop walls or counter (companion pets also respect Pen fences).
+
 ## 0.36.1 — 2026-12-10
 ### Changed
 - The link on a minted Champion is now **View on Blockscout**: that page shows the NFT with its card picture. BaseScan lists the NFT too, but shows a placeholder where its picture should be.
@@ -58,7 +62,6 @@ Use only the sections you need: `Added`, `Changed`, `Fixed`, `Removed`. Bump the
 - A frame needs the new firmware for this: run send-to-frame on it once more.
 ### Fixed
 - The game no longer stops while connecting when it is run from the development server (an error added in 0.32.0; the live game was not affected).
-
 ## 0.32.0 — 2026-12-10
 ### Added
 - Dev Mode (`?mode=dev`) cheat panel and 5-act Demo Mode (`?mode=demo`) director for live demos and testing, responsive across phone, tablet, and desktop.
