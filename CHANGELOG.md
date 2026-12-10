@@ -16,6 +16,10 @@ Format (newest on top):
 
 Use only the sections you need: `Added`, `Changed`, `Fixed`, `Removed`. Bump the version in `package.json` to match the top entry.
 
+## 0.32.2 — 2026-12-10
+### Added
+- Pre-rendered 512×512 PNG artwork for all 68 animals in `public/nft-animals/<animalId>.png` (with generator script `npm run gen:nft-images`) so Champion NFTs can display matching animal images in MetaMask once pointed to by `ZooTossChampions.sol`.
+
 ## 0.32.1 — 2026-12-10
 ### Fixed
 - Added solid collision for the Shop booth so the player and companion pets can no longer walk through the Shop walls or counter (companion pets also respect Pen fences).
