@@ -92,6 +92,7 @@ async function openChampions(page, { secondToken = false } = {}) {
   await page.keyboard.press('KeyV');
   await expect(page.locator('#modal-battle')).toBeVisible();
   await page.locator('[data-btsub="champs"]').first().click();
+  await page.locator('#bt-champions [data-champ]').first().click(); // open the row to show its actions
   return name;
 }
 
@@ -171,6 +172,6 @@ test('champion frame: a frame with the older (Wi-Fi) firmware is told to update,
 test('champion frame: no "To Frame" button where the browser has no Web Serial', async ({ page }) => {
   await page.addInitScript(() => Object.defineProperty(navigator, 'serial', { configurable: true, value: undefined }));
   await openChampions(page);
-  await expect(page.locator('#bt-champions a', { hasText: 'NFT #1' })).toBeVisible();
+  await expect(page.locator('#bt-champions [data-copy]', { hasText: 'NFT #1' })).toBeVisible();
   await expect(page.locator('#bt-champions [data-frame]')).toHaveCount(0);
 });

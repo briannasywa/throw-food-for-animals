@@ -16,6 +16,20 @@ Format (newest on top):
 
 Use only the sections you need: `Added`, `Changed`, `Fixed`, `Removed`. Bump the version in `package.json` to match the top entry.
 
+## 0.34.0 — 2026-12-10
+### Added
+- Minted NFT cards can be saved as a card or as a 1:1 profile picture (a close-up of the animal's face on a contrasting background).
+- New card back with a liquid-marble pattern and a hologram shine that moves as you tilt the card. Tap a card to flip it.
+- Legendary and Mythic cards get a soft hologram foil behind the animal.
+### Changed
+- Battle energy now sits in the Quickmatch card, with a "Refill in hh:mm:ss" countdown while it is not full.
+- Champions lists every animal in your Pen. Rows open to show View card and Mint; Mint says why it is not available yet, and the NFT number can be copied.
+- Animal card front is cleaner: smaller element badge, a backdrop that contrasts with the animal, skills side by side with their uses (×N).
+- Line up and Pick from Pen show HP, ATK and SPD as an icon row.
+- Preview cards (not yet minted) can be viewed but not saved or shared.
+### Fixed
+- Modal close buttons line up correctly.
+
 ## 0.33.0 — 2026-12-10
 ### Changed
 - The Champion Frame no longer needs Wi-Fi. When you press To Frame, the game reads your NFT from the blockchain and sends it to the frame over the USB cable. The frame keeps it and shows it, even after it is unplugged. You no longer type a Wi-Fi name or password.

@@ -65,6 +65,160 @@ function renderArt(id, mutation) {
   return copy;
 }
 
+// ---------------------------------------------------------------- latar gambar & hologram
+/** Rata-rata warna hewan di gambar (piksel yang tidak transparan) sebagai HSL. */
+function artHsl(art) {
+  const { data } = art.getContext('2d').getImageData(0, 0, art.width, art.height);
+  let r = 0, g = 0, b = 0, n = 0;
+  for (let i = 0; i < data.length; i += 4 * 7) {
+    if (data[i + 3] < 200) continue;
+    r += data[i]; g += data[i + 1]; b += data[i + 2]; n++;
+  }
+  if (!n) return { h: 205, s: 0, l: 0.5 };
+  r /= n * 255; g /= n * 255; b /= n * 255;
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), l = (max + min) / 2, d = max - min;
+  if (!d) return { h: 205, s: 0, l };
+  const sat = d / (1 - Math.abs(2 * l - 1));
+  let h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  h = (h * 60 + 360) % 360;
+  return { h, s: sat, l };
+}
+/** Latar jendela gambar yang kontras dengan hewan: warna pastel di seberang roda warna (hewan abu/putih: biru langit). */
+function backdropFor(art) {
+  const { h, s, l } = artHsl(art);
+  const bh = s < 0.18 ? 205 : (h + 180) % 360;
+  // hewan terang (putih / pastel): latar lebih gelap & pekat supaya tetap kontras
+  if (l > 0.66) return { inner: `hsl(${bh} 70% 74%)`, outer: `hsl(${bh} 60% 54%)`, floor: `hsl(${bh} 50% 28%)` };
+  return { inner: `hsl(${bh} 80% 91%)`, outer: `hsl(${bh} 62% 76%)`, floor: `hsl(${bh} 45% 38%)` };
+}
+/** Hologram bagian belakang (Legendary & Mythic): kilau pelangi diagonal di latar, di belakang hewan. */
+function drawHoloFoil(ctx, x, y, w, h) {
+  ctx.save();
+  ctx.globalCompositeOperation = 'overlay';
+  ctx.globalAlpha = 0.7;
+  const foil = ctx.createLinearGradient(x, y + h, x + w, y);
+  const hues = ['#FF5FA2', '#FFD25F', '#7CFFB2', '#5FD4FF', '#B57CFF', '#FF5FA2', '#FFD25F', '#7CFFB2'];
+  hues.forEach((c, i) => foil.addColorStop(i / (hues.length - 1), c));
+  ctx.fillStyle = foil;
+  ctx.fillRect(x, y, w, h);
+  ctx.restore();
+}
+/** Hologram bagian depan: garis cahaya tipis dan bintang kecil di atas hewan (tipis, supaya hewan tetap jelas). */
+function drawHologram(ctx, x, y, w, h, seed) {
+  ctx.save();
+  ctx.globalCompositeOperation = 'screen';
+  ctx.globalAlpha = 0.12;
+  ctx.strokeStyle = '#fff';
+  for (const [off, lw] of [[0.28, 46], [0.46, 16], [0.7, 30]]) {
+    ctx.lineWidth = lw;
+    ctx.beginPath(); ctx.moveTo(x + w * off - h * 0.6, y + h); ctx.lineTo(x + w * off + h * 0.6, y); ctx.stroke();
+  }
+  ctx.globalAlpha = 0.75;
+  ctx.fillStyle = '#fff';
+  let r = seed >>> 0;
+  const rnd = () => { r = (Math.imul(r, 1664525) + 1013904223) >>> 0; return r / 4294967296; };
+  for (let i = 0; i < 14; i++) {
+    const sx = x + 20 + rnd() * (w - 40), sy = y + 20 + rnd() * (h - 40), k = 5 + rnd() * 9;
+    ctx.beginPath();
+    ctx.moveTo(sx, sy - k); ctx.quadraticCurveTo(sx, sy, sx + k, sy); ctx.quadraticCurveTo(sx, sy, sx, sy + k);
+    ctx.quadraticCurveTo(sx, sy, sx - k, sy); ctx.quadraticCurveTo(sx, sy, sx, sy - k); ctx.fill();
+  }
+  ctx.restore();
+}
+const seedOf = (str) => { let h = 2166136261; for (const c of String(str)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };
+
+/** Pecah teks jadi maks. `maxLines` baris selebar maxW (font sudah diset). */
+function wrapLines(ctx, text, maxW, maxLines = 2) {
+  const words = String(text).split(' ');
+  const lines = [];
+  let cur = '';
+  for (const wd of words) {
+    const t = cur ? `${cur} ${wd}` : wd;
+    if (ctx.measureText(t).width <= maxW || !cur) cur = t;
+    else { lines.push(cur); cur = wd; }
+  }
+  if (cur) lines.push(cur);
+  if (lines.length > maxLines) { lines.length = maxLines; lines[maxLines - 1] += '…'; }
+  return lines;
+}
+
+// ---------------------------------------------------------------- foto profil 1:1 (Champion yang sudah jadi NFT)
+export const PFP = 1080;
+/** Close-up wajah: kamera ortografis dibingkai ke kepala hewan (atau bagian atas-depan tubuh kalau tak ada part kepala). */
+function renderPortrait(id, mutation) {
+  if (!three) initThree();
+  const { renderer, scene, camera } = three;
+  const g = buildVoxelAnimal(id, null, mutation || 'Normal');
+  g.rotation.y = -Math.PI / 7;
+  scene.add(g);
+  g.updateMatrixWorld(true);
+  const parts = g.userData.animalInstance?.parts || {};
+  const heads = ['head', 'headL', 'headC', 'headR'].map((n) => parts[n]).filter(Boolean);
+  const full = new THREE.Box3().setFromObject(g);
+  let box;
+  if (heads.length) { box = new THREE.Box3(); heads.forEach((h) => box.expandByObject(h)); }
+  else {
+    const fs = full.getSize(new THREE.Vector3());
+    box = full.clone(); box.min.y = full.max.y - fs.y * 0.55; box.min.z = full.max.z - fs.z * 0.6;
+  }
+  // ikut sertakan yang ada tepat di atas kepala (lingkaran mutasi, mahkota, tanduk)
+  const hs = box.getSize(new THREE.Vector3());
+  box.max.y = Math.max(box.max.y, Math.min(full.max.y, box.max.y + hs.y * 0.9));
+  const center = box.getCenter(new THREE.Vector3());
+  const size = box.getSize(new THREE.Vector3());
+  const half = Math.max(size.x, size.y, size.z) * 0.78;
+  center.y -= half * 0.08; // kepala sedikit di atas tengah, leher/badan terlihat di bawah
+  camera.left = -half; camera.right = half; camera.top = half; camera.bottom = -half;
+  camera.position.set(center.x + 3.5, center.y + 1.6, center.z + 10);
+  camera.lookAt(center);
+  camera.updateProjectionMatrix();
+  renderer.setSize(PFP, PFP);
+  renderer.render(scene, camera);
+  scene.remove(g);
+  const copy = document.createElement('canvas');
+  copy.width = PFP; copy.height = PFP;
+  copy.getContext('2d').drawImage(renderer.domElement, 0, 0);
+  renderer.setSize(ART, ART);
+  return copy;
+}
+
+/** Gambar profil 1080 × 1080: wajah hewan di latar kontras (sinar, hologram untuk Legendary/Mythic). @returns {Promise<HTMLCanvasElement>} */
+export async function drawAnimalPortrait(animal, info = {}) {
+  const d = cardData(animal, info);
+  if (!d) throw new Error('unknown animal');
+  await document.fonts?.load(`40px ${TITLE}`)?.catch?.(() => {});
+  const art = renderPortrait(d.id, d.mutation);
+  const back = backdropFor(art);
+  const holo = d.rarity === 'Legendary' || d.rarity === 'Mythic';
+  const cv = document.createElement('canvas');
+  cv.width = PFP; cv.height = PFP;
+  const ctx = cv.getContext('2d');
+  const bg = ctx.createRadialGradient(PFP / 2, PFP * 0.42, 60, PFP / 2, PFP / 2, PFP * 0.72);
+  bg.addColorStop(0, back.inner);
+  bg.addColorStop(1, back.outer);
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, PFP, PFP);
+  ctx.save();
+  ctx.translate(PFP / 2, PFP * 0.45);
+  ctx.globalAlpha = 0.2;
+  ctx.fillStyle = '#fff';
+  for (let i = 0; i < 18; i++) {
+    ctx.rotate(Math.PI / 9);
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(-70, -PFP); ctx.lineTo(70, -PFP); ctx.closePath(); ctx.fill();
+  }
+  ctx.restore();
+  if (holo) drawHoloFoil(ctx, 0, 0, PFP, PFP);
+  ctx.drawImage(art, 0, 0, PFP, PFP);
+  if (holo) drawHologram(ctx, 0, 0, PFP, PFP, seedOf(d.serial));
+  // tanda kecil di pojok (ikut terpotong kalau foto dibuat bulat)
+  ctx.textAlign = 'right';
+  ctx.font = `400 30px ${TITLE}`;
+  ctx.globalAlpha = 0.85;
+  outlined(ctx, d.nftToken ? `ZOO TOSS #${d.nftToken}` : 'ZOO TOSS', PFP - 36, PFP - 34, '#ffffff', 7);
+  ctx.globalAlpha = 1;
+  return cv;
+}
+
 // ---------------------------------------------------------------- bantuan gambar
 /** Ikon SVG Zoo Toss (battleIcons.glyph) sebagai gambar. */
 function glyphImage(kind, size, fill = '#fff') {
@@ -129,7 +283,7 @@ export async function drawAnimalCard(animal, info = {}) {
   if (!d) throw new Error('unknown animal');
   await Promise.all([document.fonts?.load(`40px ${TITLE}`), document.fonts?.load(`600 24px ${UI}`)].map((p) => p?.catch?.(() => {})));
   const icons = {};
-  await Promise.all([d.element, ...d.moves.map((m) => m.icon), 'trophy', 'crown', 'heart', 'paw', 'bolt'].map(async (k) => { icons[k] = await glyphImage(k, 96); }));
+  await Promise.all([d.element, ...d.moves.map((m) => m.icon), 'heart', 'paw', 'bolt'].map(async (k) => { icons[k] = await glyphImage(k, 96); }));
   const art = renderArt(d.id, d.mutation);
 
   const cv = document.createElement('canvas');
@@ -162,7 +316,7 @@ export async function drawAnimalCard(animal, info = {}) {
 
   // --- judul: nama (warna mutasi) + badge elemen
   const nameText = d.name.toUpperCase();
-  const nameSize = fitFont(ctx, nameText, TITLE, 58, CARD_W - 250);
+  const nameSize = fitFont(ctx, nameText, TITLE, 58, CARD_W - 210);
   let nameFill = '#ffffff';
   if (d.mutation === 'Rainbow') {
     const w = ctx.measureText(nameText).width;
@@ -170,25 +324,25 @@ export async function drawAnimalCard(animal, info = {}) {
     RAINBOW.forEach((c, i) => nameFill.addColorStop(i / (RAINBOW.length - 1), c));
   } else if (d.mutation !== 'Normal') nameFill = MUTATION_DATA[d.mutation]?.color || '#ffffff';
   ctx.textAlign = 'left';
-  outlined(ctx, nameText, 62, 110, nameFill, Math.max(8, nameSize * 0.2));
-  ctx.font = `600 24px ${UI}`;
-  ctx.fillStyle = MUTED;
-  ctx.fillText(`${d.mutation === 'Normal' ? '' : `${d.mutation} · `}${d.elementName} · ${d.role}`, 64, 146);
-  // badge elemen
-  ctx.beginPath(); ctx.arc(CARD_W - 104, 96 + 5, 46, 0, Math.PI * 2); ctx.fillStyle = INK; ctx.fill();
-  ctx.beginPath(); ctx.arc(CARD_W - 104, 96, 46, 0, Math.PI * 2); ctx.fillStyle = el; ctx.fill();
-  ctx.lineWidth = 6; ctx.strokeStyle = INK; ctx.stroke();
-  if (icons[d.element]) ctx.drawImage(icons[d.element], CARD_W - 104 - 32, 96 - 32, 64, 64);
+  outlined(ctx, nameText, 62, 122, nameFill, Math.max(8, nameSize * 0.2));
+  // badge elemen (lebih kecil, sejajar dengan nama)
+  const bx = CARD_W - 92, by = 102, br = 32;
+  ctx.beginPath(); ctx.arc(bx, by + 4, br, 0, Math.PI * 2); ctx.fillStyle = INK; ctx.fill();
+  ctx.beginPath(); ctx.arc(bx, by, br, 0, Math.PI * 2); ctx.fillStyle = el; ctx.fill();
+  ctx.lineWidth = 5; ctx.strokeStyle = INK; ctx.stroke();
+  if (icons[d.element]) ctx.drawImage(icons[d.element], bx - 22, by - 22, 44, 44);
 
   // --- jendela gambar
-  const ax = 60, ay = 170, aw = CARD_W - 120, ah = 430;
+  const ax = 60, ay = 170, aw = CARD_W - 120, ah = 450;
+  const back = backdropFor(art);
+  const holo = d.rarity === 'Legendary' || d.rarity === 'Mythic';
   chunky(ctx, ax, ay, aw, ah, 22, '#fff', { shadow: 0, line: 6 });
   ctx.save();
   rrect(ctx, ax + 3, ay + 3, aw - 6, ah - 6, 20);
   ctx.clip();
   const bg = ctx.createRadialGradient(ax + aw / 2, ay + ah * 0.45, 30, ax + aw / 2, ay + ah / 2, aw * 0.75);
-  bg.addColorStop(0, mix(el, '#ffffff', 0.78));
-  bg.addColorStop(1, mix(el, '#ffffff', 0.35));
+  bg.addColorStop(0, back.inner);
+  bg.addColorStop(1, back.outer);
   ctx.fillStyle = bg;
   ctx.fillRect(ax, ay, aw, ah);
   // sinar untuk Legendary / Mythic / Champion / mutasi
@@ -204,11 +358,13 @@ export async function drawAnimalCard(animal, info = {}) {
     ctx.restore();
   }
   // lantai & bayangan
-  ctx.fillStyle = mix(el, INK, 0.15);
-  ctx.globalAlpha = 0.18;
+  ctx.fillStyle = back.floor;
+  ctx.globalAlpha = 0.2;
   ctx.beginPath(); ctx.ellipse(ax + aw / 2, ay + ah - 62, 190, 34, 0, 0, Math.PI * 2); ctx.fill();
   ctx.globalAlpha = 1;
+  if (holo) drawHoloFoil(ctx, ax, ay, aw, ah);
   ctx.drawImage(art, ax + aw / 2 - 275, ay + ah / 2 - 290, 550, 550);
+  if (holo) drawHologram(ctx, ax, ay, aw, ah, seedOf(d.serial));
   ctx.restore();
   ctx.lineWidth = 6; ctx.strokeStyle = INK;
   rrect(ctx, ax, ay, aw, ah, 22); ctx.stroke();
@@ -221,21 +377,8 @@ export async function drawAnimalCard(animal, info = {}) {
   ctx.textAlign = 'center';
   outlined(ctx, rTxt, CARD_W / 2, ay + ah + 11, '#fff', 7);
 
-  // cap CHAMPION
-  if (d.champion) {
-    ctx.save();
-    ctx.translate(ax + aw - 92, ay + 62);
-    ctx.rotate(0.22);
-    chunky(ctx, -92, -30, 184, 60, 14, '#FFC21A', { shadow: 5, line: 5 });
-    if (icons.crown) ctx.drawImage(icons.crown, -84, -21, 40, 40);
-    ctx.textAlign = 'left';
-    ctx.font = `28px ${TITLE}`;
-    outlined(ctx, 'CHAMPION', -40, 11, '#fff', 6);
-    ctx.restore();
-  }
-
   // --- statistik
-  const sy = 650, sw = (CARD_W - 120 - 2 * 18) / 3;
+  const sy = 668, sw = (CARD_W - 120 - 2 * 18) / 3;
   [['HP', d.hp, '#3CCB5A'], ['ATK', d.atk, '#FF7A1A'], ['SPD', d.spd, '#2F8CFF']].forEach(([label, v, c], i) => {
     const x = 60 + i * (sw + 18);
     chunky(ctx, x, sy, sw, 96, 18, '#fff', { shadow: 5, line: 5 });
@@ -249,33 +392,30 @@ export async function drawAnimalCard(animal, info = {}) {
     ctx.fillText(String(v), x + sw / 2, sy + 80);
   });
 
-  // --- jurus
+  // --- jurus: dua kotak berdampingan (ikon + nama + jumlah pakai ×N di atas, keterangan satu baris di bawah)
+  const mw = (CARD_W - 120 - 18) / 2, mh = 104, my = 790;
   d.moves.forEach((m, i) => {
-    const y = 768 + i * 78;
-    chunky(ctx, 60, y, CARD_W - 120, 66, 16, CREAM_D, { shadow: 0, line: 4 });
-    chunky(ctx, 70, y + 8, 50, 50, 12, m.color, { shadow: 0, line: 4 });
-    if (icons[m.icon]) ctx.drawImage(icons[m.icon], 75, y + 13, 40, 40);
-    ctx.textAlign = 'left';
-    fitFont(ctx, m.name.toUpperCase(), TITLE, 28, 200);
+    const x = 60 + i * (mw + 18);
+    chunky(ctx, x, my, mw, mh, 16, CREAM_D, { shadow: 0, line: 4 });
+    chunky(ctx, x + 10, my + 10, 46, 46, 12, m.color, { shadow: 0, line: 4 });
+    if (icons[m.icon]) ctx.drawImage(icons[m.icon], x + 15, my + 15, 36, 36);
+    const uses = m.uses ? `×${m.uses}` : '';
+    ctx.textAlign = 'right';
+    ctx.font = `400 28px ${TITLE}`;
     ctx.fillStyle = INK;
-    ctx.fillText(m.name.toUpperCase(), 138, y + 44);
-    const nameW = ctx.measureText(m.name.toUpperCase()).width;
-    fitFont(ctx, m.desc, UI, 21, CARD_W - 120 - (138 - 60) - nameW - 36, 12, 500);
+    if (uses) ctx.fillText(uses, x + mw - 14, my + 43);
+    const usesW = uses ? ctx.measureText(uses).width + 10 : 0;
+    ctx.textAlign = 'left';
+    fitFont(ctx, m.name.toUpperCase(), TITLE, 26, mw - 82 - usesW, 16);
+    ctx.fillStyle = INK;
+    ctx.fillText(m.name.toUpperCase(), x + 68, my + 43);
+    fitFont(ctx, m.desc, UI, 19, mw - 24, 14, 500);
     ctx.fillStyle = MUTED;
-    ctx.fillText(m.desc, 138 + nameW + 16, y + 42);
+    ctx.fillText(m.desc, x + 12, my + 86);
   });
 
-  // --- kaki kartu: kemenangan, pemilik, nomor seri, NFT
+  // --- kaki kartu: pemilik, nomor seri, NFT
   const fy = 966;
-  if (icons.trophy) ctx.drawImage(icons.trophy, 60, fy - 36, 42, 42);
-  ctx.textAlign = 'left';
-  ctx.font = `30px ${TITLE}`;
-  ctx.fillStyle = INK;
-  const winsTxt = `${d.wins} ${d.wins === 1 ? 'WIN' : 'WINS'}`;
-  ctx.fillText(winsTxt, 112, fy);
-  ctx.font = `600 22px ${UI}`;
-  ctx.fillStyle = MUTED;
-  if (d.zone) ctx.fillText(`Caught in ${d.zone}`, 112, fy + 28);
   ctx.textAlign = 'right';
   const ownerTxt = `Owner: ${d.owner}`;
   fitFont(ctx, ownerTxt, UI, 24, 300, 14, 600);
@@ -283,7 +423,7 @@ export async function drawAnimalCard(animal, info = {}) {
   ctx.fillText(ownerTxt, CARD_W - 60, fy - 4);
   ctx.font = `600 20px ${UI}`;
   ctx.fillStyle = MUTED;
-  ctx.fillText(d.nftToken ? `NFT #${d.nftToken} · Base Sepolia · ${d.serial}` : `No. ${d.serial}`, CARD_W - 60, fy + 26);
+  ctx.fillText(d.nftToken ? `NFT #${d.nftToken} · Base Sepolia · ${d.serial}` : `Preview · not an NFT · No. ${d.serial}`, CARD_W - 60, fy + 26);
 
   // logo kecil di bingkai bawah
   ctx.textAlign = 'center';
@@ -291,6 +431,11 @@ export async function drawAnimalCard(animal, info = {}) {
   outlined(ctx, 'ZOO TOSS', CARD_W / 2, CARD_H - 8, '#fff', 6);
   return cv;
 }
+
+// ---------------------------------------------------------------- bagian belakang kartu
+/** Belakang kartu, sama untuk semua kartu: marmer cair ungu-hijau dengan tulisan ZOO TOSS vertikal.
+ *  Didesain di Figma (file "Zoo Toss · Card back"), diekspor 750×1050. Kilau hologramnya lapisan CSS di main.js/style.css. */
+export const CARD_BACK_URL = `${import.meta.env.BASE_URL}images/card-back.webp`;
 
 /** PNG kartu. @returns {Promise<Blob>} */
 export function cardBlob(canvas) {
