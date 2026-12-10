@@ -16,6 +16,10 @@ Format (newest on top):
 
 Use only the sections you need: `Added`, `Changed`, `Fixed`, `Removed`. Bump the version in `package.json` to match the top entry.
 
+## 0.32.1 — 2026-12-10
+### Fixed
+- Added solid collision for the Shop booth so the player and companion pets can no longer walk through the Shop walls or counter (companion pets also respect Pen fences).
+
 ## 0.32.0 — 2026-12-10
 ### Added
 - Dev Mode (`?mode=dev`) cheat panel and 5-act Demo Mode (`?mode=demo`) director for live demos and testing, responsive across phone, tablet, and desktop.

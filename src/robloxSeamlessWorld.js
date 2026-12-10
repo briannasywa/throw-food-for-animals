@@ -1512,6 +1512,8 @@ export class RobloxSeamlessWorld {
         const tx = this.avatar.position.x - fx * back + rx * side;
         const tz = this.avatar.position.z - fz * back + rz * side;
         pet.position.lerp(this._tmpV.set(tx, 0, tz), dt * 6);
+        this.blockShop(pet.position, Math.max(0.95, r));
+        this.blockPenFences(pet.position);
         pet.rotation.y = yaw;
 
         if (pet.userData && pet.userData.animalInstance) {
@@ -1765,7 +1767,25 @@ export class RobloxSeamlessWorld {
     const halfX = p.z > W.zFront ? W.throwX : W.x;   // di depan pagar courtyard hanya selebar Zona Throwing
     p.x = Math.max(-halfX, Math.min(halfX, p.x));
     this.blockPenFences(p);                          // pagar kandang: keluar-masuk hanya lewat gerbang depan
+    this.blockShop(p);                               // bangunan Shop: tidak bisa ditembus dari sisi mana pun
     this.battleStage?.arena.blockWalk(p, W);         // tribun stadion: masuk hanya lewat bukaan depan
+  }
+
+  /** Dorong avatar / pet pengikut keluar dari kotak bangunan Shop (dinding samping ±6.4, belakang -4.2, konter depan +3.7). */
+  blockShop(p, pad = 0.95) {
+    const sx = LAYOUT.shop[0];
+    const sz = LAYOUT.shop[1];
+    const x0 = sx - 6.4 - pad, x1 = sx + 6.4 + pad;
+    const z0 = sz - 4.2 - pad, z1 = sz + 3.7 + pad;
+    if (p.x > x0 && p.x < x1 && p.z > z0 && p.z < z1) {
+      const dxL = p.x - x0, dxR = x1 - p.x;
+      const dzB = p.z - z0, dzF = z1 - p.z;
+      const m = Math.min(dxL, dxR, dzB, dzF);
+      if (m === dxL) p.x = x0;
+      else if (m === dxR) p.x = x1;
+      else if (m === dzB) p.z = z0;
+      else p.z = z1;
+    }
   }
 
   /** Dorong avatar keluar dari 5 segmen pagar kayu kandang (kiri, kanan, belakang, depan-kiri, depan-kanan); gerbang depan terbuka. */
