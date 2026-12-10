@@ -16,6 +16,11 @@ Format (newest on top):
 
 Use only the sections you need: `Added`, `Changed`, `Fixed`, `Removed`. Bump the version in `package.json` to match the top entry.
 
+## 0.34.1 — 2026-12-10
+### Changed
+- Attack now uses a sword icon in Line up and Pick from Pen.
+- When one animal's stats need more than one line, every card in the list shows them on three lines (HP, ATK, SPD), so cards stay the same height with no empty gap.
+
 ## 0.34.0 — 2026-12-10
 ### Added
 - Minted NFT cards can be saved as a card or as a 1:1 profile picture (a close-up of the animal's face on a contrasting background).

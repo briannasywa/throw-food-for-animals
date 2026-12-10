@@ -673,6 +673,7 @@ html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
 .zt-slot__stats { margin-top: auto; display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 8px; font-family: var(--zt-font-title); font-size: 12px; color: var(--zt-ink); }
 .zt-slot__stats > span { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
 .zt-slot__stats svg { width: 14px; height: 14px; flex: none; }
+.is-stack .zt-slot__stats { flex-direction: column; align-items: center; }
 .zt-slot__pos { position: absolute; top: -12px; left: -8px; font-family: var(--zt-font-title); font-size: 12px; color: var(--zt-white); background: var(--zt-ink);
   border-radius: 6px; padding: 3px 7px 4px; transform: rotate(-6deg); }
 .zt-slot__pos.is-lead { background: var(--zt-primary); border: 2px solid var(--zt-ink); }
