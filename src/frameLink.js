@@ -1,30 +1,41 @@
 // Zoo Toss — kirim NFT Champion ke Champion Frame (ESP32 + layar OLED) lewat kabel USB, langsung dari halaman game.
 //
 // Browser berbicara dengan papan lewat Web Serial (Chrome / Edge di komputer; tidak ada di HP, Firefox, Safari).
-// Yang dikirim hanya pengaturan: token mana yang ditampilkan, wallet pemiliknya, dan (kalau perlu) Wi-Fi. Bingkai lalu
-// membaca blockchain sendiri. Tidak ada yang lewat server game; password Wi-Fi hanya pergi ke papan lewat kabel.
 //
-// Protokol: satu baris teks tiap arah, 115200 baud (firmware: proyek champion-frame, src/main.cpp). Baris yang
+// Sejak 0.33.0 bingkai TIDAK punya Wi-Fi dan tidak membaca blockchain. Halaman inilah yang membaca NFT dari chain
+// (src/championChain.js), lalu mengirim datanya lewat kabel; bingkai menyimpannya di flash dan menampilkannya.
+// Jadi yang tampil di bingkai adalah NFT pada saat dikirim: tidak berubah sendiri kalau NFT-nya dijual.
+// Tidak ada yang lewat server game.
+//
+// Protokol: satu baris teks tiap arah, 115200 baud (firmware 6+: proyek champion-frame, src/main.cpp). Baris yang
 // tidak diawali "ZT" adalah log firmware.
-//   ZT?                  → ZT INFO fw=3 ssid=<nama|-> wallet=<0x…|-> token=<n> cards=<n> wifi=<on|off>
-//   (papan menyala)      → ZT BOOT fw=3     (firmware 3+: "saya bingkai, baru menyala"; langsung ditanya lagi)
-//   ZT SET <kunci>=<isi> → ZT OK <kunci> | ZT ERR …        (ssid, pass, wallet, token)
-//   ZT GO                → ZT CARD id|name|rarity|mutation|wins|owner (per Champion), lalu ZT DONE cards=<n>
-//                          atau ZT FAIL <wifi-not-seen|wifi-join|chain|no-wifi-set>
+//   (papan menyala)  → ZT BOOT fw=6                  ("saya bingkai, baru menyala"; langsung ditanya lagi)
+//   ZT?              → ZT INFO fw=6 cards=<n> max=20
+//   ZT NEW           → ZT OK new                      mulai daftar baru; layar belum berubah
+//   ZT ADD <kartu>   → ZT OK add <jumlah> | ZT ERR <kenapa>
+//                      <kartu> = id|animalId|name|rarity|mutation|wins|mintedAt|owner|sentAt
+//   ZT SHOW          → simpan & tampilkan → ZT DONE cards=<n> | ZT FAIL storage
 
 /** Chip USB-serial yang dipakai papan ESP32 (untuk menyaring daftar port di dialog browser). */
 export const FRAME_USB_FILTERS = [{ usbVendorId: 0x10c4 }, { usbVendorId: 0x1a86 }, { usbVendorId: 0x0403 }, { usbVendorId: 0x303a }];
 
 export const frameSupported = () => typeof navigator !== 'undefined' && Boolean(navigator.serial);
 
-/** Alasan gagal dari firmware → kalimat untuk pemain. */
+/** Firmware tertua yang mengerti "ZT ADD" (bingkai tanpa Wi-Fi). Yang lebih tua harus dipasang ulang. */
+export const FRAME_MIN_FIRMWARE = 6;
+/** Berapa Champion yang disimpan satu bingkai (sama dengan MAX_CARDS di firmware). */
+export const FRAME_MAX_CARDS = 20;
+
+/** Alasan gagal → kalimat untuk pemain. */
 export const FRAME_FAIL_TEXT = {
-  'wifi-not-seen': 'The frame does not see that Wi-Fi network. It needs a 2.4 GHz network.',
-  'wifi-join': 'The frame could not join the Wi-Fi. Check the password.',
-  chain: 'The frame joined Wi-Fi, but the blockchain did not answer. Try another network.',
-  'no-wifi-set': 'The frame has no Wi-Fi yet. Fill in the Wi-Fi name and password.',
-  refused: 'The frame refused that setting.',
+  refused: 'The frame refused that Champion. Update the frame firmware (send-to-frame in the champion-frame folder) and try again.',
+  full: 'The frame is full: it keeps 20 Champions.',
+  storage: 'The frame shows it, but could not save it, so it will be gone when the power goes. Try sending again.',
   silent: 'The frame did not answer in time. Unplug it, plug it in again and retry.',
+  'old-firmware': 'This frame has older firmware. Run send-to-frame on it again (in the champion-frame folder), then connect.',
+  // membaca NFT dari blockchain di halaman ini (src/championChain.js)
+  chain: 'Could not read the NFT from the blockchain. Check the internet connection and try again.',
+  'no-token': 'That NFT was not found on the blockchain.',
   // papan yang dipilih bukan bingkai (lihat helloProblem)
   'not-frame': 'That board is running another program, not the Champion Frame firmware. Install the frame firmware on it (send-to-frame in the champion-frame folder), then connect again.',
   'no-data': 'The board sent nothing back. Use a USB cable that carries data and close other programs that use this port (Arduino IDE, a serial monitor). A new board needs the frame firmware installed first.',
@@ -38,26 +49,30 @@ export const FRAME_FAIL_TEXT = {
  */
 export const helloProblem = (heard) => ((heard?.bytes || 0) > 0 || (heard?.lines || 0) > 0 ? 'not-frame' : 'no-data');
 
-/** "ZT INFO fw=2 ssid=uhuy …" → { fw, ssid, wallet, token, cards, wifi }; null kalau bukan baris INFO. */
+/** "ZT INFO fw=6 cards=1 max=20" → { fw, cards, max }; null kalau bukan baris INFO. */
 export function parseInfo(line) {
   if (typeof line !== 'string' || !line.startsWith('ZT INFO ')) return null;
   const out = {};
-  // nama Wi-Fi boleh berisi spasi: isi tiap kunci berjalan sampai " <kunci berikutnya>="
-  const re = /(?:^| )(fw|ssid|wallet|token|cards|wifi)=(.*?)(?= (?:fw|ssid|wallet|token|cards|wifi)=|$)/g;
-  for (const m of line.slice(8).matchAll(re)) out[m[1]] = m[2];
+  for (const m of line.slice(8).matchAll(/(?:^| )([a-z]+)=(\S*)/g)) out[m[1]] = m[2];
   if (!('fw' in out)) return null;
-  return {
-    fw: Number(out.fw) || 0,
-    ssid: out.ssid && out.ssid !== '-' ? out.ssid : '',
-    wallet: out.wallet && out.wallet !== '-' ? out.wallet : '',
-    token: Number(out.token) || 0,
-    cards: Number(out.cards) || 0,
-    wifi: out.wifi === 'on',
-  };
+  return { fw: Number(out.fw) || 0, cards: Number(out.cards) || 0, max: Number(out.max) || 0 };
 }
 
-/** Isi yang aman dikirim dalam satu baris (tanpa ganti baris / karakter kontrol), dipotong ke `max`. */
-const oneLine = (v, max) => String(v ?? '').replace(/[\u0000-\u001f\u007f]/g, '').slice(0, max);
+/** Teks satu kolom kartu: hanya ASCII yang bisa digambar layar, tanpa "|" (pemisah kolom), dipotong ke `max`. */
+const field = (v, max) => String(v ?? '').normalize('NFKD').replace(/[^\x20-\x7e]/g, '').replace(/\|/g, '').trim().slice(0, max);
+/** Bilangan bulat tak negatif sebagai teks ("0" kalau bukan angka). */
+const whole = (v) => String(Math.max(0, Math.floor(Number(v) || 0)));
+
+/**
+ * Satu Champion sebagai baris kartu untuk "ZT ADD".
+ * @param {{ id: number, animalId: string, name: string, rarity: string, mutation: string, wins: number, mintedAt?: number, owner?: string }} card
+ * @param {number} [sentAt] waktu kirim (detik unix); bingkai menulis "OWNER ON <tanggal ini>"
+ */
+export function cardLine(card, sentAt = 0) {
+  const owner = /^0x[0-9a-fA-F]{40}$/.test(card.owner || '') ? card.owner.toLowerCase() : '';
+  return [whole(card.id), field(card.animalId, 40), field(card.name, 40), field(card.rarity, 16), field(card.mutation, 16),
+    whole(card.wins), whole(card.mintedAt), owner, whole(sentAt)].join('|');
+}
 
 /**
  * Sesi dengan satu bingkai di atas `transport`: { write(text) → Promise, onLine(fn), close() → Promise }.
@@ -96,11 +111,9 @@ export function createFrameSession(transport, { wait = (ms) => new Promise((r) =
 
   return {
     /**
-     * Sapa bingkai. Membuka port me-reset papan ESP32, jadi sapaan pertama biasanya hilang:
-     *   - firmware 3+ mengumumkan "ZT BOOT" saat menyala dan menunggu sapaan sebentar sebelum membaca chain, jadi
-     *     ditanya rapat (tiap detik) di awal dan langsung ditanya lagi begitu "ZT BOOT" terdengar;
-     *   - firmware 2 baru menjawab setelah selesai tersambung ke Wi-Fi & membaca chain (belasan detik), jadi terus
-     *     ditanya sampai `ms`.
+     * Sapa bingkai. Membuka port me-reset papan ESP32, jadi sapaan pertama biasanya hilang: bingkai mengumumkan
+     * "ZT BOOT" saat menyala, jadi ditanya rapat (tiap detik) di awal dan langsung ditanya lagi begitu "ZT BOOT"
+     * terdengar. Firmware lama (2) baru menjawab setelah belasan detik, jadi terus ditanya sampai `ms`.
      * @returns {Promise<ReturnType<typeof parseInfo>>} null = tidak ada firmware Champion Frame yang menjawab
      */
     async hello(ms = 45_000) {
@@ -128,33 +141,31 @@ export function createFrameSession(transport, { wait = (ms) => new Promise((r) =
     },
 
     /**
-     * Pasang pengaturan lalu minta bingkai menampilkannya.
-     * @param {{ wallet?: string, token?: number, wifi?: { ssid: string, pass: string } | null }} what
-     * @returns {Promise<{ ok: true, cards: object[] } | { ok: false, reason: string }>}
+     * Ganti isi bingkai dengan `cards` (data NFT yang sudah dibaca dari chain) dan tampilkan. Bingkai menyimpannya.
+     * Daftar kosong = kosongkan bingkai. Layar baru berubah di langkah terakhir, jadi kiriman yang gagal di tengah
+     * tidak merusak apa yang sedang tampil.
+     * @param {Parameters<typeof cardLine>[0][]} cards paling banyak FRAME_MAX_CARDS
+     * @param {{ sentAt?: number, onLog?: (line: string) => void }} [opts]
+     * @returns {Promise<{ ok: true, count: number } | { ok: false, reason: string, why?: string }>}
      */
-    async send({ wallet = '', token = 0, wifi = null }, onLog) {
-      const settings = [['wallet', oneLine(wallet, 42)], ['token', String(Math.max(0, Math.floor(Number(token) || 0)))]];
-      if (wifi) settings.push(['ssid', oneLine(wifi.ssid, 32)], ['pass', oneLine(wifi.pass, 64)]);
-      for (const [key, value] of settings) {
-        // bingkai yang sedang membaca chain (tiap dua menit) baru membaca perintah setelah selesai: beri waktu
-        const answer = await ask(`ZT SET ${key}=${value}`, [`ZT OK ${key}`, 'ZT ERR'], 30_000);
+    async show(cards, { sentAt = 0, onLog } = {}) {
+      if (cards.length > FRAME_MAX_CARDS) return { ok: false, reason: 'full' };
+      const started = await ask('ZT NEW', ['ZT OK new', 'ZT ERR'], 8000, onLog);
+      if (started === null) return { ok: false, reason: 'silent' };
+      if (!started.startsWith('ZT OK')) return { ok: false, reason: 'old-firmware' }; // firmware 5 ke bawah tidak kenal "ZT NEW"
+      for (const card of cards) {
+        const answer = await ask(`ZT ADD ${cardLine(card, sentAt)}`, ['ZT OK add', 'ZT ERR'], 8000, onLog);
         if (answer === null) return { ok: false, reason: 'silent' };
-        if (!answer.startsWith('ZT OK')) return { ok: false, reason: 'refused' };
+        if (!answer.startsWith('ZT OK')) {
+          const why = answer.slice(7).trim();
+          return { ok: false, reason: why === 'full' ? 'full' : 'refused', why };
+        }
       }
-      lines.length = 0;
-      await transport.write('ZT GO\n');
-      const cards = [];
-      const until = now() + 120_000;
-      for (;;) {
-        const line = await nextLine(until);
-        if (line === null) return { ok: false, reason: 'silent' };
-        if (line.startsWith('ZT CARD ')) {
-          const [id, name, rarity, mutation, wins, owner] = line.slice(8).split('|');
-          cards.push({ id: Number(id) || 0, name: name || '', rarity: rarity || '', mutation: mutation || '', wins: Number(wins) || 0, owner: owner || '' });
-        } else if (line.startsWith('ZT DONE')) return { ok: true, cards };
-        else if (line.startsWith('ZT FAIL')) return { ok: false, reason: line.split(' ').pop() };
-        else if (line.startsWith('[')) onLog?.(line);
-      }
+      const done = await ask('ZT SHOW', ['ZT DONE', 'ZT FAIL', 'ZT ERR'], 15_000, onLog);
+      if (done === null) return { ok: false, reason: 'silent' };
+      if (done.startsWith('ZT FAIL')) return { ok: false, reason: done.split(' ').pop() };
+      if (!done.startsWith('ZT DONE')) return { ok: false, reason: 'refused', why: done.slice(7).trim() };
+      return { ok: true, count: Number(/cards=(\d+)/.exec(done)?.[1]) || 0 };
     },
 
     close: () => transport.close(),

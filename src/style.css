@@ -1260,10 +1260,7 @@ html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
 .zt-frame__scope .zt-chip { padding: 5px 12px; border: 2px solid var(--zt-ink); border-radius: 999px; background: var(--zt-white); font-family: var(--zt-font-title);
   font-size: 13px; color: var(--zt-ink); cursor: pointer; }
 .zt-frame__scope .zt-chip.is-on { background: var(--zt-legendary); box-shadow: 0 2px 0 var(--zt-ink); }
-.zt-frame__wifi { display: flex; flex-direction: column; gap: 6px; }
-.zt-frame__wifi label { display: flex; flex-direction: column; gap: 2px; font-size: 12px; font-weight: 700; color: #5E6B78; text-transform: uppercase; letter-spacing: .04em; }
-.zt-frame__wifi input { font-size: 15px; padding: 7px 10px; user-select: text; text-transform: none; letter-spacing: 0; }
-.zt-frame__link { align-self: center; padding: 0; border: 0; background: none; font: inherit; font-size: 13px; color: var(--zt-primary-d, #1C5FD0); text-decoration: underline; cursor: pointer; }
+.zt-frame__note { text-align: center; }
 
 /* ---------- Dev Mode Cheat Panel (?mode=dev) & Demo Mode Director (?mode=demo) ---------- */
 .zt-modebadge--dev {
