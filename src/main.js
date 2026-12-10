@@ -20,7 +20,7 @@ import { RobloxSeamlessWorld, LAYOUT } from './robloxSeamlessWorld.js';
 import { sfx } from './audio.js';
 import { getAnimalThumb } from './animalThumbs.js';
 import { web3Manager } from './web3Manager.js';
-import { SHOP_ITEM_DEFAULT_PRICES, FAUCETS, BASE_SEPOLIA_CONFIG, NFT_CONTRACT_ADDRESS } from './web3Config.js';
+import { SHOP_ITEM_DEFAULT_PRICES, FAUCETS, BASE_SEPOLIA_CONFIG, NFT_CONTRACT_ADDRESS, nftPageUrl } from './web3Config.js';
 import { CHANGELOG, LATEST_VERSION } from './changelog.js';
 import { frameSupported, createFrameSession, openSerialTransport, helloProblem, FRAME_USB_FILTERS, FRAME_FAIL_TEXT, FRAME_MIN_FIRMWARE, FRAME_MAX_CARDS } from './frameLink.js';
 import { readChampion } from './championChain.js';
@@ -3495,7 +3495,7 @@ function renderChampions() {
     if (token) {
       mint = `<button class="zt-btn zt-btn--plain zt-btn--sm" type="button" data-copy="${esc(String(token))}" title="Copy NFT #${esc(String(token))}">NFT #${esc(midTrunc(token))} · Copy</button>`
         + (realToken && web3Manager.isMetaMaskAvailable() ? `<button class="zt-btn zt-btn--plain zt-btn--sm" type="button" data-watch="${esc(String(token))}">Add to MetaMask</button>` : '')
-        + (realToken ? `<a class="zt-chrow__link" href="${EXPLORER}/nft/${NFT_CONTRACT_ADDRESS}/${token}" target="_blank" rel="noopener noreferrer">View on BaseScan ↗</a>` : '')
+        + (realToken ? `<a class="zt-chrow__link" href="${nftPageUrl(token)}" target="_blank" rel="noopener noreferrer">View on Blockscout ↗</a>` : '')
         + (realToken && frameSupported() ? `<button class="zt-btn zt-btn--primary zt-btn--sm" type="button" data-frame="${a.uid}">To Frame</button>` : '');
     } else if (!champ) mint = `<button class="zt-btn zt-btn--accent zt-btn--sm" type="button" disabled>Win ${CHAMPION_WINS} battles to mint</button>`;
     else if (mintable) mint = `<button class="zt-btn zt-btn--accent zt-btn--sm" type="button" data-mint="${a.uid}">Mint NFT</button>`;

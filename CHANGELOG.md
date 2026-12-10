@@ -16,6 +16,10 @@ Format (newest on top):
 
 Use only the sections you need: `Added`, `Changed`, `Fixed`, `Removed`. Bump the version in `package.json` to match the top entry.
 
+## 0.36.1 — 2026-12-10
+### Changed
+- The link on a minted Champion is now **View on Blockscout**: that page shows the NFT with its card picture. BaseScan lists the NFT too, but shows a placeholder where its picture should be.
+
 ## 0.36.0 — 2026-12-10
 ### Added
 - **Add to MetaMask** on a minted Champion (Battle → Champions): puts the NFT in your wallet's NFT list, with its card picture. If your wallet cannot do that from the game, you get the address and token number to add it by hand.

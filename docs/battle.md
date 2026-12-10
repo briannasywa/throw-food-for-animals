@@ -166,7 +166,15 @@ Before 0.27.0 each browser asked the server for the room once a second, so a fri
 
 ### The NFT's picture
 
-What a wallet (MetaMask) or a block explorer (BaseScan) shows for a token is the `image` of its metadata.
+What a wallet (MetaMask) or a block explorer shows for a token is the `image` of its metadata.
+
+Where the card shows (checked 2026-12-10 with the v2 tokens):
+
+| Where | Shows the card |
+|---|---|
+| MetaMask | Yes, once the token is added and **Display NFT media** is on. |
+| Blockscout (`base-sepolia.blockscout.com/token/<contract>/instance/<id>`) | Yes. The game's **View on Blockscout** link opens this page ([`nftPageUrl`](../src/web3Config.js), since 0.36.1). |
+| BaseScan (`sepolia.basescan.org/nft/<contract>/<id>`) | No: a placeholder, with the right name, owner and attributes. BaseScan showed a placeholder for 24 other NFTs too (Base Sepolia and Base mainnet; PNG, WebP and SVG pictures), and its page has nothing that loads or refreshes a picture. Nothing in the contract can change that. |
 
 - **v1 (2026-12-05, no longer used by the game):** the image is an SVG trophy that the contract builds itself. A deployed contract cannot be changed, so this picture cannot be changed either.
 - **v2 (live since 2026-12-10, used by the game since 0.36.0):** the image is the animal's card from the game, a file of the game's site:
