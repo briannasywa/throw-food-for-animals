@@ -16,6 +16,10 @@ Format (newest on top):
 
 Use only the sections you need: `Added`, `Changed`, `Fixed`, `Removed`. Bump the version in `package.json` to match the top entry.
 
+## 0.37.1 — 2026-12-12
+### Fixed
+- Demo Mode on phones: the gym step no longer gets stuck. Pull-ups start when you walk in, and the demo moves on after 3 seconds.
+
 ## 0.37.0 — 2026-12-10
 ### Added
 - **Guided Demo Mode** (`?mode=demo`) for pitching, in the style of the new-player tutorial: throw near → train 3 seconds → throw far → 1v1 battle → view the Champion card. Each step says where to go (an arrow marks the place) and what to press (the game dims and the button is highlighted), and only moves on once you have done it. Back and Restart are in the panel.
