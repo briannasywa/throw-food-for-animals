@@ -57,7 +57,7 @@ export function createDemoMode({
     },
     {
       id: 'train', where: 'gym',
-      goTitle: 'Go to the Gym', goText: `Walk to the <b>pull-up bars</b>. ${walk} Follow the arrow.`,
+      goTitle: 'Go to the Gym', goText: `Walk to the <b>pull-up bars</b>. ${walk} Follow the arrow.${isTouch ? ` Pull-ups start when you get there: ${TRAIN_SECONDS} seconds.` : ''}`,
       title: 'Train', text: `Tap <b>Go</b>. ${TRAIN_SECONDS} seconds of pull-ups.`,
       targets: ['#btn-context-trigger'], done: 'Power up! You throw farther now.',
     },
@@ -278,9 +278,15 @@ export function createDemoMode({
 
   // Pemantau: tiba di tujuan, munculkan panel saat tombolnya tampil, validasi aksi, sorotan ikut tombol yang tampil
   setInterval(() => {
+    const s = STEPS[current];
+    // Di HP, masuk area gym langsung mulai latihan (tanpa tombol Go): lewati panel, langsung hitung 3 detik
+    if (s.id === 'train' && state.isTraining && ['go', 'walking', 'wait', 'coach'].includes(phase)) {
+      closeCoach();
+      setMarker(null);
+      phase = 'doing';
+    }
     if (coachOpen()) { place(); return; }
     if (phase === 'end') return;
-    const s = STEPS[current];
     if (phase === 'go') { openCoach('go'); return; }
     if (phase === 'walking') {
       if (atPlace(s.where)) { setMarker(null); phase = 'wait'; }
